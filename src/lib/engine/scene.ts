@@ -109,20 +109,42 @@ export const standing = (part: number, material: number, [x, y, z]: readonly num
 	...[1, 0, 0]
 ];
 
-/** Where everything is between two ticks of a program, `t` of the way from one to the next. What is
- * another part or material by then, or not there, stays as it was until it is. */
-export function between(from: Float32Array, to: Float32Array, t: number): Float32Array {
+type Places = Float32Array;
+/** How fast something goes at a tick, from what it does before and after: still where it turns
+ * around, so that it never swings past what the program said. */
+const pace = (before: number, after: number) =>
+	before * after > 0 ? (2 * before * after) / (before + after) : 0;
+
+/** Where everything is between two ticks of a program, `t` of the way from one to the next, on a
+ * curve through the ticks around them: on straight lines it would change its speed at every tick,
+ * which slow motion shows. What is another part or material by then stays as it was until it is. */
+export function between(ticks: readonly [Places, Places, Places, Places], t: number): Places {
+	const [, from, to] = ticks;
 	if (from.length !== to.length) return from;
 	const all = from.slice();
+	const same = (other: Places, i: number) =>
+		other.length === from.length && other[i] === from[i] && other[i + 1] === from[i + 1];
 	for (let i = 0; i < all.length; i += PLACE) {
-		if (from[i] !== to[i] || from[i + 1] !== to[i + 1]) continue;
-		let along = 0;
-		for (let k = 5; k < 9; k++) along += from[i + k] * to[i + k];
+		if (!same(to, i)) continue;
+		// Before the first and after the last tick it knows, it goes on as it goes in between.
+		const [before, after] = [ticks[0], ticks[3]].map((p) => (same(p, i) ? p : null));
+		const sign = (p: Places) => {
+			let along = 0;
+			for (let k = 5; k < 9; k++) along += from[i + k] * p[i + k];
+			return along < 0 ? -1 : 1;
+		};
+		const [s0, s2, s3] = [before ? sign(before) : 1, sign(to), after ? sign(after) : 1];
 		let long = 0;
 		for (let k = 2; k < 10; k++) {
-			const next = k >= 5 && k < 9 && along < 0 ? -to[i + k] : to[i + k];
-			all[i + k] += (next - from[i + k]) * t;
-			if (k >= 5 && k < 9) long += all[i + k] ** 2;
+			const turns = k >= 5 && k < 9;
+			const [a, b] = [from[i + k], to[i + k] * (turns ? s2 : 1)];
+			const rise = b - a;
+			const came = before ? a - before[i + k] * (turns ? s0 : 1) : rise;
+			const goes = after ? after[i + k] * (turns ? s3 : 1) - b : rise;
+			const [p, q] = [pace(came, rise), pace(rise, goes)];
+			const u = 1 - t;
+			all[i + k] = a + rise * t * t * (3 - 2 * t) + p * t * u * u - q * t * t * u;
+			if (turns) long += all[i + k] ** 2;
 		}
 		const whole = Math.sqrt(long) || 1;
 		for (let k = 5; k < 9; k++) all[i + k] /= whole;

@@ -97,47 +97,41 @@ test('a program whose link ran out arrives by a new one, and one that is not the
 });
 
 test('slow motion moves between two ticks, and what becomes another thing does so at once', () => {
+	const thing = (part: number, x: number, y: number, z: number, turn: number[], size = 1) => [
+		...[part, 2, x, y, z, ...turn, size, 7, 0]
+	];
+	const up = [0, 0, 0, 1];
 	const half = Math.SQRT1_2;
-	const a = new Float32Array([
-		1, 2, 0, 0, 0, 0, 0, 0, 1, 1, 7, 0, 3, 2, 0, 0, 0, 0, 0, 0, 1, 1, 8, 0
-	]);
+	const a = new Float32Array([...thing(1, 0, 0, 0, up), ...thing(3, 0, 0, 0, up)]);
 	const b = new Float32Array([
-		1,
-		2,
-		1,
-		2,
-		4,
-		0,
-		-half,
-		0,
-		-half,
-		2,
-		7,
-		0,
-		4,
-		2,
-		5,
-		0,
-		0,
-		0,
-		0,
-		0,
-		1,
-		1,
-		8,
-		0
+		...thing(1, 1, 2, 4, [0, -half, 0, -half], 2),
+		...thing(4, 5, 0, 0, up)
 	]);
-	const now = between(a, b, 0.25);
-	expect([...now.slice(0, 5)]).toEqual([1, 2, 0.25, 0.5, 1]);
+	const now = between([a, a, b, b], 0.5);
+	expect([...now.slice(0, 5)]).toEqual([1, 2, 0.5, 1, 2]);
 	// The same turn with the other sign is no way round.
 	expect(Math.hypot(...now.slice(5, 9))).toBeCloseTo(1, 5);
-	expect(now[6]).toBeGreaterThan(0.1);
+	expect(now[6]).toBeGreaterThan(0.3);
 	expect(now[8]).toBeGreaterThan(0.9);
-	expect(now[9]).toBeCloseTo(1.25, 5);
+	expect(now[9]).toBeCloseTo(1.5, 5);
 	// The second one is another part a tick later: it waits for that.
 	expect([...now.slice(12)]).toEqual([...a.slice(12)]);
 	// Another number of things: nobody knows who is who.
-	expect(between(a, b.slice(0, 12), 0.5)).toBe(a);
+	expect(between([a, a, b.slice(0, 12), b], 0.5)).toBe(a);
+
+	// What goes faster and faster does so in every picture, and not at each tick at once.
+	const at = (n: number) => new Float32Array(thing(1, n * n, 0, 0, up));
+	const x = (n: number) => {
+		const tick = Math.floor(n);
+		return between([at(tick - 1), at(tick), at(tick + 1), at(tick + 2)], n - tick)[2];
+	};
+	const speeds = [3.9, 3.95, 4, 4.05].map((n) => (x(n + 0.05) - x(n)) / 0.05);
+	for (let i = 1; i < 4; i++) expect(Math.abs(speeds[i] - speeds[i - 1])).toBeLessThan(0.3);
+	expect(x(4)).toBe(16);
+	// What goes evenly still does, and what lands does not go below.
+	const even = [0, 1, 2, 3].map((n) => new Float32Array(thing(1, n, 0, 0, up)));
+	expect(between([even[0], even[1], even[2], even[3]], 0.25)[2]).toBeCloseTo(1.25, 5);
+	expect(between([even[2], even[1], even[0], even[0]], 0.8)[2]).toBeGreaterThanOrEqual(0);
 });
 
 test('a device whose GPU is too slow leaves out passes, a busy one does not', () => {

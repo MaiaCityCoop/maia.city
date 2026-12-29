@@ -16,7 +16,7 @@ type Step = {
 	wasm: () => Promise<ArrayBuffer>;
 	data: s.StepData;
 	seen: Seen;
-	/** The ticks asked for last: a picture between two of them needs both, and so does the next. */
+	/** The ticks asked for last: a picture needs the four around it, and the next one mostly the same. */
 	kept: { tick: number; ran: Promise<Float32Array> }[];
 };
 type Seen = { parts: (number | undefined)[]; materials: (number | undefined)[] };
@@ -207,7 +207,7 @@ export class Stage {
 			if (!('places' in answer)) throw new Error(`${data.id} places nothing`);
 			return s.rebased(answer.places, seen.parts, seen.materials, data.place);
 		});
-		step.kept = [...kept.slice(-1), { tick, ran }];
+		step.kept = [...kept.slice(-5), { tick, ran }];
 		return ran;
 	}
 
@@ -222,10 +222,9 @@ export class Stage {
 		const part = now - tick;
 		const places = await Promise.all(
 			of.steps.map(async (step) => {
-				const all = [this.#tick(step, tick, programs)];
-				if (part > 1e-3) all.push(this.#tick(step, tick + 1, programs));
-				const [from, to] = await Promise.all(all);
-				return to ? s.between(from, to, part) : from;
+				const ask = (n: number) => this.#tick(step, Math.max(tick + n, 0), programs);
+				if (part <= 1e-3) return ask(0);
+				return s.between(await Promise.all([ask(-1), ask(0), ask(1), ask(2)]), part);
 			})
 		);
 		return { of, places, programs };
