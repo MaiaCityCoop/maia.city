@@ -1,5 +1,5 @@
-// 60 pictures a second come before all effects: a device whose GPU is too slow for a look leaves out
-// its passes, the highest level first.
+// 60 pictures a second come before all effects: a device whose GPU is too slow for a look first
+// draws fewer pixels, then leaves out its passes, the highest level first.
 
 /** Every pass is drawn. */
 export const ALL = 3;
@@ -11,6 +11,8 @@ const middle = (all: number[]) => all.toSorted((a, b) => a - b)[all.length >> 1]
 
 export class Pace {
 	level = ALL;
+	/** Every pixel of the screen; otherwise at most two for each of the page's. */
+	fine = true;
 	#before = false;
 	#told: { picture: number[]; gpu: number[] } = { picture: [], gpu: [] };
 
@@ -23,7 +25,8 @@ export class Pace {
 		const slow = late > SLOW.share && middle(gpu) > SLOW.gpu;
 		// Nearly all of them late is no stumble.
 		const again = slow && (this.#before || middle(picture) > SLOW.late);
-		if (again && this.level > 0) this.level--;
+		if (again && this.fine) this.fine = false;
+		else if (again && this.level > 0) this.level--;
 		// After a step down the lighter look gets its own two tries.
 		this.#before = slow && !again;
 		this.#told = { picture: [], gpu: [] };
@@ -57,9 +60,9 @@ export class Flight {
 
 export type Size = readonly [number, number];
 /** How many pixels a picture gets: what its place on the screen shows, two for each of the page's
- * at most, and no more than `most` in its own shape. */
-export function pixels(shown: Size, ratio: number, most?: Size): [number, number] {
-	const dense = Math.min(ratio, 2);
+ * at most, and no more than `most` in its own shape. With a `most`, `fine` is every pixel there is. */
+export function pixels(shown: Size, ratio: number, most?: Size, fine = false): [number, number] {
+	const dense = fine && most ? ratio : Math.min(ratio, 2);
 	const fits = most ? Math.min(dense, most[0] / shown[0], most[1] / shown[1]) : dense;
 	const of = (n: number) => Math.max(Math.round(n * fits), 1);
 	return [of(shown[0]), of(shown[1])];
