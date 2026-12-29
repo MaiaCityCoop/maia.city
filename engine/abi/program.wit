@@ -36,6 +36,29 @@ interface types {
 		/// Tells one copy from the next, for its material.
 		seed: f32,
 	}
+
+	/// One text over the picture. Lengths are shares of the picture: 0, 0 is its upper left.
+	record said {
+		/// Plain words, and who says them, for those who cannot see the colour.
+		text: string,
+		by: string,
+		/// Where it is, and which point of the text lies there: 0.5, 1 is the middle of its foot.
+		place: tuple<f32, f32>,
+		anchor: tuple<f32, f32>,
+		/// How high its letters are, by the picture's height, and how wide it runs before it breaks.
+		size: f32,
+		wide: f32,
+		/// Red, green, blue and how much of it is there, from 0 to 1.
+		color: tuple<f32, f32, f32, f32>,
+		/// How dark the shadow is that sets it off, from 0 to 1.
+		shade: f32,
+		/// From 100 to 900; above 0.5 it leans; between two letters, by their height.
+		weight: f32,
+		lean: f32,
+		spacing: f32,
+		/// 0 the page's own letters, 1 with serifs, 2 all equally wide.
+		face: f32,
+	}
 }
 
 world grower {
@@ -46,6 +69,19 @@ world grower {
 world stepper {
 	use types.{input, placed};
 	export run: func(i: input) -> result<list<placed>, string>;
+}
+
+/// Says what stands over a film's picture. `tick` is the film's time. Beside its own params it gets
+/// picture_wide and picture_high (the page's pixels), picture_covered (the share of the picture's
+/// height that controls cover, from below) and world_second. The text is the film as a table, a
+/// line for each thing, tabs between its fields, times in the film's seconds:
+///   voice, id, colour (rrggbb), name
+///   shot, id, start, seconds, title
+///   line, voice, start, seconds, words
+/// More kinds may come: skip those you do not know. At most 64 texts are shown.
+world sayer {
+	use types.{input, said};
+	export run: func(i: input) -> result<list<said>, string>;
 }
 
 /// A gate gets a run's numbers as params beside its own (run_late, run_frame_p99; -1: not

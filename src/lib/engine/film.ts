@@ -1,5 +1,6 @@
 // A film is a list of shots of a world: which second of the world each shows, how fast, and where
 // the camera is. Everything here is a function of the film's time, so any moment can be shown.
+import type { Link } from '../../../api/shared';
 import { type Light, type LightNow, lightAt } from './light';
 
 export type Point = [number, number, number];
@@ -17,6 +18,12 @@ export type Shot = {
 	keys: Key[];
 	lines?: Line[];
 };
+export type FilmData = {
+	world: Link;
+	shots: Shot[];
+	voices?: Voices;
+	says?: { id: string; program: Link; params: Record<string, number> }[];
+};
 /** What the kernel takes: eye, look, field of view, brightness. */
 export type Camera = number[];
 export type Moment = {
@@ -25,7 +32,6 @@ export type Moment = {
 	world: number;
 	camera: Camera;
 	light: LightNow;
-	line?: Line;
 };
 
 export const lengthOf = (shots: readonly Shot[]) => shots.reduce((n, s) => n + s.seconds, 0);
@@ -81,7 +87,6 @@ export function momentAt(shots: readonly Shot[], second: number): Moment {
 		index,
 		world: shot.from + t * shot.speed,
 		camera: [...cameraAt(shot.keys, t), bright],
-		light: lightAt(shot.keys, t),
-		line: shot.lines?.find((l) => t >= l.at && t < l.at + l.seconds)
+		light: lightAt(shot.keys, t)
 	};
 }

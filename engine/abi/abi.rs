@@ -41,12 +41,44 @@ pub struct Placed {
     pub seed: f32,
 }
 
+/** One text over the picture, as program.wit has it: lengths are shares of the picture. */
+#[derive(Clone)]
+pub struct Said {
+    pub text: String,
+    /** Who says it, for those who cannot see the colour. */
+    pub by: String,
+    pub place: [f32; 2],
+    /** Which point of the text lies there: 0.5, 1 is the middle of its foot. */
+    pub anchor: [f32; 2],
+    pub size: f32,
+    pub wide: f32,
+    pub color: [f32; 4],
+    pub shade: f32,
+    pub weight: f32,
+    pub lean: f32,
+    pub spacing: f32,
+    pub face: f32,
+}
+impl Default for Said {
+    fn default() -> Self {
+        let (text, by) = (String::new(), String::new());
+        let (place, anchor, color) = ([0.5; 2], [0.5; 2], [1.0; 4]);
+        Said { text, by, place, anchor, size: 0.06, wide: 0.84, color, shade: 1.0, weight: 400.0, lean: 0.0, spacing: 0.0, face: 0.0 }
+    }
+}
+
 pub enum Answer {
     Parts(Vec<Part>),
     Places(Vec<Placed>),
     Wrong(String),
     /** A gate's: a line for each thing it finds wrong with a run, none when it passes. */
     Found(Vec<String>),
+    Says(Vec<Said>),
+}
+impl From<Vec<Said>> for Answer {
+    fn from(v: Vec<Said>) -> Self {
+        Answer::Says(v)
+    }
 }
 impl From<Vec<String>> for Answer {
     fn from(v: Vec<String>) -> Self {
@@ -74,8 +106,10 @@ struct Door {
     input: Vec<u8>,
     parts: Vec<Part>,
     places: Vec<f32>,
+    says: Vec<Said>,
     wrong: String,
-    /** What the engine reads: 0 parts, 1 places, 2 what broke, 3 what a gate found; then where they are. */
+    /** What the engine reads: 0 parts, 1 places, 2 what broke, 3 what a gate found, 4 texts; then
+     * where they are. */
     head: Vec<u32>,
 }
 thread_local!(static DOOR: RefCell<Door> = RefCell::new(Door::default()));
@@ -149,6 +183,20 @@ pub fn answer<T: Into<Answer>>(run: fn(&Input) -> T) -> *const u32 {
         Answer::Found(all) => {
             d.wrong = all.join("\n");
             d.head = vec![3, d.wrong.as_ptr() as u32, d.wrong.len() as u32];
+        }
+        Answer::Says(says) => {
+            d.says = says;
+            d.places.clear();
+            for s in &d.says {
+                d.places.extend(s.place.iter().chain(&s.anchor));
+                d.places.extend([s.size, s.wide]);
+                d.places.extend(s.color);
+                d.places.extend([s.shade, s.weight, s.lean, s.spacing, s.face]);
+            }
+            d.head = vec![4, d.says.len() as u32, d.places.as_ptr() as u32];
+            for s in &d.says {
+                d.head.extend([s.text.as_ptr() as u32, s.text.len() as u32, s.by.as_ptr() as u32, s.by.len() as u32]);
+            }
         }
     });
     why()

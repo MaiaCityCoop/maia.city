@@ -1,13 +1,12 @@
 // One picture that moves: a manifest's world on one canvas. show() takes a version, in full or
 // changed in a setting, and does again only what differs; draw() shows one of its moments.
 import { linkKey, type Loaded, type Manifest } from '../../../api/shared';
-import { op } from '../data.svelte';
 import type { Camera } from './film';
 import { type Kernel, openKernel } from './kernel';
 import { type LightNow, litBy } from './light';
 import { Flight, Pace, pixels, type Size } from './pace';
 import { PLACE } from './program';
-import { Programs } from './programs';
+import { Programs, wasmOf } from './programs';
 import * as s from './scene';
 import type { Picture } from './trace';
 
@@ -71,19 +70,6 @@ export class Stage {
 		return new Stage(canvas, await openKernel(canvas), say);
 	}
 
-	/** A program's WASM. Its first viewer waits until the server has compiled it. */
-	async #wasm(doc: Loaded): Promise<{ key: string; wasm: () => Promise<ArrayBuffer> }> {
-		let { build } = doc;
-		if (build?.ok === null) {
-			this.say(`Compiling ${doc.title}…`);
-			build = await op<Loaded['build']>('engine.build', { id: doc.id, at: doc.version });
-		}
-		if (!build?.hash || !build.url)
-			throw new Error(`${doc.title} does not compile:\n${build?.log ?? ''}`);
-		const { hash, url } = build;
-		return { key: hash, wasm: () => fetched(url, doc.title) };
-	}
-
 	/** A material in its slot: the same slot has the same number, whatever is in it now. */
 	#material(slot: string, text: string, values: Record<string, number> = {}): number {
 		const id = this.#numbers.materials.of(slot);
@@ -132,7 +118,7 @@ export class Stage {
 		const program = s.linked(m, data.program);
 		const { parts, materials } = s.dataOf<s.ProgramData>(program);
 		const params = s.settings(program, data.params);
-		const { key, wasm } = await this.#wasm(program);
+		const { key, wasm } = await wasmOf(program, this.say);
 		const name = JSON.stringify([key, data.seed, params]);
 		let grown = this.#grown.get(at);
 		if (grown?.name !== name) {
@@ -183,7 +169,7 @@ export class Stage {
 				)
 			};
 			steps.push({
-				...(await this.#wasm(program)),
+				...(await wasmOf(program, this.say)),
 				doc: program.id,
 				data,
 				seen,
@@ -282,10 +268,4 @@ export class Stage {
 		this.#programs.close();
 		if (!this.#broken) this.kernel.free();
 	}
-}
-
-async function fetched(url: string, title: string) {
-	const res = await fetch(url);
-	if (!res.ok) throw new Error(`${title} did not arrive (${res.status})`);
-	return res.arrayBuffer();
 }

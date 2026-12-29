@@ -116,9 +116,11 @@
 		z-index: var(--z-modal);
 		background: black;
 	}
-	/* While the controls are there, words over the picture stand above them. */
-	.whole:not(.quiet) {
-		--lines: calc(max(var(--space-3), env(safe-area-inset-bottom)) + 4.5rem);
+	/* The controls lie over a picture that fills the screen: what stands on it is told how high. */
+	@media (min-aspect-ratio: 3 / 2) {
+		.whole:not(.quiet) {
+			--covered: calc(max(var(--space-3), env(safe-area-inset-bottom)) + 4rem);
+		}
 	}
 	.whole .pictures {
 		height: 100%;

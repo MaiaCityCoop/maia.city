@@ -1,12 +1,12 @@
 <script lang="ts">
 	// The timeline viewer: a film played live from the world it was shot in. Two versions of it
 	// run beside each other on one clock.
-	import type { Link, Manifest } from '../../../api/shared';
+	import type { Manifest } from '../../../api/shared';
 	import { Clock, runs } from './clock.svelte';
 	import EngineView from './EngineView.svelte';
-	import { lengthOf, momentAt, type Shot, startsOf, type Voices } from './film';
-	import Lines from './Lines.svelte';
+	import { type FilmData, lengthOf, momentAt, startsOf } from './film';
 	import { dataOf, linked, type WorldData } from './scene';
+	import Says from './Says.svelte';
 	import type { Stage } from './stage';
 	import Transport from './Transport.svelte';
 	import Viewport from './Viewport.svelte';
@@ -19,8 +19,7 @@
 	const clock = new Clock();
 	runs(clock);
 	const whole = new Whole(clock);
-	const filmOf = (m: Manifest) =>
-		dataOf<{ world: Link; shots: Shot[]; voices?: Voices }>(m.docs[m.root]);
+	const filmOf = (m: Manifest) => dataOf<FilmData>(m.docs[m.root]);
 	const shots = $derived(viewed.manifest ? filmOf(viewed.manifest).shots : []);
 	const beside = $derived(viewed.beside ? filmOf(viewed.beside).shots : []);
 	const starts = $derived(startsOf(shots));
@@ -47,8 +46,7 @@
 			label={manifest.docs[manifest.root].title}
 			moment={() => moment(manifest)}
 		>
-			{@const film = filmOf(manifest)}
-			<Lines line={momentAt(film.shots, clock.second).line} voices={film.voices} />
+			<Says {manifest} film={filmOf(manifest)} second={clock.second} />
 		</Viewport>
 	{/snippet}
 	<Transport {clock} {whole} what="the film" />
