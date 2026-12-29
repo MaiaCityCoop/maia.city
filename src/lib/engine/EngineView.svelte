@@ -8,17 +8,21 @@
 	import Code from './Code.svelte';
 	import VersionAside from './VersionAside.svelte';
 	import { docsOf, type Viewed } from './viewed.svelte';
+	import type { Whole } from './whole.svelte';
 
 	let {
 		kind,
 		heading,
 		viewed,
+		whole,
 		picture,
 		children
 	}: {
 		kind: DocKind;
 		heading: string;
 		viewed: Viewed;
+		/** What can fill the screen with its pictures and what stands under them. */
+		whole?: Whole;
 		/** One picture; `tag` says which version it is when there are two. */
 		picture: Snippet<[Manifest, string | undefined]>;
 		/** What stands under the picture. */
@@ -60,13 +64,17 @@
 				}))}
 			/>
 		{/if}
-		<div class="pictures" class:two={!!viewed.against} class:film={kind === 'timeline'}>
-			{@render picture(viewed.manifest, tags?.here)}
-			{#if viewed.beside}
-				{@render picture(viewed.beside, tags?.there)}
+		<div class="stage" class:whole={whole?.on} class:quiet={whole?.quiet} {@attach whole?.holds}>
+			<div class="pictures" class:two={!!viewed.against} class:film={kind === 'timeline'}>
+				{@render picture(viewed.manifest, tags?.here)}
+				{#if viewed.beside}
+					{@render picture(viewed.beside, tags?.there)}
+				{/if}
+			</div>
+			{#if children}
+				<div class="under">{@render children()}</div>
 			{/if}
 		</div>
-		{@render children?.()}
 		{#if viewed.doc}
 			<Code doc={viewed.doc} open={kind === 'asset'} />
 		{/if}
@@ -80,7 +88,9 @@
 {/snippet}
 
 <style>
-	.engine {
+	.engine,
+	.stage,
+	.under {
 		display: grid;
 		gap: var(--space-3);
 	}
@@ -98,5 +108,44 @@
 		.two {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
+	}
+	/* Over everything, with the picture as large as its shape lets it be. */
+	.whole {
+		position: fixed;
+		inset: 0;
+		z-index: var(--z-modal);
+		background: black;
+	}
+	.whole .pictures {
+		height: 100%;
+		align-content: center;
+		justify-content: center;
+	}
+	.whole .pictures:not(.film) {
+		align-content: stretch;
+	}
+	.whole .film:not(.two) {
+		grid-template-columns: min(100%, 100dvh * 16 / 9);
+	}
+	.whole :global(figure) {
+		border-radius: 0;
+		background: black;
+	}
+	.whole .under {
+		position: absolute;
+		inset: auto max(var(--space-3), env(safe-area-inset-right))
+			max(var(--space-3), env(safe-area-inset-bottom))
+			max(var(--space-3), env(safe-area-inset-left));
+		padding: var(--space-2) var(--space-3);
+		border-radius: var(--radius);
+		background: var(--paper);
+		transition: opacity 0.3s;
+	}
+	.quiet {
+		cursor: none;
+	}
+	.quiet .under {
+		opacity: 0;
+		pointer-events: none;
 	}
 </style>

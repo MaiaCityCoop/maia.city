@@ -53,7 +53,9 @@
 		| 'plug'
 		| 'play'
 		| 'pause'
-		| 'cube';
+		| 'cube'
+		| 'expand'
+		| 'shrink';
 </script>
 
 <script lang="ts">
@@ -219,6 +221,10 @@
 		<path d="M7 4.5v15l12-7.5z" />
 	{:else if name === 'pause'}
 		<path d="M8 5v14M16 5v14" />
+	{:else if name === 'expand'}
+		<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />
+	{:else if name === 'shrink'}
+		<path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" />
 	{:else if name === 'cube'}
 		<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9" />
 	{/if}

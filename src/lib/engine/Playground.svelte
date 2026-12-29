@@ -9,11 +9,13 @@
 	import Transport from './Transport.svelte';
 	import Viewport from './Viewport.svelte';
 	import { Viewed } from './viewed.svelte';
+	import { Whole } from './whole.svelte';
 
 	const viewed = new Viewed();
 	const clock = new Clock();
 	const orbit = new Orbit();
 	runs(clock);
+	const whole = new Whole(clock);
 	const m = $derived(viewed.manifest);
 	const world = $derived(m && dataOf<WorldData>(m.docs[m.root]));
 	$effect(() => {
@@ -24,7 +26,7 @@
 		stage.show(manifest, dataOf<WorldData>(manifest.docs[manifest.root]));
 </script>
 
-<EngineView kind="world" heading="Worlds" {viewed}>
+<EngineView kind="world" heading="Worlds" {viewed} {whole}>
 	{#snippet picture(manifest, tag)}
 		<Viewport
 			{manifest}
@@ -36,5 +38,5 @@
 			moment={() => ({ second: clock.second, camera: orbit.camera })}
 		/>
 	{/snippet}
-	<Transport {clock} what="the world" />
+	<Transport {clock} {whole} what="the world" />
 </EngineView>
