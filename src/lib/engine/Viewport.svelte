@@ -127,6 +127,7 @@
 		const took = await gpu;
 		clock?.wait(me, false);
 		reporter?.gpu(took);
+		reporter?.passes(on.passes());
 		on.pace.tell('gpu', took);
 	}
 	// Each beat draws what was worked out since the last one, then has the next worked out: always

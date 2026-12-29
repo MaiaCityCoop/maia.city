@@ -1,6 +1,7 @@
 //! A look: the light that every surface is seen in, and the passes that make the picture of it. Both
 //! are a program's text (shader.rs checks it); without one the kernel has a plain look of its own.
 use crate::shader::{self, Light, MOST};
+use crate::time::Clock;
 use crate::tools::{buffer, entry, layout, picture, pipeline, Pass, IS_UNIFORM, UNIFORM};
 
 const PLAIN: [&str; 2] = [include_str!("plain/light.wgsl"), include_str!("plain/finish.wgsl")];
@@ -226,7 +227,7 @@ impl Look {
         })
     }
 
-    pub fn draw(&self, encoder: &mut wgpu::CommandEncoder, shown: &wgpu::TextureView, level: u32) {
+    pub fn draw(&self, encoder: &mut wgpu::CommandEncoder, shown: &wgpu::TextureView, level: u32, clock: &Clock) {
         let level = level.min(self.groups.len() as u32 - 1);
         for (n, pipeline) in self.pipelines.iter().enumerate() {
             if self.given.levels[n] > level {
@@ -242,6 +243,7 @@ impl Look {
                         store: wgpu::StoreOp::Store,
                     },
                 })],
+                timestamp_writes: clock.of(n + 2),
                 ..Default::default()
             });
             pass.set_pipeline(pipeline);

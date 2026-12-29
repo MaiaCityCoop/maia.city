@@ -86,6 +86,9 @@ export class Reporter {
 	gpu(ms: number) {
 		this.#recorder.gpu(ms);
 	}
+	passes(took: Record<string, number>) {
+		this.#recorder.passes(took);
+	}
 	failed(error: string) {
 		this.#send('error', error);
 	}

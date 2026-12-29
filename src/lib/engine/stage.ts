@@ -47,6 +47,7 @@ export class Stage {
 	#built: Built | null = null;
 	/** The look's settings as the world has them, and as the kernel has them. */
 	#look = { own: {} as Record<string, number>, sent: '' };
+	#passes: string[] = [];
 	/** Why the kernel broke. After that it answers nothing sensible, so this is said instead. */
 	#broken: Error | null = null;
 
@@ -110,6 +111,7 @@ export class Stage {
 		);
 		this.#made.set('look', now);
 		this.#look.sent = JSON.stringify(values);
+		this.#passes = passes.map((p) => p.file.replace(/\.wgsl$/, ''));
 		this.pace = new Pace();
 	}
 
@@ -251,6 +253,16 @@ export class Stage {
 	#finished(): Promise<number> {
 		const end = this.#flight.begin(performance.now());
 		return new Promise((done) => this.#ask((k) => k.finished(() => done(end(performance.now())))));
+	}
+
+	/** How long the GPU took for each pass of a picture not long ago, where the browser says so. */
+	passes(): Record<string, number> {
+		let took = new Float32Array();
+		this.#ask((k) => (took = new Float32Array(k.times())));
+		const names = ['shadow', 'scene', ...this.#passes];
+		return Object.fromEntries(
+			[...took].flatMap((ms, i) => (ms && names[i] ? [[names[i], ms]] : []))
+		);
 	}
 
 	/** The world's light, or what a film makes of it at this moment. */

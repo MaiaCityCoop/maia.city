@@ -34,6 +34,9 @@ export type Kernel = {
 	): void;
 	/** Calls back once the GPU has done everything it was given. */
 	finished(done: () => void): void;
+	/** The milliseconds of each pass of a picture not long ago: the sun's, the scene's, the look's. Empty
+	 * where the browser does not tell; 0 for a pass left out. */
+	times(): Float32Array;
 	free(): void;
 };
 type Module = {

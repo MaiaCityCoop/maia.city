@@ -60,6 +60,18 @@ pub fn places(numbers: &[f32]) -> Result<Vec<Place>, String> {
     Ok(all)
 }
 
+/** Neighbours with the same part and material: one draw each. */
+pub fn runs(places: &[Place]) -> Vec<std::ops::Range<usize>> {
+    let mut from = 0;
+    places
+        .chunk_by(|a, b| (a.part, a.material) == (b.part, b.material))
+        .map(|run| {
+            from += run.len();
+            from - run.len()..from
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

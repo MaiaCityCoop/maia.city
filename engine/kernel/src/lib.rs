@@ -4,10 +4,13 @@
 //! and no chess.
 #[cfg(target_arch = "wasm32")]
 mod gpu;
+pub mod grain;
 #[cfg(target_arch = "wasm32")]
 mod look;
 pub mod shader;
 pub mod shape;
+#[cfg(target_arch = "wasm32")]
+mod time;
 #[cfg(target_arch = "wasm32")]
 mod tools;
 #[cfg(target_arch = "wasm32")]

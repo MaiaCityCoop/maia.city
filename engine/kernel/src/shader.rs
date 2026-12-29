@@ -6,6 +6,9 @@ use naga::valid::{Capabilities, ValidationFlags, Validator};
 use naga::{Block, Expression, Function, Handle, LocalVariable, Module, Statement};
 
 const SURFACE: &str = include_str!("wgsl/surface.wgsl");
+/** noise(): worked out, where a text is read on its own and in a pass, and from a table in the world. */
+const NOISE: &str = include_str!("wgsl/noise.wgsl");
+const TABLE: &str = include_str!("wgsl/table.wgsl");
 const LIGHT: &str = include_str!("wgsl/light.wgsl");
 const WORLD: &str = include_str!("wgsl/world.wgsl");
 const LIT: &str = include_str!("wgsl/lit.wgsl");
@@ -230,7 +233,7 @@ pub struct Light {
     passes: String,
 }
 pub fn light(text: &str, names: &[String]) -> Result<Light, String> {
-    let told = format!("{SURFACE}{}{LIGHT}", numbers("Look", names)?);
+    let told = format!("{SURFACE}{NOISE}{}{LIGHT}", numbers("Look", names)?);
     let module = alone(&told, text, &["sky", "light"])?;
     let own = own_names(text, &module, &told, &["sky", "light"]);
     let look = numbers("Look", names)?;
@@ -242,20 +245,20 @@ pub fn light(text: &str, names: &[String]) -> Result<Light, String> {
 }
 /** The kernel's own passes: what the sun sees, and the sky. */
 pub fn own(light: &Light) -> Result<String, String> {
-    checked(format!("{SURFACE}{}", light.lit))
+    checked(format!("{SURFACE}{TABLE}{}", light.lit))
 }
 /** The whole shader for one surface in this light, or what is wrong with it. */
 pub fn whole(surface: &str, names: &[String], light: &Light) -> Result<String, String> {
     let params = numbers("Params", names)?;
-    alone(&format!("{SURFACE}{params}"), surface, &["surface"])?;
-    checked(format!("{SURFACE}{params}{surface}\n{}{SHADED}", light.lit))
+    alone(&format!("{SURFACE}{NOISE}{params}"), surface, &["surface"])?;
+    checked(format!("{SURFACE}{TABLE}{params}{surface}\n{}{SHADED}", light.lit))
 }
 /** One pass of a look, `scale` of the picture's size. */
 pub fn pass(text: &str, light: &Light, scale: f32) -> Result<String, String> {
     let look = &light.passes;
-    alone(&format!("{SURFACE}{look}{AT}{CALLS}"), text, &["pass_"])?;
+    alone(&format!("{SURFACE}{NOISE}{look}{AT}{CALLS}"), text, &["pass_"])?;
     let size = format!("const SCALE = {scale:?};\n");
-    checked(format!("{SURFACE}{look}{AT}{WORLD}{size}{PASS}\n{text}"))
+    checked(format!("{SURFACE}{NOISE}{look}{AT}{WORLD}{size}{PASS}\n{text}"))
 }
 
 #[cfg(test)]
@@ -285,6 +288,9 @@ mod tests {
         // The kernel's light and shadow are not there for it.
         assert!(with(&OK.replace("noise(p.place)", "world.sky.x")).is_err());
         assert!(with("fn other() {}").is_err());
+        // Its noise comes from a table, which it cannot name.
+        assert!(with(OK).unwrap().contains("textureLoad(noise_table"));
+        assert!(with(&OK.replace("noise(p.place)", "textureLoad(noise_table, vec3i(0), 0).x")).is_err());
         assert!(whole(
             OK,
             &["tone: f32 } struct X { a".to_string()],

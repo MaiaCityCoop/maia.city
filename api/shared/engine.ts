@@ -87,6 +87,8 @@ export type Trace = {
 	heat: number | null;
 	/** From handing a picture to the GPU until it is done, in some of the pictures. */
 	gpu: Spread | null;
+	/** Each of the GPU's passes on its own, where the browser tells: shadow, scene, the look's. */
+	passes?: Record<string, Spread>;
 	/** Each step program's time for one picture, by its document. */
 	programs: Record<string, Spread>;
 	work: { places: number; triangles: number };

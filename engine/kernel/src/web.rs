@@ -62,6 +62,10 @@ impl Kernel {
     pub fn draw(&mut self, width: u32, height: u32, camera: &[f32], places: &[f32], level: u32) -> Result<(), String> {
         self.0.draw([width, height], camera, places, level)
     }
+    /** The milliseconds of each pass of a picture not long ago; empty where the browser does not say. */
+    pub fn times(&self) -> Vec<f32> {
+        self.0.times()
+    }
     /** Calls back once the GPU has done everything it was given. */
     pub fn finished(&self, done: js_sys::Function) {
         // wgpu wants a callback that could go to another thread, which a page's function cannot.

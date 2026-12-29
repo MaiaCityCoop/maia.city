@@ -26,6 +26,7 @@ export const TRACE = z.object({
 	late: share,
 	heat: z.number().min(0).max(1_000).nullable(),
 	gpu: spread.nullable(),
+	passes: upTo(10, z.record(z.string().max(40), spread)).optional(),
 	programs: upTo(50, z.record(doc, spread)),
 	work: z.object({ places: z.number().min(0), triangles: z.number().min(0) }),
 	level: z.number().int().min(0).max(3).optional(),
