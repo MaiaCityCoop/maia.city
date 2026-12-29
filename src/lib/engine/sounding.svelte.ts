@@ -79,11 +79,11 @@ export class Sounding {
 
 	constructor(clock: Clock, film: () => Shown) {
 		this.#clock = clock;
-		const touched = () => void this.#wake();
+		const touched = () => void this.#wake(true);
 		$effect(() => {
 			clock.sound = this;
 			// Coming back needs no touch where there was one before.
-			const seen = () => (document.hidden ? this.#player?.stop() : touched());
+			const seen = () => (document.hidden ? this.#player?.stop() : void this.#wake(false));
 			for (const touch of TOUCHES) document.addEventListener(touch, touched);
 			document.addEventListener('visibilitychange', seen);
 			return () => {
@@ -102,15 +102,17 @@ export class Sounding {
 	}
 
 	/** Any touch opens the page's sound, even before a film with sounds is there. The film stands
-	 * for the moment that takes. */
-	async #wake() {
+	 * for the moment that takes. Playing on after a stand always opens a new one: what stood may be
+	 * silent. */
+	async #wake(hand: boolean) {
 		const { context } = ear;
 		const same = this.#player && context === this.#context;
 		if (same && context.state === 'running' && this.#player?.playing) return true;
+		if (hand && this.on && same && this.#player?.starts && !this.#player.playing) ear.fresh();
 		const holds = this.some && !this.#fetching.busy;
 		if (holds) this.#clock.wait(this, true);
 		const awake = await ear.wake();
-		if (awake) this.#tune();
+		if (awake || (hand && ear.context !== this.#context)) this.#tune();
 		if (holds && !this.#fetching.busy) this.#clock.wait(this, false);
 		return awake;
 	}

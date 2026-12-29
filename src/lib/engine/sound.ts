@@ -29,6 +29,9 @@ const STALL = 10;
 const DEAF = 1;
 /** Seconds between two looks at what is heard. */
 const LISTEN = 0.5;
+/** So many looks one after the other at nothing at all, not even a hiss, while something should
+ * sound: then its output is lost, though its clock runs. */
+const NOTHING = 4;
 /** Going silent at once would click. */
 const SOFT = 0.02;
 
@@ -45,7 +48,8 @@ export class Player {
 	/** When the sound's own clock last moved, and where the film was then. */
 	#beat = { time: -1, second: 0 };
 	#second = 0;
-	/** Its clock stands although it says it runs: nothing is heard. */
+	#nothing = 0;
+	/** Nothing is heard although it says it runs: its clock stands, or it gives only silence. */
 	deaf = false;
 	/** For who asks how it went: how often it began, and the loudest that came out (1 is full). */
 	starts = 0;
@@ -95,14 +99,25 @@ export class Player {
 		const goes = Math.abs(second - this.#second) > FAR;
 		this.#second = second;
 		if (goes || time !== this.#beat.time) this.#beat = { time, second };
-		this.deaf = Math.abs(second - this.#beat.second) > DEAF;
+		const stands = Math.abs(second - this.#beat.second) > DEAF;
+		this.#look(second, time);
+		this.deaf = stands || this.#nothing >= NOTHING;
+	}
+	#look(second: number, time: number) {
 		if (!this.#playing || Math.abs(time - this.#looked) < LISTEN) return;
 		this.#looked = time;
 		this.#ears.getFloatTimeDomainData(this.#wave);
-		for (const v of this.#wave) this.peak = Math.max(this.peak, Math.abs(v));
+		const loud = this.#wave.reduce((most, v) => Math.max(most, Math.abs(v)), 0);
+		this.peak = Math.max(this.peak, loud);
+		const due = this.#cues.some(
+			(c) =>
+				c.volume && this.#sounds.has(c.sound) && second > c.at + LISTEN && second < c.at + c.seconds
+		);
+		this.#nothing = due && loud === 0 ? this.#nothing + 1 : 0;
 	}
 	#start(second: number) {
 		this.starts++;
+		this.#nothing = 0;
 		const { currentTime, outputLatency = 0 } = this.#context;
 		const gain = this.#context.createGain();
 		gain.connect(this.#ears);

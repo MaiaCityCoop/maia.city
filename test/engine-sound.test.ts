@@ -55,6 +55,7 @@ function fake() {
 	const played: number[][] = [];
 	let stopped = 0;
 	const param = { setValueAtTime() {}, linearRampToValueAtTime() {}, cancelScheduledValues() {} };
+	const level = { of: -0.25 };
 	const context = {
 		state: 'running',
 		currentTime: 100,
@@ -63,7 +64,7 @@ function fake() {
 		createAnalyser: () => ({
 			fftSize: 0,
 			connect: () => {},
-			getFloatTimeDomainData: (into: Float32Array) => into.fill(-0.25)
+			getFloatTimeDomainData: (into: Float32Array) => into.fill(level.of)
 		}),
 		createBufferSource: () => ({
 			connect: () => {},
@@ -71,7 +72,7 @@ function fake() {
 			stop: () => stopped++
 		})
 	};
-	return { context, played, stops: () => stopped };
+	return { context, played, level, stops: () => stopped };
 }
 
 test('sounds start at their second, go on from the middle, and stop when the film stands', () => {
@@ -148,4 +149,27 @@ test('what was really heard is measured', () => {
 		player.follow(1 + i * 0.02, true);
 	}
 	expect(player.peak).toBe(0.25);
+});
+
+test('a sound whose clock runs and that gives nothing at all is told as deaf', () => {
+	const { context, level } = fake();
+	const player = new Player(context as never);
+	const film = (from: number, to: number) => {
+		for (let second = from; second < to; second += 0.1) {
+			context.currentTime += 0.1;
+			player.follow(second, true);
+		}
+		return player.deaf;
+	};
+	player.has([cue], new Map([[HASH, {} as AudioBuffer]]));
+	level.of = 0;
+	// Nothing sounds yet: silence is right.
+	expect(film(0, 1)).toBe(false);
+	expect(film(1, 4)).toBe(true);
+	level.of = 0.001;
+	expect(film(4, 4.8)).toBe(false);
+	// A sound that comes from nothing or has a short pause is none that is lost.
+	player.has([cue], new Map([[HASH, {} as AudioBuffer]]));
+	level.of = 0;
+	expect(film(1, 2)).toBe(false);
 });
