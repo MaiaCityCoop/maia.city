@@ -37,7 +37,7 @@ for (const env of ['next', 'live']) {
 
 // The engine's compiler as it runs there: Sabi's real files, in a process of its own on Node, on the
 // tests' box. Another compiler, or another way to run it, would give other bytes.
-const BOX = '933ce1d9b68d2a4851d25202801b846824aba41e6e4cc054410e90eb110d9c59';
+const BOX = '2f27cf502ff493aa3bf428019e7b172d76af7158fc4e7bf6b8d584dd8a6e11b3';
 const dir = mkdtempSync(join(tmpdir(), 'maia-sabi-'));
 try {
 	const files = await Promise.all(

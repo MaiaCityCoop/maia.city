@@ -16,7 +16,7 @@ export const engineSoundOps = [
 		name: 'engine.sound',
 		kind: 'mutation',
 		description:
-			"Keeps a sound for films, from its public link on fal.media (at most 5 MB). Answers `sound`, its hash: name it in a shot's sounds ({ id, lane: voice | music | effect, sound, title, at, seconds, skip, volume, in, out }, in seconds).",
+			"Keeps a sound for films, from its public link on fal.media (at most 5 MB). Answers `sound`, its hash: name it in a film's `sounds` ({ id, lane: voice | music | effect, sound, title, at, seconds, skip, volume, in, out, to }). `at` is a second of the film; with `to` ({ shot }, { line } or { world: a second of the world, as a piece that lands }) it counts from there, and the sound moves along. The film's `lines` and `lights` stand or go along the same way.",
 		input: z.object({ url: z.url().max(2000) }),
 		run: async (ctx, { url }) => {
 			if (!isTheirs(url)) throw new OpError(400, `bad_input: a link on https://${HOST}`);

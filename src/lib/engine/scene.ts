@@ -12,7 +12,7 @@ export type Dial = {
 	light?: string;
 };
 export type ProgramData = {
-	type: 'grow' | 'step' | 'shade' | 'gate' | 'look' | 'say';
+	type: 'grow' | 'step' | 'shade' | 'gate' | 'look' | 'say' | 'cut';
 	params: Record<string, Dial>;
 	parts: string[];
 	materials: string[];
@@ -59,13 +59,10 @@ export const settings = (program: Loaded, own: Record<string, number>) =>
 			.map(([name, dial]) => [name, own[name] ?? dial.value])
 	);
 
-/** Which light each setting of a world's look belongs to, as the look says itself. */
-export function lightsOf(m: Manifest, world: Link): Record<string, string> {
+/** What a world's look says of each of its settings. */
+export function dialsOf(m: Manifest, world: Link): Record<string, Dial> {
 	const { look } = dataOf<WorldData>(linked(m, world));
-	const dials = look ? dataOf<ProgramData>(linked(m, look.shader)).params : {};
-	return Object.fromEntries(
-		Object.entries(dials ?? {}).flatMap(([name, { light }]) => (light ? [[name, light]] : []))
-	);
+	return look ? (dataOf<ProgramData>(linked(m, look.shader)).params ?? {}) : {};
 }
 
 /** Under an asset that is looked at alone, which brings no floor of its own. */

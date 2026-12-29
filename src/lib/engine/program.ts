@@ -19,7 +19,13 @@ export type Said = {
 	spacing: number;
 	face: number;
 };
-export type Answer = { parts: Part[] } | { places: Float32Array } | { says: Said[] };
+/** What a cut program adds to a film's timetable. */
+export type CutAnswer = { rows: string; names: string[]; track: Float32Array };
+export type Answer =
+	| { parts: Part[] }
+	| { places: Float32Array }
+	| { says: Said[] }
+	| { cut: CutAnswer };
 
 /** How many numbers a place has, for the kernel and the program alike. */
 export const PLACE = 12;
@@ -95,6 +101,15 @@ function saysIn(p: Door, head: number, n: number, first: number): Said[] {
 	});
 }
 
+function cutIn(p: Door, head: number): CutAnswer {
+	const [, rows, rowsLong, names, namesLong, track, long] = words(p, head, 7);
+	return {
+		rows: textAt(p, rows, rowsLong),
+		names: textAt(p, names, namesLong).split('\t').filter(Boolean),
+		track: new Float32Array(p.memory.buffer, track, long).slice()
+	};
+}
+
 function read(p: Door, head: number): Answer {
 	if (p.memory.buffer.byteLength > MOST_BYTES) throw new Error('A program may use at most 512 MB');
 	const wrong = said(p, head);
@@ -103,6 +118,7 @@ function read(p: Door, head: number): Answer {
 	// Copied out, because the next call writes over it.
 	if (kind === 1) return { places: new Float32Array(p.memory.buffer, first, n * PLACE).slice() };
 	if (kind === 4) return { says: saysIn(p, head, n, first) };
+	if (kind === 5) return { cut: cutIn(p, head) };
 	const all = words(p, head + 8, n * 6);
 	const parts = Array.from({ length: n }, (_, i): Part => {
 		const [name, material, corners, cornersN, faces, facesN] = all.subarray(i * 6, i * 6 + 6);

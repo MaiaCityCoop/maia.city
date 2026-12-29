@@ -1,32 +1,15 @@
 // The words over a film's picture: the film says who says what and when, a program of type say
 // decides how it looks, and the viewer draws only what it has checked.
 import { expect, test } from 'bun:test';
-import type { Shot } from '../src/lib/engine/film';
 import { open } from '../src/lib/engine/program';
-import { styleOf, wordsOf } from '../src/lib/engine/say';
+import { styleOf } from '../src/lib/engine/say';
 import { useLocal } from './helpers/local';
 
 const { run } = useLocal('engine-say');
-const keys: Shot['keys'] = [{ id: 'a', t: 0, eye: [0, 1, 4], look: [0, 0, 0], fov: 30 }];
+const keys = [{ id: 'a', t: 0, eye: [0, 1, 4], look: [0, 0, 0], fov: 30 }];
 const lines = [{ id: 'one', at: 0.5, seconds: 1.5, voice: 'white', text: 'Mine.\tAll\nof it.' }];
 const shot = { id: 'a', title: 'a', seconds: 4, from: 7, speed: 0.5, fade: 0, keys };
 const white = { name: 'The white king', color: '#f3dfb8' };
-
-test("a program reads the film as a table, in the film's own seconds", () => {
-	const film = {
-		shots: [
-			{ ...shot, id: 'before' },
-			{ ...shot, lines }
-		],
-		voices: { white }
-	};
-	expect(wordsOf(film).split('\n')).toEqual([
-		'voice\twhite\tf3dfb8\tThe white king',
-		'shot\tbefore\t0\t4\ta',
-		'shot\ta\t4\t4\ta',
-		'line\twhite\t4.5\t1.5\tMine. All of it.'
-	]);
-});
 
 test('a film keeps its lines and voices; a line of nobody or a colour that is none is refused', async () => {
 	const film = (id: string, voices: unknown, voice = 'white') =>

@@ -5,13 +5,27 @@
 	import { untrack } from 'svelte';
 	import type { Manifest } from '../../../api/shared';
 	import { action } from '../data.svelte';
-	import { type FilmData, momentAt } from './film';
+	import type { FilmData } from './film';
 	import type { Said } from './program';
 	import { Programs, wasmOf } from './programs';
-	import { styleOf, wordsOf } from './say';
+	import { styleOf } from './say';
 	import { linked, settings } from './scene';
 
-	let { manifest, film, second }: { manifest: Manifest; film: FilmData; second: number } = $props();
+	let {
+		manifest,
+		film,
+		words,
+		second,
+		world
+	}: {
+		manifest: Manifest;
+		film: FilmData;
+		/** What its cut says of voices, shots and lines. */
+		words: string;
+		second: number;
+		/** The world's second. */
+		world: number;
+	} = $props();
 
 	let wide = $state(0);
 	let high = $state(0);
@@ -21,15 +35,14 @@
 
 	const programs = new Programs();
 	$effect(() => () => programs.close());
-	const text = $derived(wordsOf(film));
 	const input = $derived({
 		tick: Math.round(second * 60),
-		text,
+		text: words,
 		picture: {
 			picture_wide: wide,
 			picture_high: high,
 			picture_covered: high ? covered / high : 0,
-			world_second: momentAt(film.shots, second).world
+			world_second: world
 		}
 	});
 

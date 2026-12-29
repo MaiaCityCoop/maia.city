@@ -4,10 +4,10 @@
 	import { untrack } from 'svelte';
 	import { playtime } from '../format';
 	import type { Clock } from './clock.svelte';
-	import { type FilmData, lengthOf, momentAt } from './film';
-	import { lanesOf, type Lights, stepOf } from './lanes';
+	import type { Timetable } from './cut';
+	import { stepOf } from './lanes';
 
-	let { film, clock, lights }: { film: FilmData; clock: Clock; lights: Lights } = $props();
+	let { cut, clock }: { cut: Timetable; clock: Clock } = $props();
 
 	/** Pixels a second: at first the whole film, or as much of it as can be read. */
 	const LEAST = 10;
@@ -15,15 +15,14 @@
 	let left = $state(0);
 	let picked = $state<number | null>(null);
 	let view = $state<HTMLElement>();
-	const long = $derived(Math.max(lengthOf(film.shots), 0.1));
+	const long = $derived(Math.max(cut.seconds, 0.1));
 	const fit = $derived(wide / long);
 	const scale = $derived(picked ?? Math.max(fit, LEAST));
-	const lanes = $derived(lanesOf(film, lights));
 	const step = $derived(stepOf(scale));
 	const marks = $derived(Array.from({ length: Math.ceil(long / step) }, (_, i) => i * step));
 	const head = $derived(Math.min(clock.second, long) * scale);
 
-	const now = $derived(momentAt(film.shots, clock.second).shot?.id);
+	const now = $derived(cut.at(clock.second).shot);
 
 	/** The head stays in view: the lanes turn a page when it leaves them. */
 	$effect(() => {
@@ -53,7 +52,7 @@
 			</button>
 			<button type="button" aria-label="Show it larger" onclick={() => zoom(1.6)}>+</button>
 		</div>
-		{#each lanes as lane (lane.id)}
+		{#each cut.lanes as lane (lane.id)}
 			<span class="name">{lane.name}</span>
 		{/each}
 	</div>
@@ -69,7 +68,7 @@
 					<span class="mark" style:--at={at}>{playtime(at).slice(0, -2)}</span>
 				{/each}
 			</div>
-			{#each lanes as lane (lane.id)}
+			{#each cut.lanes as lane (lane.id)}
 				<div class="lane {lane.kind}" role="group" aria-label={lane.name}>
 					{#each lane.clips as clip (clip.id)}
 						<button
@@ -79,7 +78,8 @@
 							style:--at={clip.at}
 							style:--for={clip.seconds}
 							style:--voice={clip.color}
-							title={clip.text}
+							class:loose={clip.goes === null}
+							title={clip.goes ? `${clip.text} (goes with ${clip.goes})` : clip.text}
 							onclick={() => start(clip.at)}
 						>
 							<span class="text">{clip.text}</span>
@@ -168,6 +168,10 @@
 		background: color-mix(in srgb, var(--tint) 22%, var(--paper));
 		color: var(--ink);
 		text-align: left;
+	}
+	/* It stands by itself: nothing takes it along. */
+	.loose {
+		border: 1px solid var(--tint);
 	}
 	/* Of a clip that began before what is in view, the words are still there. */
 	.text {
