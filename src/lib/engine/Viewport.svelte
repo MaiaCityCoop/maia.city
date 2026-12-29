@@ -2,6 +2,7 @@
 	// One picture of a manifest on a canvas of its own, drawn anew whenever its moment or its
 	// version changes. What cannot be shown (a program that does not compile, no WebGPU) is said on
 	// it, and the last good picture stays.
+	import type { Snippet } from 'svelte';
 	import type { Manifest } from '../../../api/shared';
 	import { action } from '../data.svelte';
 	import type { Clock, Orbit } from './clock.svelte';
@@ -17,7 +18,8 @@
 		prepare,
 		orbit,
 		clock,
-		most
+		most,
+		children
 	}: {
 		manifest: Manifest;
 		/** What the picture is, for those who cannot see it. */
@@ -32,6 +34,8 @@
 		clock?: Clock;
 		/** Never more pixels than this, however large it is shown. */
 		most?: Size;
+		/** What lies over the picture. */
+		children?: Snippet;
 	} = $props();
 
 	let canvas = $state<HTMLCanvasElement>();
@@ -167,6 +171,7 @@
 		onpointerdown={(e) => orbit && e.currentTarget.setPointerCapture(e.pointerId)}
 		onpointermove={move}
 	></canvas>
+	{@render children?.()}
 	{#if tag}
 		<figcaption class="chip">{tag}</figcaption>
 	{/if}

@@ -84,6 +84,10 @@ const KINDS = {
 	}),
 	timeline: z.object({
 		world: link,
+		/** Who thinks or speaks in it, each in a colour of their own. */
+		voices: z
+			.record(name, z.object({ name: z.string(), color: z.string().regex(/^#[0-9a-f]{6}$/) }))
+			.default({}),
 		shots: z.array(
 			z.object({
 				id: z.string(),
@@ -104,7 +108,19 @@ const KINDS = {
 							light: light.optional()
 						})
 					)
-					.min(1)
+					.min(1),
+				/** Shown under the picture's middle, from a second of the shot on. */
+				lines: z
+					.array(
+						z.object({
+							id: z.string(),
+							at: z.number().min(0),
+							seconds: z.number().positive(),
+							voice: name,
+							text: z.string().max(200)
+						})
+					)
+					.default([])
 			})
 		)
 	})
@@ -116,6 +132,11 @@ export function checkKind(kind: DocKind, { data, files }: Content) {
 	if (!read.success) {
 		const [first] = read.error.issues;
 		throw new OpError(400, `bad_input: data.${first.path.join('.')}: ${first.message}`);
+	}
+	if (kind === 'timeline') {
+		const { voices, shots } = read.data as z.infer<typeof KINDS.timeline>;
+		const nobody = shots.flatMap((s) => s.lines).find((l) => !Object.hasOwn(voices, l.voice));
+		if (nobody) throw new OpError(400, `bad_input: line ${nobody.id}: no voice ${nobody.voice}`);
 	}
 	if (kind !== 'program') return;
 	const { type, passes } = data as { type: string; passes?: { file: string }[] };
