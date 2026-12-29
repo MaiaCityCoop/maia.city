@@ -1,4 +1,4 @@
-//! Turned pieces that fall: rigid bodies among pieces that stand still and one that a hand moves.
+//! Turned pieces that fall: rigid bodies among pieces that stand and one that a hand moves.
 //! A piece that only stands is asleep, until something touches it.
 //! Each step follows from the one before and nothing else, so every moment of a film is the same each time.
 use crate::board::KING;
@@ -47,13 +47,6 @@ pub struct Pose {
     pub at: V,
     pub turn: Q,
 }
-/** A piece that is in the way: it stands upright at `at` and moves with `speed`. */
-pub struct Other {
-    pub what: u8,
-    pub at: V,
-    pub speed: V,
-}
-
 /** The board's edge from its middle, and how far below it the ground is. */
 const EDGE: f32 = 2.225;
 pub const GROUND: f32 = -0.13;
@@ -63,7 +56,7 @@ const ROUNDS: usize = 6;
 const RUB: f32 = 0.3;
 const STAYS: f32 = 14.0;
 
-/** What touches: where, which way out, how deep, how fast the other goes; what has pushed so far. */
+/** What touches: where, which way out, how deep; what has pushed so far. */
 struct Touch {
     /** Which body, and the other one, with where it is touched. */
     who: usize,
@@ -71,7 +64,6 @@ struct Touch {
     arm: V,
     out: V,
     deep: f32,
-    speed: V,
     back: f32,
     pushed: f32,
     rubbed: V,
@@ -116,6 +108,20 @@ impl Body {
     pub fn falling(what: u8, pose: Pose) -> Body {
         Body { stays: STAYS, ..Body::new(what, pose) }
     }
+    /** One that nothing moves but a hand, or nothing at all. */
+    pub fn held(what: u8, pose: Pose) -> Body {
+        Body { light: 0.0, asleep: true, ..Body::new(what, pose) }
+    }
+    /** The hand has it at `now`, and `soon` so many seconds later. */
+    pub fn carried(&mut self, now: Pose, soon: Pose, seconds: f32) {
+        let middle = |p: Pose| add(p.at, turned(p.turn, [0.0, self.mid, 0.0]));
+        let [q, w] = [soon.turn, now.turn];
+        let turn = after(q, [-w[0], -w[1], -w[2], w[3]]);
+        let way = if turn[3] < 0.0 { -2.0 } else { 2.0 };
+        self.speed = times(sub(middle(soon), middle(now)), 1.0 / seconds);
+        self.spin = times([turn[0], turn[1], turn[2]], way / seconds);
+        (self.at, self.turn) = (middle(now), now.turn);
+    }
     /** One that stands until it is touched, as heavy as its wood. */
     pub fn standing(what: u8, pose: Pose) -> Body {
         let wood = |what| profile(what).windows(2).map(|w| (w[1][0] - w[0][0]) * (w[0][1] + w[1][1]).powi(2)).sum::<f32>();
@@ -154,14 +160,14 @@ impl Body {
         }
         let v = dot(sub(self.speed_at(arm), speed), out);
         let back = if v < -0.25 { -v * 0.22 } else { 0.0 };
-        all.push(Touch { who: 0, by: None, arm, out, deep, speed, back, pushed: 0.0, rubbed: [0.0; 3] });
+        all.push(Touch { who: 0, by: None, arm, out, deep, back, pushed: 0.0, rubbed: [0.0; 3] });
     }
     fn floor(&self, all: &mut Vec<Touch>, arm: V) {
         let p = add(self.at, arm);
         let on = p[0].abs().max(p[2].abs()) < EDGE;
         self.touch(all, arm, [0.0, 1.0, 0.0], if on { 0.0 } else { GROUND } - p[1], [0.0; 3]);
     }
-    fn touches(&self, others: &[Other]) -> Vec<Touch> {
+    fn floors(&self) -> Vec<Touch> {
         let mut all = Vec::new();
         let axis = turned(self.turn, [0.0, 1.0, 0.0]);
         // The way down on a ring; none when it lies flat, then the foot has eight points.
@@ -178,16 +184,6 @@ impl Body {
             let middle = times(axis, y - self.mid);
             if steep >= 0.35 || (i > 0 && steep > 0.01) {
                 self.floor(&mut all, add(middle, times(down, r / steep)));
-            }
-            for o in others {
-                let c = add(self.at, middle);
-                let away = [c[0] - o.at[0], 0.0, c[2] - o.at[2]];
-                let far = dot(away, away).sqrt().max(1e-4);
-                let wide = width(o.what, c[1] - o.at[1]);
-                if wide > 0.0 {
-                    let out = times(away, 1.0 / far);
-                    self.touch(&mut all, sub(middle, times(out, *r)), out, wide + r - far, o.speed);
-                }
             }
         }
         all
@@ -228,7 +224,7 @@ impl Body {
                 let before = all.len();
                 self.touch(all, arm, out, deep, other.speed_at(there));
                 for t in &mut all[before..] {
-                    (t.who, t.by, t.speed) = (me, Some((it, there)), [0.0; 3]);
+                    (t.who, t.by) = (me, Some((it, there)));
                 }
             }
         }
@@ -250,10 +246,10 @@ impl Body {
 /** So many balls less one a piece is for another one that falls against it. */
 const BALLS: usize = 16;
 
-fn found(all: &mut [Body], others: &[Other]) -> Vec<Touch> {
+fn found(all: &mut [Body]) -> Vec<Touch> {
     let mut found = Vec::new();
     for (i, body) in all.iter().enumerate().filter(|b| !b.1.asleep) {
-        let mut own = body.touches(others);
+        let mut own = body.floors();
         own.iter_mut().for_each(|t| t.who = i);
         found.append(&mut own);
         for (k, other) in all.iter().enumerate() {
@@ -264,7 +260,7 @@ fn found(all: &mut [Body], others: &[Other]) -> Vec<Touch> {
     }
     for t in &found {
         if let Some((k, _)) = t.by {
-            all[k].asleep = false;
+            all[k].asleep = all[k].light == 0.0;
         }
     }
     found
@@ -272,7 +268,7 @@ fn found(all: &mut [Body], others: &[Other]) -> Vec<Touch> {
 impl Touch {
     /** How fast the one goes against the other there. */
     fn slides(&self, all: &[Body]) -> V {
-        let its = self.by.map_or(self.speed, |(k, arm)| all[k].speed_at(arm));
+        let its = self.by.map_or([0.0; 3], |(k, arm)| all[k].speed_at(arm));
         sub(all[self.who].speed_at(self.arm), its)
     }
     fn gives(&self, all: &[Body], way: V) -> f32 {
@@ -305,12 +301,12 @@ impl Touch {
     }
 }
 
-/** One step of all bodies at once, among others that nothing moves. */
-pub fn step(all: &mut [Body], others: &[Other]) {
+/** One step of all bodies at once. */
+pub fn step(all: &mut [Body]) {
     for body in all.iter_mut().filter(|b| !b.asleep) {
         body.speed[1] -= PULL * STEP;
     }
-    let mut touches = found(all, others);
+    let mut touches = found(all);
     for _ in 0..ROUNDS {
         touches.iter_mut().for_each(|t| t.solve(all));
     }
@@ -347,13 +343,7 @@ pub fn fall(of: &[f32], begins: Vec<Body>, steps: usize, mut step: impl FnMut(&m
     })
 }
 
-/** How wide a piece is at a height, 0 above and below it. */
-fn width(what: u8, y: f32) -> f32 {
-    if y < 0.0 {
-        return 0.0;
-    }
-    wide(profile(what), y)
-}
+/** How wide a piece is at a height. */
 fn wide(rings: &[[f32; 2]], y: f32) -> f32 {
     rings.windows(2).find(|w| y <= w[1][0]).map_or(0.0, |w| {
         w[0][1] + (w[1][1] - w[0][1]) * (y - w[0][0]) / (w[1][0] - w[0][0])

@@ -35,6 +35,8 @@ pub struct Way {
     /** How high it is carried, and how much more a leap has in its middle. */
     pub high: f32,
     pub leap: f32,
+    /** The part of its time in which it is only lifted. */
+    pub first: f32,
 }
 impl Way {
     /** `whole`: how long a move may take. */
@@ -43,7 +45,7 @@ impl Way {
         let far = dot(d, d).sqrt() / 0.5;
         let heavy = height(what);
         let takes = whole * (0.36 + 0.03 * far + 0.12 * heavy).min(0.72);
-        Way { what, from, to, starts: whole * 0.05, takes, high: lift, leap: 0.0 }
+        Way { what, from, to, starts: whole * 0.05, takes, high: lift, leap: 0.0, first: 0.0 }
     }
 
     pub fn at(&self, seconds: f32) -> Pose {
@@ -51,7 +53,8 @@ impl Way {
         let t = u.clamp(0.0, 1.0);
         let way = sub(self.to.at, self.from.at);
         // The smoothest way from rest to rest, and how it speeds up.
-        let s = t * t * t * (10.0 - 15.0 * t + 6.0 * t * t);
+        let g = ((t - self.first) / (1.0 - self.first)).max(0.0);
+        let s = g * g * g * (10.0 - 15.0 * g + 6.0 * g * g);
         let pull = t * (60.0 - 180.0 * t + 120.0 * t * t) / (self.takes * self.takes);
         let up = soft(t / 0.34) * (1.0 - soft((t - 0.66) / 0.34));
         let mut at = add(self.from.at, times(way, s));
@@ -69,9 +72,6 @@ impl Way {
         }
         Pose { at, turn }
     }
-    fn speed(&self, seconds: f32) -> V {
-        times(sub(self.at(seconds + 0.004).at, self.at(seconds - 0.004).at), 125.0)
-    }
 }
 
 fn between(a: Q, b: Q, t: f32) -> Q {
@@ -81,7 +81,7 @@ fn between(a: Q, b: Q, t: f32) -> Q {
 }
 
 /** Where a struck piece is `seconds` after the move began: it stands until it is touched. */
-pub fn struck(what: u8, stood: Pose, by: &Way, still: &[(u8, V)], seconds: f32) -> Pose {
+pub fn struck(what: u8, stood: Pose, by: &Way, still: &[(u8, Pose)], seconds: f32) -> Pose {
     let reach = profile(what)[0][1] + profile(by.what)[0][1];
     let mut begins = by.starts;
     while begins < seconds {
@@ -91,20 +91,26 @@ pub fn struck(what: u8, stood: Pose, by: &Way, still: &[(u8, V)], seconds: f32) 
         }
         begins += 1.0 / 60.0;
     }
+    // From just before they touch, not from when they already do.
+    begins -= 1.0 / 60.0;
     if begins >= seconds {
         return stood;
     }
-    let near = near(still, stood.at);
-    let mut of = told(what, stood, &near);
-    of.extend(told(by.what, by.from, &[]));
-    of.extend(told(by.what, by.to, &[]));
+    let mut of = told(what, stood);
+    of.extend(told(by.what, by.from));
+    of.extend(told(by.what, by.to));
     of.extend([by.starts, by.takes, by.high, by.leap]);
+    let mut all = vec![Body::new(what, stood), Body::held(by.what, by.at(begins))];
+    let close = |o: &&(u8, Pose)| (o.1.at[0] - stood.at[0]).hypot(o.1.at[2] - stood.at[2]) < 1.6;
+    for &(what, pose) in still.iter().filter(close) {
+        of.extend(told(what, pose));
+        all.push(Body::held(what, pose));
+    }
     let steps = ((seconds - begins) / STEP).round() as usize;
-    fall(&of, vec![Body::new(what, stood)], steps, |body, n| {
+    fall(&of, all, steps, |all, n| {
         let now = begins + n as f32 * STEP;
-        let mut all = others(&near);
-        all.push(Other { what: by.what, at: by.at(now).at, speed: by.speed(now) });
-        step(body, &all);
+        all[1].carried(by.at(now), by.at(now + STEP), STEP);
+        step(all);
     })[0]
 }
 
@@ -113,32 +119,21 @@ pub fn struck(what: u8, stood: Pose, by: &Way, still: &[(u8, V)], seconds: f32) 
 pub fn beaten(stood: Pose, ahead: V, around: &[(u8, Pose)], seconds: f32) -> Vec<Pose> {
     let steps = (seconds.clamp(0.0, 5.0) / STEP).round() as usize;
     let push = (0.35 / STEP).round() as usize;
-    let mut of = told(KING, stood, &[]);
+    let mut of = told(KING, stood);
     of.extend(ahead);
     let mut all = vec![Body::falling(KING, stood)];
     for &(what, pose) in around {
-        of.extend(told(what, pose, &[]));
+        of.extend(told(what, pose));
         all.push(Body::standing(what, pose));
     }
     fall(&of, all, steps, |all, n| {
         if n < push {
             all[0].tip(times(ahead, 0.016));
         }
-        step(all, &[]);
+        step(all);
     })
 }
-/** A piece, how it stands and what stands near it, as numbers. */
-fn told(what: u8, pose: Pose, near: &[(u8, V)]) -> Vec<f32> {
-    let mut all = vec![f32::from(what)];
-    all.extend(pose.at.iter().chain(&pose.turn));
-    all.extend(near.iter().flat_map(|o| [f32::from(o.0), o.1[0], o.1[1], o.1[2]]));
-    all
-}
-
-fn near(still: &[(u8, V)], at: V) -> Vec<(u8, V)> {
-    let close = |o: &&(u8, V)| (o.1[0] - at[0]).hypot(o.1[2] - at[2]) < 1.6;
-    still.iter().filter(close).copied().collect()
-}
-fn others(still: &[(u8, V)]) -> Vec<Other> {
-    still.iter().map(|&(what, at)| Other { what, at, speed: [0.0; 3] }).collect()
+/** A piece and how it stands, as numbers. */
+fn told(what: u8, pose: Pose) -> Vec<f32> {
+    std::iter::once(f32::from(what)).chain(pose.at).chain(pose.turn).collect()
 }
