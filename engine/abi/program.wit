@@ -47,3 +47,10 @@ world stepper {
 	use types.{input, placed};
 	export run: func(i: input) -> result<list<placed>, string>;
 }
+
+/// A gate gets a run's numbers as params beside its own (run_late, run_frame_p99; -1: not
+/// measured) and answers a line for each thing that is wrong with it; none: it passes.
+world gate {
+	use types.{input};
+	export run: func(i: input) -> result<list<string>, string>;
+}

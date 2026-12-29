@@ -37,4 +37,18 @@ impl Kernel {
     pub fn draw(&mut self, width: u32, height: u32, camera: &[f32], places: &[f32]) -> Result<(), String> {
         self.0.draw([width, height], camera, places)
     }
+    /** Calls back once the GPU has done everything it was given. */
+    pub fn finished(&self, done: js_sys::Function) {
+        // wgpu wants a callback that could go to another thread, which a page's function cannot.
+        let (tell, told) = futures_channel::oneshot::channel();
+        self.0.finished(move || {
+            let _ = tell.send(());
+        });
+        wasm_bindgen_futures::spawn_local(async move {
+            if told.await.is_ok() {
+                // What the page does with it is the page's own affair.
+                let _ = done.call0(&JsValue::NULL);
+            }
+        });
+    }
 }

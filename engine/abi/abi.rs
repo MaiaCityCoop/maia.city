@@ -45,6 +45,13 @@ pub enum Answer {
     Parts(Vec<Part>),
     Places(Vec<Placed>),
     Wrong(String),
+    /** A gate's: a line for each thing it finds wrong with a run, none when it passes. */
+    Found(Vec<String>),
+}
+impl From<Vec<String>> for Answer {
+    fn from(v: Vec<String>) -> Self {
+        Answer::Found(v)
+    }
 }
 impl From<Vec<Part>> for Answer {
     fn from(v: Vec<Part>) -> Self {
@@ -68,7 +75,7 @@ struct Door {
     parts: Vec<Part>,
     places: Vec<f32>,
     wrong: String,
-    /** What the engine reads: 0 parts, 1 places, 2 a text; then where they are. */
+    /** What the engine reads: 0 parts, 1 places, 2 what broke, 3 what a gate found; then where they are. */
     head: Vec<u32>,
 }
 thread_local!(static DOOR: RefCell<Door> = RefCell::new(Door::default()));
@@ -138,6 +145,10 @@ pub fn answer<T: Into<Answer>>(run: fn(&Input) -> T) -> *const u32 {
         Answer::Wrong(why) => {
             d.wrong = why;
             d.head = vec![2, d.wrong.as_ptr() as u32, d.wrong.len() as u32];
+        }
+        Answer::Found(all) => {
+            d.wrong = all.join("\n");
+            d.head = vec![3, d.wrong.as_ptr() as u32, d.wrong.len() as u32];
         }
     });
     why()

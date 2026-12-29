@@ -7,9 +7,12 @@ import ProgramWorker from './program.worker?worker';
 /** How long one answer may take: a set is grown in a tenth of it, a picture's places in none. */
 const PATIENCE_MS = 10_000;
 
+/** An answer and how long the program took for it. */
+export type Ran = { answer: Answer; ms: number };
+
 export class Programs {
 	#worker: Worker | null = null;
-	#waiting = new Map<number, { done: (a: Answer) => void; fail: (e: Error) => void }>();
+	#waiting = new Map<number, { done: (a: Ran) => void; fail: (e: Error) => void }>();
 	#loaded = new Set<string>();
 	#next = 1;
 
@@ -18,17 +21,17 @@ export class Programs {
 		worker.onmessage = ({ data }: MessageEvent<Reply>) => {
 			const waiting = this.#waiting.get(data.id);
 			this.#waiting.delete(data.id);
-			if (data.answer) waiting?.done(data.answer);
+			if (data.answer) waiting?.done({ answer: data.answer, ms: data.ms ?? 0 });
 			else waiting?.fail(new Error(data.error));
 		};
 		return worker;
 	}
 
 	/** Runs the program whose WASM has this hash. */
-	run(key: string, wasm: () => Promise<ArrayBuffer>, input: Input): Promise<Answer> {
+	run(key: string, wasm: () => Promise<ArrayBuffer>, input: Input): Promise<Ran> {
 		return this.#load(key, wasm).then(
 			(bytes) =>
-				new Promise<Answer>((done, fail) => {
+				new Promise<Ran>((done, fail) => {
 					const id = this.#next++;
 					const late = setTimeout(() => {
 						fail(new Error('This program takes too long'));

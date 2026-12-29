@@ -1,9 +1,11 @@
 // The engine's viewer without a GPU: the starter documents are ones the ops take, a program gets
 // nothing but its input, and a film's camera is a function of its time.
 import { expect, test } from 'bun:test';
+import { TRACE } from '../api/engine';
 import type { Manifest } from '../api/shared';
 import { cameraAt, momentAt, type Shot } from '../src/lib/engine/film';
 import { open } from '../src/lib/engine/program';
+import { deviceOf, Recorder } from '../src/lib/engine/trace';
 import { boxOf, dataOf, rebased, row, type WorldData } from '../src/lib/engine/scene';
 import { useLocal } from './helpers/local';
 
@@ -72,4 +74,44 @@ test('places get the numbers of the kernel, and pieces stand beside each other o
 	expect(places[0][1]).toBe(0.5);
 	expect(places[1][0] - places[0][0]).toBeCloseTo(2.12);
 	expect(height).toBe(2.5);
+});
+
+test('a run is summed up: late pictures, pauses, programs, heat, and what device it was', () => {
+	const about = { docs: { game: '1' }, device: { kind: 'x', browser: '', gpu: '', screen: '' } };
+	const size: [number, number] = [1920, 1080];
+	const recorder = new Recorder();
+	let now = 0;
+	const picture = (ms: number) => {
+		now += ms;
+		const work = { places: 2, triangles: 10 };
+		recorder.picture({ now, second: now / 1000, programs: { game: 3 }, work });
+	};
+	for (let i = 0; i <= 98; i++) picture(16);
+	picture(50);
+	picture(11_000); // the device slept
+	recorder.still();
+	picture(700); // and paused
+	recorder.gpu(9);
+	const trace = recorder.take({ ...about, size });
+	expect(TRACE.parse(trace)).toEqual(trace);
+	expect(trace).toMatchObject({ frames: 99, late: 0.01, heat: null, gpu: { p50: 9 } });
+	expect(trace.frame).toEqual({ p50: 16, p95: 16, p99: 50, max: 50 });
+	expect(trace.programs.game.p95).toBe(3);
+	expect(trace.worst[0].ms).toBe(50);
+	expect(recorder.take({ ...about, size }).frame).toBeNull();
+
+	for (let i = 0; i < 2_000; i++) picture(i < 1_000 ? 16 : 32);
+	expect(recorder.take({ ...about, size }).heat).toBe(2);
+
+	const of = (userAgent: string, maxTouchPoints = 0) => deviceOf({ userAgent, maxTouchPoints });
+	const safari = 'AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.2 Mobile/15E148 Safari/604.1';
+	expect(of(`Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) ${safari}`)).toEqual({
+		kind: 'iphone',
+		browser: 'Safari 26.2'
+	});
+	expect(of(`Mozilla/5.0 (Macintosh; Intel Mac OS X) ${safari}`, 5).kind).toBe('ipad');
+	expect(of('Mozilla/5.0 (Macintosh) Chrome/140.0.0.0 Safari/537.36')).toEqual({
+		kind: 'mac',
+		browser: 'Chrome 140.0'
+	});
 });

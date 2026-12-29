@@ -2,6 +2,8 @@
 // must say, and which compiler makes their programs. The ops (api/ops/engine.ts) keep them.
 export { compare, conflicts } from './compare';
 export { ASSETS, COMPILER, isProgram, sourceHash } from './compiler';
+export { judge } from './judge';
 export { checkKind, linksIn } from './kinds';
 export { compile } from './sabi';
+export { TRACE } from './trace';
 export * from './versions';

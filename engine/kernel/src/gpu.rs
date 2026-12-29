@@ -435,6 +435,10 @@ impl Gpu {
         Ok(())
     }
 
+    pub fn finished(&self, done: impl FnOnce() + Send + 'static) {
+        self.queue.on_submitted_work_done(done);
+    }
+
     fn sun_pass(&self, encoder: &mut wgpu::CommandEncoder, places: &[Place], copies: &wgpu::Buffer) {
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             depth_stencil_attachment: Some(cleared(&self.shade)),
