@@ -35,7 +35,10 @@ export function styleOf(s: Said, high: number): Record<string, string> {
 		transform: `translate(${x}, ${y})`,
 		'font-size': `${between(s.size, 0, 0.5) * high}px`,
 		'max-width': share(s.wide),
-		color: `color(srgb ${[r, g, b].map((v) => between(v, 0, 1)).join(' ')} / ${between(a, 0, 1)})`,
+		color: `color(srgb ${[r, g, b].map((v) => between(v, 0, 1)).join(' ')})`,
+		// Not in the colour: that would paint the letters and their shadow anew for every step of a
+		// fade, over a picture that needs the GPU 60 times a second. A finished layer only blends.
+		opacity: String(between(a, 0, 1)),
 		'text-shadow': SPREAD.map(
 			(far) => `${far} color-mix(in srgb, black ${share(s.shade)}, transparent)`
 		).join(', '),

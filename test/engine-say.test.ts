@@ -94,7 +94,7 @@ test('what a program says is read, and drawn as text that stays in the picture',
 	expect(said).toMatchObject({ text: 'Mine', by: '', place: [0.5, 0.75], size: 0.125 });
 	expect(styleOf(said, 400)).toEqual({
 		...{ left: '50%', top: '75%', transform: 'translate(-50%, -100%)' },
-		...{ 'font-size': '50px', 'max-width': '50%', color: 'color(srgb 1 0.5 0 / 0.5)' },
+		...{ 'font-size': '50px', 'max-width': '50%', color: 'color(srgb 1 0.5 0)', opacity: '0.5' },
 		'text-shadow': ['0 0 0.12em', '0 0 0.3em', '0 0.05em 0.5em']
 			.map((far) => `${far} color-mix(in srgb, black 100%, transparent)`)
 			.join(', '),

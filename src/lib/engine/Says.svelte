@@ -126,6 +126,7 @@
 		text-align: center;
 		text-wrap: balance;
 		unicode-bidi: isolate;
+		will-change: opacity;
 	}
 	.wrong {
 		inset: var(--space-3) auto auto var(--space-3);
