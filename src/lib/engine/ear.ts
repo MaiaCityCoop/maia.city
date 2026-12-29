@@ -31,10 +31,12 @@ export class Ear {
 		// Asked at once, not after an await: a browser forgets the touch. Its no is no error: whether
 		// it runs is looked at below.
 		if (this.context.state !== 'running') this.context.resume().catch(() => {});
-		this.#waking ??= this.#runs().finally(() => {
-			this.#waking = undefined;
+		if (this.#waking) return this.#waking;
+		const waking = this.#runs().finally(() => {
+			if (this.#waking === waking) this.#waking = undefined;
 		});
-		return this.#waking;
+		this.#waking = waking;
+		return waking;
 	}
 	async #runs() {
 		const context = this.context;
@@ -48,6 +50,13 @@ export class Ear {
 		// It says it runs and stands: this one is lost, the next touch opens another.
 		if (context.state === 'running') this.lost(context);
 		return false;
+	}
+	/** Another one at once, for who is in a touch: one that has stood may have fallen silent without
+	 * saying so. */
+	fresh() {
+		if (!this.#context) return;
+		this.lost(this.#context);
+		this.#waking = undefined;
 	}
 	/** It gives nothing to hear: the next touch opens another. */
 	lost(context: Opened) {

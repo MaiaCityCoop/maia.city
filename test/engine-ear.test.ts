@@ -69,3 +69,14 @@ test('one that stopped giving sound is left, and the next touch opens another', 
 	expect(await ear.wake()).toBe(true);
 	expect(is.opened).toBe(2);
 });
+
+test('a new one is opened in the touch, while the one before is still waited for', async () => {
+	const { is, ear } = browser({ touched: true, slow: 300 });
+	const before = ear.context;
+	void ear.wake();
+	ear.fresh();
+	expect(before.state).toBe('closed');
+	expect(await ear.wake()).toBe(true);
+	expect(is.opened).toBe(2);
+	expect(ear.context.state).toBe('running');
+});
