@@ -14,6 +14,8 @@ export type Kernel = {
 		floor: number
 	): void;
 	draw(width: number, height: number, camera: Float32Array, places: Float32Array): void;
+	/** Calls back once the GPU has done everything it was given. */
+	finished(done: () => void): void;
 	free(): void;
 };
 type Module = {

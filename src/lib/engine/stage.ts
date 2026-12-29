@@ -7,14 +7,26 @@ import { type Kernel, openKernel } from './kernel';
 import { PLACE } from './program';
 import { Programs } from './programs';
 import * as s from './scene';
+import type { Picture } from './trace';
 
-type Step = { key: string; wasm: () => Promise<ArrayBuffer>; data: s.StepData; seen: Seen };
+type Step = {
+	doc: string;
+	key: string;
+	wasm: () => Promise<ArrayBuffer>;
+	data: s.StepData;
+	seen: Seen;
+};
 type Seen = { parts: (number | undefined)[]; materials: (number | undefined)[] };
 type Piece = { part: number; own: string; in: string; box: s.Box };
 type Grown = Record<string, { part: number; material: number; box: s.Box }>;
 type Built = { still: Float32Array; steps: (Step & { params: Record<string, number> })[] };
 
+/** Every how manieth picture is timed until the GPU is done with it. */
+const GPU_EVERY = 15;
+
 export class Stage {
+	#triangles = new Map<number, number>();
+	#pictures = 0;
 	#programs = new Programs();
 	#numbers = { parts: new s.Numbers(), materials: new s.Numbers() };
 	/** What the kernel holds already, by the slot it is in, and what it was made from. */
@@ -88,11 +100,12 @@ export class Stage {
 		let grown = this.#grown.get(at);
 		if (grown?.name !== name) {
 			const input = { seed: data.seed, tick: 0, params, text: '' };
-			const answer = await this.#programs.run(key, wasm, input);
+			const { answer } = await this.#programs.run(key, wasm, input);
 			if (!('parts' in answer)) throw new Error(`${program.title} grows nothing`);
 			const boxes = answer.parts.map((p) => {
 				const part = this.#numbers.parts.of(`${at} ${parts[p.name]}`);
 				this.#ask((k) => k.part(part, p.corners, p.faces));
+				this.#triangles.set(part, p.faces.length / 3);
 				return { part, own: parts[p.name], in: materials[p.material], box: s.boxOf(p.corners) };
 			});
 			grown = { name, boxes };
@@ -133,6 +146,7 @@ export class Stage {
 			};
 			steps.push({
 				...(await this.#wasm(program)),
+				doc: program.id,
 				data,
 				seen,
 				params: s.settings(program, data.params)
@@ -157,33 +171,54 @@ export class Stage {
 		return { width, height };
 	}
 
-	/** The world at one of its seconds. While a picture is on its way, another is not begun (false). */
-	async draw(second: number, camera: Camera): Promise<boolean> {
+	/** The world at one of its seconds, and what that took. While a picture is on its way, another
+	 * is not begun (null). */
+	async draw(
+		second: number,
+		camera: Camera,
+		size?: readonly [number, number]
+	): Promise<Pick<Picture, 'programs' | 'work'> | null> {
 		const built = this.#built;
-		if (!built || this.#busy) return false;
+		if (!built || this.#busy) return null;
 		this.#busy = true;
+		const programs: Record<string, number> = {};
 		try {
 			const tick = Math.max(Math.round(second * 60), 0);
 			const moved = await Promise.all(
-				built.steps.map(async ({ key, wasm, data, params, seen }) => {
-					const answer = await this.#programs.run(key, wasm, {
+				built.steps.map(async ({ doc, key, wasm, data, params, seen }) => {
+					const { answer, ms } = await this.#programs.run(key, wasm, {
 						seed: 1,
 						tick,
 						params,
 						text: data.text
 					});
+					programs[doc] = (programs[doc] ?? 0) + ms;
 					if (!('places' in answer)) throw new Error(`${data.id} places nothing`);
 					return s.rebased(answer.places, seen.parts, seen.materials, data.place);
 				})
 			);
-			this.#picture(built.still, moved, camera);
-			return true;
+			const work = this.#picture(built.still, moved, camera, size);
+			return { programs, work };
 		} finally {
 			this.#busy = false;
 		}
 	}
 
-	#picture(still: Float32Array, moved: Float32Array[], camera: Camera) {
+	/** Milliseconds until the GPU is done with the last picture; asked now and then, null else. */
+	gpu(): Promise<number> | null {
+		if (this.#pictures++ % GPU_EVERY) return null;
+		const began = performance.now();
+		return new Promise((done) =>
+			this.#ask((k) => k.finished(() => done(performance.now() - began)))
+		);
+	}
+
+	#picture(
+		still: Float32Array,
+		moved: Float32Array[],
+		camera: Camera,
+		size?: readonly [number, number]
+	) {
 		const all = new Float32Array(still.length + moved.reduce((n, p) => n + p.length, 0));
 		all.set(still);
 		let at = still.length;
@@ -194,10 +229,14 @@ export class Stage {
 		if (all.length % PLACE) throw new Error('A place is not whole');
 		const box = this.canvas.getBoundingClientRect();
 		const dense = Math.min(devicePixelRatio, 2);
-		const [w, h] = [box.width, box.height].map((n) => Math.max(Math.round(n * dense), 1));
+		const own = [box.width, box.height].map((n) => Math.max(Math.round(n * dense), 1));
+		const [w, h] = size ?? own;
 		if (this.canvas.width !== w) this.canvas.width = w;
 		if (this.canvas.height !== h) this.canvas.height = h;
 		this.#ask((k) => k.draw(w, h, new Float32Array(camera), all));
+		let triangles = 0;
+		for (let i = 0; i < all.length; i += PLACE) triangles += this.#triangles.get(all[i]) ?? 0;
+		return { places: all.length / PLACE, triangles };
 	}
 
 	close() {

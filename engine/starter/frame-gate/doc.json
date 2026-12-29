@@ -1,0 +1,44 @@
+{
+	"kind": "program",
+	"title": "60 pictures a second",
+	"data": {
+		"type": "gate",
+		"params": {
+			"late": {
+				"label": "Share of pictures that may be late",
+				"min": 0,
+				"max": 1,
+				"step": 0.005,
+				"value": 0.01
+			},
+			"lines": {
+				"label": "Lines a picture has at least",
+				"min": 360,
+				"max": 2160,
+				"step": 10,
+				"value": 1080
+			},
+			"seconds": {
+				"label": "Seconds it was watched at least",
+				"min": 1,
+				"max": 120,
+				"step": 1,
+				"value": 20
+			},
+			"heat": {
+				"label": "How much slower it may get",
+				"min": 1,
+				"max": 3,
+				"step": 0.05,
+				"value": 1.15
+			},
+			"programs": {
+				"label": "Milliseconds for all programs",
+				"min": 0.5,
+				"max": 16,
+				"step": 0.5,
+				"value": 4
+			}
+		}
+	}
+}

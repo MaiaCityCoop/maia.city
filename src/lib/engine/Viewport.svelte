@@ -6,6 +6,7 @@
 	import { action } from '../data.svelte';
 	import type { Orbit } from './clock.svelte';
 	import type { Camera } from './film';
+	import { Reporter } from './report';
 	import { Stage } from './stage';
 
 	let {
@@ -14,7 +15,8 @@
 		tag,
 		moment,
 		prepare,
-		orbit
+		orbit,
+		size
 	}: {
 		manifest: Manifest;
 		/** What the picture is, for those who cannot see it. */
@@ -25,6 +27,8 @@
 		/** Puts the manifest on the stage. */
 		prepare: (stage: Stage, manifest: Manifest) => Promise<void>;
 		orbit?: Orbit;
+		/** Exactly this many pixels, however large it is shown: runs on all devices compare. */
+		size?: readonly [number, number];
 	} = $props();
 
 	let canvas = $state<HTMLCanvasElement>();
@@ -34,12 +38,32 @@
 	let shown = $state(0);
 
 	const opening = action((on: HTMLCanvasElement) => Stage.open(on, (line) => (said = line)));
+	let reporter: Reporter | undefined;
 	const showing = action(async (on: Stage, m: Manifest) => {
+		const began = performance.now();
+		reporter?.left();
+		reporter = new Reporter(m, () => [canvas?.width || 1, canvas?.height || 1]);
 		await prepare(on, m);
+		reporter.loaded(performance.now() - began);
 		shown++;
 	});
-	const drawing = action((on: Stage, second: number, camera: Camera) => on.draw(second, camera));
+	const drawing = action((on: Stage, second: number, camera: Camera) =>
+		on.draw(second, camera, size)
+	);
 	const error = $derived(opening.error ?? showing.error ?? drawing.error);
+	$effect(() => {
+		if (error) reporter?.failed(error);
+	});
+	$effect(() => {
+		const seen = () => (document.hidden ? reporter?.left() : reporter?.mark());
+		document.addEventListener('visibilitychange', seen);
+		addEventListener('pagehide', seen);
+		return () => {
+			document.removeEventListener('visibilitychange', seen);
+			removeEventListener('pagehide', seen);
+			reporter?.left();
+		};
+	});
 
 	$effect(() => {
 		if (!canvas) return;
@@ -78,14 +102,18 @@
 	$effect(() => {
 		const on = stage;
 		if (!on || !shown) return;
-		let frame = requestAnimationFrame(function next() {
+		let frame = requestAnimationFrame(function next(at) {
 			const { second, camera } = moment();
 			const box = canvas?.getBoundingClientRect();
 			const now = JSON.stringify([shown, second, camera, box?.width, box?.height]);
-			if (now !== drawn && !drawing.busy)
+			if (now === drawn) reporter?.still();
+			else if (!drawing.busy)
 				void drawing.run(on, second, camera).then((did) => {
 					// What failed is not tried again: the same moment would only fail again.
-					if (did !== false) drawn = now;
+					if (did !== null) drawn = now;
+					if (!did) return;
+					reporter?.picture({ now: at, second, ...did });
+					void on.gpu()?.then((ms) => reporter?.gpu(ms));
 				});
 			frame = requestAnimationFrame(next);
 		});

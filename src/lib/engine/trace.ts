@@ -1,0 +1,110 @@
+// Measures one view's run, picture by picture, and sums it up as the engine's one kind of trace
+// (api/shared/engine.ts). Plain numbers in and out, so a test can hold it without a device.
+import type { Spread, Trace } from '../../../api/shared';
+
+/** One picture: when it was begun, what it was of, each program's milliseconds, what it held. */
+export type Picture = {
+	now: number;
+	second: number;
+	programs: Record<string, number>;
+	work: Trace['work'];
+};
+/** What the page knows and the clock does not. */
+export type About = Pick<Trace, 'docs' | 'device' | 'size'>;
+
+/** A picture that took longer than this is late for 60 a second; a display's own beat is not exact. */
+const LATE_MS = 20;
+/** Longer than this the device slept. What is merely paused or hidden is told by still(). */
+const PAUSE_MS = 10_000;
+const WORST = 5;
+const round = (n: number) => Math.round(n * 100) / 100;
+
+export function spread(all: readonly number[]): Spread | null {
+	if (!all.length) return null;
+	const sorted = [...all].sort((a, b) => a - b);
+	const at = (q: number) => round(sorted[Math.ceil(q * sorted.length) - 1]);
+	return { p50: at(0.5), p95: at(0.95), p99: at(0.99), max: round(sorted[sorted.length - 1]) };
+}
+const average = (all: readonly number[]) => all.reduce((n, v) => n + v, 0) / all.length;
+
+export class Recorder {
+	#last: number | null = null;
+	#frames: { second: number; ms: number }[] = [];
+	#gpu: number[] = [];
+	#programs = new Map<string, number[]>();
+	#work: Trace['work'] = { places: 0, triangles: 0 };
+	load = 0;
+
+	/** Seconds that moved since the last trace. */
+	get seconds() {
+		return this.#frames.reduce((n, f) => n + f.ms, 0) / 1000;
+	}
+	picture({ now, second, programs, work }: Picture) {
+		const ms = this.#last === null ? 0 : now - this.#last;
+		this.#last = now;
+		if (ms > 0 && ms < PAUSE_MS) this.#frames.push({ second, ms });
+		for (const [id, took] of Object.entries(programs))
+			this.#programs.set(id, [...(this.#programs.get(id) ?? []), took]);
+		this.#work = work;
+	}
+	/** Nothing moved: the time until it does again is no slow picture. */
+	still() {
+		this.#last = null;
+	}
+	gpu(ms: number) {
+		this.#gpu.push(ms);
+	}
+
+	/** The trace so far; the next one begins empty. */
+	take(about: About, ended: Trace['ended'] = 'left', error?: string): Trace {
+		const all = this.#frames.map((f) => f.ms);
+		const quarter = Math.floor(all.length / 4);
+		const programs = [...this.#programs].map(([id, took]) => [id, spread(took)] as const);
+		const trace: Trace = {
+			v: 1,
+			...about,
+			ended,
+			...(error ? { error: error.slice(0, 2_000) } : {}),
+			load: round(this.load),
+			seconds: round(this.seconds),
+			frames: all.length,
+			frame: spread(all),
+			late: all.length ? round(all.filter((ms) => ms > LATE_MS).length / all.length) : 0,
+			// Under a minute's quarter or so it is the pictures that differ and not the device.
+			heat:
+				quarter >= 300
+					? round(average(all.slice(-quarter)) / average(all.slice(0, quarter)))
+					: null,
+			gpu: spread(this.#gpu),
+			programs: Object.fromEntries(programs.filter((p): p is [string, Spread] => !!p[1])),
+			work: this.#work,
+			worst: this.#frames
+				.toSorted((a, b) => b.ms - a.ms)
+				.slice(0, WORST)
+				.map(({ second, ms }) => ({ second: round(second), ms: round(ms) }))
+		};
+		this.#frames = [];
+		this.#gpu = [];
+		this.#programs.clear();
+		return trace;
+	}
+}
+
+type Agent = { userAgent: string; maxTouchPoints: number };
+/** Which kind of device and browser this is: enough to compare runs, too little to know anyone. */
+export function deviceOf({ userAgent: ua, maxTouchPoints }: Agent) {
+	const is = (word: string) => ua.includes(word);
+	const kind = is('iPhone')
+		? 'iphone'
+		: is('iPad') || (is('Macintosh') && maxTouchPoints > 1)
+			? 'ipad'
+			: (['Android', 'Macintosh', 'Windows', 'Linux'].find(is)?.toLowerCase() ?? 'other');
+	const version = (name: string) => ua.match(new RegExp(`${name}/(\\d+(?:\\.\\d+)?)`))?.[1];
+	const named = [
+		['Edge', version('Edg')],
+		['Firefox', version('Firefox')],
+		['Chrome', version('(?:Chrome|CriOS)')],
+		['Safari', version('Version')]
+	].find(([, v]) => v);
+	return { kind: kind === 'macintosh' ? 'mac' : kind, browser: named?.join(' ') ?? 'other' };
+}

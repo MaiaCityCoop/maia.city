@@ -93,6 +93,10 @@ viewer only show them.
 - Programs are Rust compiled to WebAssembly by [Sabi](https://github.com/iamacoffeepot/sabi) on
   our server, once for each source (`engine.build`), in a process of its own that sees no secret.
   They get a seed, a time and their settings, and no imports. `engine/abi/program.wit` is their contract.
+- Every view reports its runs as one kind of trace (`api/shared/engine.ts`): frame and GPU times, each
+  program's time, errors, pages the browser closed, by the exact versions that played and without
+  who watched. Agents read them with `engine.runs`, where a program of type `gate` says what is
+  wrong with a run. It refuses nothing.
 - `engine/starter`: the first documents, a game of chess and a film of it. Publish them with
   `engine.create`, programs before what links to them.
 

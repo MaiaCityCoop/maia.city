@@ -20,9 +20,10 @@ const dial = z.object({
 const material = z.object({ shader: link, params: params.default({}) });
 
 const KINDS = {
-	/** grow makes parts once, step places them for a moment in time, shade is a surface in WGSL. */
+	/** grow makes parts once, step places them for a moment in time, shade is a surface in WGSL, gate
+	 * says what is wrong with a run (trace.ts). */
 	program: z.object({
-		type: z.enum(['grow', 'step', 'shade']),
+		type: z.enum(['grow', 'step', 'shade', 'gate']),
 		params: z.record(name, dial).default({}),
 		parts: z.array(name).default([]),
 		materials: z.array(name).default([])

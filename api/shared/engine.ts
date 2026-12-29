@@ -58,3 +58,35 @@ export type Manifest = { hash: string; root: string; docs: Record<string, Loaded
 
 /** How a link is named in a manifest's docs. */
 export const linkKey = (l: Link) => `${l.doc}@${l.at}`;
+
+/** How a run went on one device, in numbers: what every view of the engine reports, always in this
+ * shape. Milliseconds unless said otherwise. */
+export type Spread = { p50: number; p95: number; p99: number; max: number };
+export type Trace = {
+	v: 1;
+	/** Every document that played, by id, at its exact version. */
+	docs: Record<string, string>;
+	device: { kind: string; browser: string; gpu: string; screen: string };
+	/** The picture, in pixels. */
+	size: [number, number];
+	/** How it ended: looked at and left, an error, or the browser closed the page. */
+	ended: 'left' | 'error' | 'killed';
+	error?: string;
+	/** From the first request to the first picture. */
+	load: number;
+	/** Seconds that moved, and the pictures drawn in them. */
+	seconds: number;
+	frames: number;
+	/** From one picture to the next, and the share (0 to 1) that came too late for 60 a second. */
+	frame: Spread | null;
+	late: number;
+	/** The last quarter's average picture against the first's: above 1 the device slowed down. */
+	heat: number | null;
+	/** From handing a picture to the GPU until it is done, in some of the pictures. */
+	gpu: Spread | null;
+	/** Each step program's time for one picture, by its document. */
+	programs: Record<string, Spread>;
+	work: { places: number; triangles: number };
+	/** The slowest pictures and the second of the world or film they were at. */
+	worst: { second: number; ms: number }[];
+};
