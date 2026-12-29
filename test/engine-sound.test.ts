@@ -110,6 +110,10 @@ test('the picture leans towards the sound, too little to be seen, and keeps up w
 		second = stepped(second, 0.6, true, player);
 	}
 	expect(second).toBeCloseTo(6.5, 1);
+	// So does one long stall, as when the page has much to load.
+	context.currentTime += 2.5;
+	second = stepped(second, 2.5, true, player);
+	expect(second).toBeCloseTo(9, 1);
 	expect(played.length).toBe(1);
 	// Without sound a film goes on where it was held up.
 	player.stop();
