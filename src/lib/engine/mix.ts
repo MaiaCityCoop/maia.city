@@ -27,6 +27,13 @@ function placed(into: Offline, cue: Cue, buffer: AudioBuffer, from: number) {
 	source.start(begins, cue.skip + gone, cue.seconds - gone);
 }
 
+/** Louder than this is rounded off, so that a crescendo never crackles. */
+const LOUD = 0.8;
+function rounded(v: number): number {
+	const over = Math.abs(v) - LOUD;
+	return over <= 0 ? v : Math.sign(v) * (LOUD + (1 - LOUD) * Math.tanh(over / (1 - LOUD)));
+}
+
 /** Two channels as the whole numbers a sound file has. */
 export function numbers(
 	left: Float32Array,
@@ -36,8 +43,8 @@ export function numbers(
 	let peak = 0;
 	for (let i = 0; i < left.length; i++) {
 		peak = Math.max(peak, Math.abs(left[i]), Math.abs(right[i]));
-		all[i * 2] = Math.min(Math.max(left[i], -1), 1) * 32_767;
-		all[i * 2 + 1] = Math.min(Math.max(right[i], -1), 1) * 32_767;
+		all[i * 2] = rounded(left[i]) * 32_767;
+		all[i * 2 + 1] = rounded(right[i]) * 32_767;
 	}
 	return { all, peak };
 }

@@ -53,13 +53,14 @@ test('a sound is louder and quieter as it says', () => {
 
 /** Media elements as a browser has them, on a clock of our own. */
 function browser({ allowed = true } = {}) {
-	const is = { now: 0, allowed, stuck: false, slow: 0 };
+	const is = { now: 0, allowed, stuck: false, slow: 0, strict: false };
 	const made: ReturnType<typeof element>[] = [];
 	function element() {
 		let [time, from] = [0, 0];
+		let [touched, muted] = [false, false];
 		const passed = () => Math.max(is.now - from - is.slow, 0) / 1000;
 		return {
-			...{ src: '', duration: 100, paused: true, ended: false, seeking: false, muted: false },
+			...{ src: '', duration: 100, paused: true, ended: false, seeking: false },
 			...{ loads: 0, plays: 0, seeks: 0 },
 			get currentTime() {
 				return this.paused || is.stuck ? time : time + passed();
@@ -68,6 +69,17 @@ function browser({ allowed = true } = {}) {
 				this.seeks++;
 				time = to;
 				from = is.now;
+			},
+			get muted() {
+				return muted;
+			},
+			/** Safari pauses what is heard all at once and was never touched. */
+			set muted(to: boolean) {
+				if (muted && !to && is.strict && !touched && !this.paused) this.pause();
+				muted = to;
+			},
+			touch() {
+				touched = true;
 			},
 			async play() {
 				this.plays++;
@@ -141,6 +153,40 @@ test('a longer track takes over while the film plays, and nothing is missed', as
 	expect(player.has(90)).toBe(true);
 });
 
+test('a browser that lets no untouched track take over: the one that plays goes on', async () => {
+	const { is, made, player, film } = browser();
+	is.strict = true;
+	player.take('opening', 25);
+	const second = await film(0, 2);
+	player.take('whole', 100);
+	const later = await film(second, 3);
+	expect(later).toBeGreaterThan(second + 2.9);
+	expect([player.playing, player.halted, player.blocked]).toEqual([true, false, false]);
+	expect(made.map((e) => [e.src, e.paused, e.muted])).toEqual([
+		['opening', false, false],
+		['whole', true, true]
+	]);
+	// The next touch lets it.
+	made[1].touch();
+	player.touched('silence');
+	await film(later, 1);
+	expect(made.map((e) => e.paused)).toEqual([true, false]);
+});
+
+test('where the opening ends and the rest may not take over, a touch is asked for', async () => {
+	const { is, made, player, film } = browser();
+	is.strict = true;
+	player.take('opening', 4);
+	const second = await film(0, 2);
+	player.take('whole', 100);
+	const later = await film(second, 3);
+	expect(player.blocked).toBe(true);
+	made[1].touch();
+	player.touched('silence');
+	await film(later, 1);
+	expect([player.playing, player.has(90), made[1].muted]).toEqual([true, true, false]);
+});
+
 test('a browser that wants a touch first is told, and the touch brings the sound', async () => {
 	const { is, made, player, film } = browser({ allowed: false });
 	player.take('a', 60);
@@ -206,5 +252,12 @@ test('a film is mixed in pieces that fit together, as one file', async () => {
 	]);
 	expect([file.size, peak]).toEqual([44 + 25 * RATE * 4, 0.5]);
 	expect(new TextDecoder().decode(head(8).slice(0, 4))).toBe('RIFF');
-	expect([...numbers(Float32Array.of(2), Float32Array.of(-0.5)).all]).toEqual([32767, -16383]);
+	expect([...numbers(Float32Array.of(0.8), Float32Array.of(-0.5)).all]).toEqual([26213, -16383]);
+	// What is too loud is rounded off, never cut.
+	const [loud, louder] = numbers(Float32Array.of(1.1, 1.3), Float32Array.of(0, 0)).all.filter(
+		Boolean
+	);
+	expect(loud).toBeGreaterThan(28_000);
+	expect(louder).toBeGreaterThan(loud);
+	expect(louder).toBeLessThan(32_767);
 });
