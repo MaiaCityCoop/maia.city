@@ -2,11 +2,15 @@
 // back to what can be on a picture, and their words are only ever text.
 import type { Said } from './program';
 
-const between = (v: number, low: number, high: number) => Math.min(Math.max(v, low), high);
+export const between = (v: number, low: number, high: number) => Math.min(Math.max(v, low), high);
 const share = (v: number) => `${between(v, 0, 1) * 100}%`;
-/** Close round the letters, and wider: words stay readable on what is as bright as they are. */
-const SPREAD = ['0 0 0.12em', '0 0 0.3em', '0 0.05em 0.5em'];
-const FACES = ['inherit', 'serif', 'monospace'];
+/** Close round the letters, and wider (down, blur): words stay readable on what is as bright as they are. */
+export const SPREAD_EM = [
+	[0, 0.12],
+	[0, 0.3],
+	[0.05, 0.5]
+] as const;
+export const FACES = ['inherit', 'serif', 'monospace'];
 
 /** A text's style on a picture this many pixels high. */
 export function styleOf(s: Said, high: number): Record<string, string> {
@@ -22,8 +26,9 @@ export function styleOf(s: Said, high: number): Record<string, string> {
 		// Not in the colour: that would paint the letters and their shadow anew for every step of a
 		// fade, over a picture that needs the GPU 60 times a second. A finished layer only blends.
 		opacity: String(between(a, 0, 1)),
-		'text-shadow': SPREAD.map(
-			(far) => `${far} color-mix(in srgb, black ${share(s.shade)}, transparent)`
+		'text-shadow': SPREAD_EM.map(
+			([y, blur]) =>
+				`0 ${y ? `${y}em` : 0} ${blur}em color-mix(in srgb, black ${share(s.shade)}, transparent)`
 		).join(', '),
 		'font-weight': String(Math.round(between(s.weight, 100, 900))),
 		'font-style': s.lean > 0.5 ? 'italic' : 'normal',

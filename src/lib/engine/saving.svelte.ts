@@ -1,0 +1,147 @@
+// Saves the film in view as a video file, drawn by the same kernel on a canvas of its own: 4K, all
+// of the look's passes, and every picture waited for.
+import type { Manifest } from '../../../api/shared';
+import { action } from '../data.svelte';
+import type { Clock } from './clock.svelte';
+import type { Timetable } from './cut';
+import type { FilmData } from './film';
+import { gathered } from './heard';
+import { mixed, RATE } from './mix';
+import { Programs } from './programs';
+import { type Form, formOf, recorder } from './recorder';
+import { lit, pictures, remains, saved, RATE as PICTURES } from './save';
+import { opened, said } from './sayings';
+import { dataOf, linked, type WorldData } from './scene';
+import { Stage } from './stage';
+import { fontOf, write } from './written';
+
+async function soundOf({ cues, seconds }: Timetable): Promise<AudioBuffer | null> {
+	if (!cues.length) return null;
+	const all = new Map<string, AudioBuffer>();
+	await gathered(
+		cues.map((c) => c.sound),
+		all
+	);
+	const { file } = await mixed(cues, seconds, all);
+	return new OfflineAudioContext(2, 1, RATE).decodeAudioData(await file.arrayBuffer());
+}
+
+/** What draws a film's seconds on `paper`, words and all. */
+async function drawing(m: Manifest, cut: Timetable, paper: HTMLCanvasElement) {
+	const pen = paper.getContext('2d', { alpha: false });
+	if (!pen) throw new Error('No room for a picture this large');
+	const film = dataOf<FilmData>(m.docs[m.root]);
+	const size = [paper.width, paper.height] as const;
+	const canvas = document.createElement('canvas');
+	const stage = await Stage.open(canvas, () => {});
+	const programs = new Programs();
+	const close = () => {
+		stage.close();
+		programs.close();
+	};
+	try {
+		stage.exact = size;
+		await stage.show(m, dataOf<WorldData>(linked(m, film.world)));
+		const open = await opened(m, film);
+		const family = getComputedStyle(document.body).fontFamily;
+		const small = new OffscreenCanvas(16, 9).getContext('2d', { willReadFrequently: true });
+		const looks = lit(PICTURES);
+		let first = PICTURES;
+		const draw = async (second: number) => {
+			const now = cut.at(second);
+			const asked = { second, world: now.second, words: cut.words, size, covered: 0 };
+			const [moved, says] = await Promise.all([stage.at(now.second), said(programs, open, asked)]);
+			await Promise.all(says.map((s) => document.fonts.load(fontOf(s, size[1], family), s.text)));
+			return async () => {
+				const drawn = moved && stage.draw(moved, now);
+				if (!drawn) throw new Error('The film was changed');
+				// At once: what is on that canvas is only there until the browser shows it.
+				pen.drawImage(canvas, 0, 0);
+				if (small && first-- > 0) {
+					small.drawImage(canvas, 0, 0, 16, 9);
+					looks(small.getImageData(0, 0, 16, 9).data);
+				}
+				for (const s of says) write(pen, s, size, family);
+				await drawn.gpu;
+			};
+		};
+		return { draw, close };
+	} catch (e) {
+		close();
+		throw e;
+	}
+}
+
+export class Saving {
+	/** What this browser can record; undefined until it is known, null if nothing. */
+	form = $state<Form | null>();
+	done = $state(0);
+	all = $state(0);
+	left = $state<number | null>(null);
+	file = $state<{ url: string; name: string } | null>(null);
+	#clock: Clock;
+	#stopping: AbortController | null = null;
+	readonly #saving = action((m: Manifest, cut: Timetable, form: Form) => this.#save(m, cut, form));
+	readonly error = $derived(this.#saving.error);
+
+	constructor(clock: Clock) {
+		this.#clock = clock;
+		void formOf().then(
+			(form) => (this.form = form),
+			() => (this.form = null)
+		);
+		$effect(() => () => {
+			this.stop();
+			this.#forget();
+		});
+	}
+	get busy() {
+		return this.#saving.busy;
+	}
+	start(m: Manifest, cut: Timetable) {
+		if (this.busy || !this.form) return;
+		// One picture at a time gets the GPU: the film in view stands.
+		this.#clock.playing = false;
+		this.#forget();
+		void this.#saving.run(m, cut, this.form);
+	}
+	stop() {
+		this.#stopping?.abort();
+	}
+	#forget() {
+		if (this.file) URL.revokeObjectURL(this.file.url);
+		this.file = null;
+	}
+
+	async #save(m: Manifest, cut: Timetable, form: Form) {
+		const stopping = new AbortController();
+		this.#stopping = stopping;
+		[this.done, this.all, this.left] = [0, pictures(cut.seconds), null];
+		// A screen that goes dark would end it. Where that cannot be asked for, it goes on without.
+		const awake = await navigator.wakeLock?.request('screen').catch(() => null);
+		const paper = document.createElement('canvas');
+		[paper.width, paper.height] = form.size;
+		let drawn: Awaited<ReturnType<typeof drawing>> | undefined;
+		try {
+			const sound = await soundOf(cut);
+			drawn = await drawing(m, cut, paper);
+			const kept = await recorder(paper, form, sound);
+			const began = performance.now();
+			const tell = (done: number) => {
+				this.done = done;
+				this.left = remains({ done, all: this.all }, performance.now() - began);
+			};
+			const { draw } = drawn;
+			const { signal } = stopping;
+			const file = await saved({ seconds: cut.seconds, draw, kept, tell, signal });
+			if (!file) return;
+			const name = `${m.docs[m.root].title}.mp4`;
+			this.file = { url: URL.createObjectURL(file), name };
+		} finally {
+			drawn?.close();
+			void awake?.release();
+			// The browser frees a canvas this large late unless it is told.
+			paper.width = 0;
+		}
+	}
+}

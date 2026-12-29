@@ -10,6 +10,8 @@
 	import type { FilmData } from './film';
 	import { hand } from './hand';
 	import Lanes from './Lanes.svelte';
+	import Save from './Save.svelte';
+	import { Saving } from './saving.svelte';
 	import { dataOf, linked, type WorldData } from './scene';
 	import Says from './Says.svelte';
 	import { Sounding } from './sounding.svelte';
@@ -25,6 +27,7 @@
 	const clock = new Clock();
 	runs(clock);
 	const whole = new Whole(clock);
+	const saving = new Saving(clock);
 	const moves = hand(clock);
 	const filmOf = (m: Manifest) => dataOf<FilmData>(m.docs[m.root]);
 	const cuts = new Cuts();
@@ -95,6 +98,7 @@
 		<p class="text-sm" role="status">The sound is still on its way.</p>
 	{/if}
 	{#if !whole.on && cut}
+		<Save {saving} start={() => viewed.manifest && saving.start(viewed.manifest, cut)} />
 		<Lanes {cut} {clock} />
 	{/if}
 </EngineView>

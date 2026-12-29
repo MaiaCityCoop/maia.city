@@ -39,6 +39,8 @@ export class Stage {
 	#flight = new Flight();
 	/** Which of the look's passes this device draws. */
 	pace = new Pace();
+	/** Pictures of just this size, whatever the page shows: for a file. */
+	exact: Size | null = null;
 	#programs = new Programs();
 	#numbers = { parts: new s.Numbers(), materials: new s.Numbers() };
 	/** What the kernel holds already, by the slot it is in, and what it was made from. */
@@ -287,7 +289,8 @@ export class Stage {
 		}
 		if (all.length % PLACE) throw new Error('A place is not whole');
 		const box = this.canvas.getBoundingClientRect();
-		const [w, h] = pixels([box.width, box.height], devicePixelRatio, most, this.pace.fine);
+		const [w, h] =
+			this.exact ?? pixels([box.width, box.height], devicePixelRatio, most, this.pace.fine);
 		if (this.canvas.width !== w) this.canvas.width = w;
 		if (this.canvas.height !== h) this.canvas.height = h;
 		this.#ask((k) => k.draw(w, h, new Float32Array([...camera, second]), all, this.pace.level));
