@@ -101,8 +101,8 @@
 		grid-template-columns: auto minmax(0, 1fr);
 		overflow: hidden;
 		border-radius: var(--radius-sm);
-		background: var(--ink);
-		color: var(--paper);
+		background: var(--sand);
+		color: var(--ink);
 	}
 	.names,
 	.all {
@@ -148,13 +148,13 @@
 		position: absolute;
 		inset: 0 auto 0 calc(var(--at) * var(--scale));
 		padding-left: var(--space-1);
-		border-left: 1px solid var(--ink-2);
-		color: var(--pale);
+		border-left: 1px solid var(--pale);
+		color: var(--ink-2);
 		pointer-events: none;
 	}
 	.lane {
 		position: relative;
-		background: var(--ink-lift);
+		background: var(--ground);
 	}
 	.clip {
 		--tint: var(--leaf);
@@ -165,8 +165,8 @@
 		padding: 0 var(--space-1);
 		border-left: 3px solid var(--tint);
 		border-radius: var(--radius-xs);
-		background: color-mix(in srgb, var(--tint) 35%, var(--ink));
-		color: var(--paper);
+		background: color-mix(in srgb, var(--tint) 22%, var(--paper));
+		color: var(--ink);
 		text-align: left;
 	}
 	/* Of a clip that began before what is in view, the words are still there. */
@@ -180,15 +180,12 @@
 		white-space: nowrap;
 		vertical-align: middle;
 	}
-	.video .clip {
-		background: var(--leaf);
-	}
 	.video .now {
-		background: var(--paper);
-		color: var(--ink);
+		background: var(--ink);
+		color: var(--paper);
 	}
 	.subtitles .clip {
-		--tint: var(--voice, var(--pale));
+		--tint: color-mix(in srgb, var(--voice, var(--pale)) 75%, var(--ink));
 	}
 	.speed .clip {
 		--tint: var(--coral);
@@ -200,7 +197,7 @@
 		position: sticky;
 		left: var(--space-3);
 		line-height: var(--row);
-		color: var(--pale);
+		color: var(--ink-2);
 	}
 	.head {
 		position: absolute;
