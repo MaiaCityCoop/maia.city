@@ -1,6 +1,7 @@
 //! One turned piece that falls: a rigid body among pieces that stand still and one that a hand moves.
-//! Always worked out again from its beginning, so that every moment of a film is the same each time.
+//! Each step follows from the one before and nothing else, so every moment of a film is the same each time.
 use crate::hand::profile;
+use std::cell::RefCell;
 
 pub type V = [f32; 3];
 pub type Q = [f32; 4];
@@ -55,7 +56,7 @@ pub struct Other {
 const EDGE: f32 = 2.225;
 pub const GROUND: f32 = -0.13;
 const PULL: f32 = 11.0;
-const STEP: f32 = 1.0 / 240.0;
+pub const STEP: f32 = 1.0 / 240.0;
 const ROUNDS: usize = 6;
 const RUB: f32 = 0.3;
 
@@ -69,6 +70,7 @@ struct Touch {
     pushed: f32,
     rubbed: V,
 }
+#[derive(Clone)]
 pub struct Body {
     rings: &'static [[f32; 2]],
     mid: f32,
@@ -198,14 +200,34 @@ impl Body {
         let q = after([self.spin[0], self.spin[1], self.spin[2], 0.0], self.turn);
         self.turn = unit([0, 1, 2, 3].map(|i| self.turn[i] + q[i] * STEP / 2.0));
     }
+}
 
-    /** Goes on for so long. */
-    pub fn go(&mut self, seconds: f32, mut others: impl FnMut(f32) -> Vec<Other>) {
-        let steps = (seconds / STEP).round() as usize;
-        for n in 0..steps {
-            self.step(&others(n as f32 * STEP));
+/** A fall as far as it was worked out: what decides it, the body, and after how many steps. */
+struct Fall {
+    of: Vec<u32>,
+    body: Body,
+    steps: usize,
+}
+/** So many falls at once are on the way at most, with room for a second game. */
+const FALLS: usize = 4;
+thread_local!(static KEPT: RefCell<Vec<Fall>> = const { RefCell::new(Vec::new()) });
+
+/** Where a body is after so many steps. `of` is all that decides its fall. The next picture goes on
+ * from the last one's: the steps are the same ones, so the answer is too, but for a tenth of the time. */
+pub fn fall(of: &[f32], begins: Body, steps: usize, mut step: impl FnMut(&mut Body, usize)) -> Pose {
+    let of: Vec<u32> = of.iter().map(|x| x.to_bits()).collect();
+    KEPT.with_borrow_mut(|all| {
+        let known = all.iter().position(|f| f.of == of).map(|i| all.remove(i));
+        let mut now = known.filter(|f| f.steps <= steps).unwrap_or(Fall { of, body: begins, steps: 0 });
+        while now.steps < steps {
+            step(&mut now.body, now.steps);
+            now.steps += 1;
         }
-    }
+        let pose = now.body.pose();
+        all.truncate(FALLS - 1);
+        all.insert(0, now);
+        pose
+    })
 }
 
 /** How wide a piece is at a height, 0 above and below it. */

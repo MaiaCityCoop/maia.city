@@ -31,6 +31,7 @@ const average = (all: readonly number[]) => all.reduce((n, v) => n + v, 0) / all
 export class Recorder {
 	#last: number | null = null;
 	#frames: { second: number; ms: number }[] = [];
+	#moved = 0;
 	#gpu: number[] = [];
 	#programs = new Map<string, number[]>();
 	#work: Trace['work'] = { places: 0, triangles: 0 };
@@ -39,15 +40,22 @@ export class Recorder {
 
 	/** Seconds that moved since the last trace. */
 	get seconds() {
-		return this.#frames.reduce((n, f) => n + f.ms, 0) / 1000;
+		return this.#moved / 1000;
 	}
 	/** Answers how long it is since the last one, 0 when nothing moved before it. */
 	picture({ now, second, programs, work, level }: Picture): number {
 		const ms = this.#last === null ? 0 : now - this.#last;
 		this.#last = now;
-		if (ms > 0 && ms < PAUSE_MS) this.#frames.push({ second, ms });
-		for (const [id, took] of Object.entries(programs))
-			this.#programs.set(id, [...(this.#programs.get(id) ?? []), took]);
+		if (ms > 0 && ms < PAUSE_MS) {
+			this.#frames.push({ second, ms });
+			this.#moved += ms;
+		}
+		// Added to and not copied: measuring must not cost more the longer it goes on.
+		for (const [id, took] of Object.entries(programs)) {
+			const all = this.#programs.get(id);
+			if (all) all.push(took);
+			else this.#programs.set(id, [took]);
+		}
 		this.#work = work;
 		this.#level = level;
 		return ms < PAUSE_MS ? ms : 0;
@@ -90,6 +98,7 @@ export class Recorder {
 				.map(({ second, ms }) => ({ second: round(second), ms: round(ms) }))
 		};
 		this.#frames = [];
+		this.#moved = 0;
 		this.#gpu = [];
 		this.#programs.clear();
 		return trace;

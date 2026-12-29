@@ -6,6 +6,7 @@
 	import { action } from '../data.svelte';
 	import type { Orbit } from './clock.svelte';
 	import type { Camera } from './film';
+	import type { Size } from './pace';
 	import { Reporter } from './report';
 	import { Stage } from './stage';
 
@@ -16,7 +17,7 @@
 		moment,
 		prepare,
 		orbit,
-		size
+		most
 	}: {
 		manifest: Manifest;
 		/** What the picture is, for those who cannot see it. */
@@ -27,8 +28,8 @@
 		/** Puts the manifest on the stage. */
 		prepare: (stage: Stage, manifest: Manifest) => Promise<void>;
 		orbit?: Orbit;
-		/** Exactly this many pixels, however large it is shown: runs on all devices compare. */
-		size?: readonly [number, number];
+		/** Never more pixels than this, however large it is shown. */
+		most?: Size;
 	} = $props();
 
 	let canvas = $state<HTMLCanvasElement>();
@@ -48,7 +49,7 @@
 		shown++;
 	});
 	const drawing = action((on: Stage, second: number, camera: Camera) =>
-		on.draw(second, camera, size)
+		on.draw(second, camera, most)
 	);
 	const error = $derived(opening.error ?? showing.error ?? drawing.error);
 	$effect(() => {
@@ -112,9 +113,10 @@
 					// What failed is not tried again: the same moment would only fail again.
 					if (did !== null) drawn = now;
 					if (!did) return;
-					const ms = reporter?.picture({ now: at, second, level: on.pace.level, ...did });
+					const { gpu, ...what } = did;
+					const ms = reporter?.picture({ now: at, second, level: on.pace.level, ...what });
 					if (ms) on.pace.tell('picture', ms);
-					void on.gpu()?.then((took) => {
+					void gpu.then((took) => {
 						reporter?.gpu(took);
 						on.pace.tell('gpu', took);
 					});

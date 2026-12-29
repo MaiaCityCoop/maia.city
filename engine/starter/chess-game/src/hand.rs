@@ -94,15 +94,18 @@ pub fn struck(what: u8, stood: Pose, by: &Way, still: &[(u8, V)], seconds: f32) 
     if begins >= seconds {
         return stood;
     }
-    let mut body = Body::new(what, stood);
     let near = near(still, stood.at);
-    body.go(seconds - begins, |t| {
-        let now = begins + t;
+    let mut of = told(what, stood, &near);
+    of.extend(told(by.what, by.from, &[]));
+    of.extend(told(by.what, by.to, &[]));
+    of.extend([by.starts, by.takes, by.high, by.leap]);
+    let steps = ((seconds - begins) / STEP).round() as usize;
+    fall(&of, Body::new(what, stood), steps, |body, n| {
+        let now = begins + n as f32 * STEP;
         let mut all = others(&near);
         all.push(Other { what: by.what, at: by.at(now).at, speed: by.speed(now) });
-        all
-    });
-    body.pose()
+        body.step(&all);
+    })
 }
 
 /** A beaten king, tipped over towards where there is most room; at rest after a while. */
@@ -119,16 +122,22 @@ pub fn beaten(stood: Pose, still: &[(u8, V)], seconds: f32) -> Pose {
     };
     let first = room(0);
     let way = (1..16).map(room).fold(first, |a, b| if b.1 > a.1 + 0.001 { b } else { a }).0;
-    let mut body = Body::new(KING, stood);
-    let mut pushed = 0.0;
     let seconds = seconds.min(3.0);
-    while pushed < seconds.min(0.35) {
-        body.tip(times(way, 0.016));
+    let push = (0.35 / STEP).round() as usize;
+    let steps = (seconds / STEP).round() as usize;
+    fall(&told(KING, stood, &near), Body::new(KING, stood), steps, |body, n| {
+        if n < push {
+            body.tip(times(way, 0.016));
+        }
         body.step(&others(&near));
-        pushed += 1.0 / 240.0;
-    }
-    body.go(seconds - pushed, |_| others(&near));
-    body.pose()
+    })
+}
+/** A piece, how it stands and what stands near it, as numbers. */
+fn told(what: u8, pose: Pose, near: &[(u8, V)]) -> Vec<f32> {
+    let mut all = vec![f32::from(what)];
+    all.extend(pose.at.iter().chain(&pose.turn));
+    all.extend(near.iter().flat_map(|o| [f32::from(o.0), o.1[0], o.1[1], o.1[2]]));
+    all
 }
 
 fn near(still: &[(u8, V)], at: V) -> Vec<(u8, V)> {
