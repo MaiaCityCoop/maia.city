@@ -3,6 +3,8 @@
 	// run beside each other on one clock.
 	import type { Manifest } from '../../../api/shared';
 	import { Clock, runs } from './clock.svelte';
+	import Cover from './Cover.svelte';
+	import { covering } from './cover';
 	import { Cuts } from './cuts.svelte';
 	import EngineView from './EngineView.svelte';
 	import type { FilmData } from './film';
@@ -37,7 +39,18 @@
 	$effect(() => {
 		clock.length = Math.max(cut?.seconds ?? 0, beside?.seconds ?? 0, 0.1);
 	});
+	/** A film with a cover begins when somebody plays it. */
+	let met: string | undefined;
+	const coverOf = (m: Manifest) =>
+		clock.second === 0 && !clock.playing ? filmOf(m).cover : undefined;
+	const momentOf = (m: Manifest) => {
+		const cut = cuts.of(m);
+		const cover = coverOf(m);
+		return cut && cover ? covering(cover) : (cut?.at(clock.second) ?? null);
+	};
 	const prepare = async (stage: Stage, m: Manifest) => {
+		if (filmOf(m).cover && met !== m.root) clock.playing = false;
+		met = m.root;
 		const world = dataOf<WorldData>(linked(m, filmOf(m).world));
 		await Promise.all([cuts.take(m), stage.show(m, world)]);
 	};
@@ -53,10 +66,13 @@
 			hand={moves}
 			most={FULL}
 			label={manifest.docs[manifest.root].title}
-			moment={() => cuts.of(manifest)?.at(clock.second) ?? null}
+			moment={() => momentOf(manifest)}
 		>
 			{@const cut = cuts.of(manifest)}
-			{#if cut}
+			{@const cover = coverOf(manifest)}
+			{#if cut && cover}
+				<Cover {cover} />
+			{:else if cut}
 				<Says
 					{manifest}
 					film={filmOf(manifest)}
