@@ -8,7 +8,7 @@ mod hand;
 
 use abi::{Input, Placed};
 use board::*;
-use body::{about, add, Pose, GROUND, V};
+use body::{about, add, Pose, GROUND};
 use hand::{beaten, height, struck, Way};
 
 const SQUARE: f32 = 0.5;
@@ -122,7 +122,7 @@ impl Turn {
         let mut way = Way::new(a.0, a.1, b.1, h.pace, h.lift);
         let leaps = a.0 == KNIGHT || k > 0;
         if let Some(t) = self.taken {
-            way.high = way.high.min(height(self.before[t].what) * 0.5);
+            way.high = way.high.min(height(self.before[t].what) * 0.62);
         }
         if leaps {
             way.leap = h.lift * 1.5 + 0.12 - way.high;
@@ -135,19 +135,19 @@ impl Turn {
      * while the next move is made. */
     fn victim(&self, n: usize, seconds: f32, h: &Hand) -> Pose {
         let way = self.way(0, h);
-        let still: Vec<(u8, V)> = (0..self.before.len())
+        let still: Vec<(u8, Pose)> = (0..self.before.len())
             .filter(|i| *i != n && !self.moving.contains(i) && self.before[*i].taken.is_none())
             .map(|i| stands(i, &self.before[i], h.loose))
-            .map(|(what, pose)| (what, pose.at))
             .collect();
         let (what, stood) = stands(n, &self.before[n], h.loose);
         let lies = struck(what, stood, &way, &still, seconds.min(h.pace));
         if seconds <= h.pace {
             return lies;
         }
-        let mut away = Way::new(what, lies, stands(n, &self.after[n], h.loose).1, h.pace, h.lift + 0.7);
+        let mut away = Way::new(what, lies, stands(n, &self.after[n], h.loose).1, h.pace, h.lift + 0.75);
         away.takes = h.pace * 0.85;
         away.starts = 0.0;
+        away.first = 0.22;
         away.at(seconds - h.pace)
     }
 }
