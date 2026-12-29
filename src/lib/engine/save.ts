@@ -65,6 +65,7 @@ export async function saved(film: {
 		}
 		if (!signal?.aborted) return await kept.end();
 	} catch (e) {
+		// Why it ended is thrown below; that clearing up failed as well says nothing more.
 		await kept.stop().catch(() => {});
 		throw e;
 	}

@@ -71,7 +71,7 @@ export function write(pen: Pen, s: Said, [w, h]: readonly [number, number], fami
 	pen.globalAlpha = a;
 	// Only the shadows first: the letters that throw them lie beside the picture.
 	const aside = w * 2;
-	pen.shadowColor = `rgb(0 0 0 / ${between(s.shade, 0, 1)})`;
+	pen.shadowColor = `color(srgb 0 0 0 / ${between(s.shade, 0, 1)})`;
 	pen.shadowOffsetX = aside;
 	for (const [y, blur] of SPREAD_EM) {
 		pen.shadowOffsetY = y * size;
@@ -79,7 +79,7 @@ export function write(pen: Pen, s: Said, [w, h]: readonly [number, number], fami
 		all(aside);
 	}
 	pen.shadowColor = 'transparent';
-	pen.fillStyle = `rgb(${[r, g, b].map((v) => Math.round(v * 255)).join(' ')})`;
+	pen.fillStyle = `color(srgb ${r} ${g} ${b})`;
 	all(0);
 	pen.restore();
 }

@@ -25,6 +25,7 @@ export type Form = {
 /** The largest film this browser can record; null if it can record none. */
 export async function formOf(): Promise<Form | null> {
 	if (!('VideoEncoder' in globalThis && 'AudioEncoder' in globalThis)) return null;
+	// A browser that throws at the question cannot do it either.
 	const heard = await AudioEncoder.isConfigSupported(SOUND).catch(() => null);
 	if (!heard?.supported) return null;
 	for (const size of SIZES)
@@ -35,6 +36,7 @@ export async function formOf(): Promise<Form | null> {
 				...{ codec, width, height, bitrate, framerate: RATE, latencyMode: 'quality' },
 				...(kind === 'avc1' ? { avc: { format: 'avc' } } : { hevc: { format: 'hevc' } })
 			};
+			// As above: no answer is a no.
 			const can = await VideoEncoder.isConfigSupported(config).catch(() => null);
 			if (can?.supported) return { kind, size, config };
 		}
@@ -138,6 +140,7 @@ async function writer() {
 			return new Blob([await on.end()], { type: 'video/mp4' });
 		},
 		async stop() {
+			// What failed to be written is thrown away with the rest.
 			await last.catch(() => {});
 			await on.stop();
 		}
@@ -182,7 +185,7 @@ export async function recorder(
 			frame.close();
 			while (encoder.encodeQueueSize > WAIT && !failed)
 				await new Promise<void>((done) => {
-					encoder.addEventListener('dequeue', () => done(), { once: true });
+					encoder.ondequeue = () => done();
 					// An encoder that breaks takes nothing from its queue any more.
 					setTimeout(done, 1000);
 				});
