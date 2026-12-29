@@ -5,7 +5,7 @@ import { TRACE } from '../api/engine';
 import type { Manifest } from '../api/shared';
 import { cameraAt, momentAt, type Shot } from '../src/lib/engine/film';
 import { Flight, Pace, pixels } from '../src/lib/engine/pace';
-import { open } from '../src/lib/engine/program';
+import { arrived, open } from '../src/lib/engine/program';
 import { deviceOf, Recorder } from '../src/lib/engine/trace';
 import { between, boxOf, dataOf, rebased, row, type WorldData } from '../src/lib/engine/scene';
 import { useLocal } from './helpers/local';
@@ -34,6 +34,19 @@ test('the starter set is published by the ops, and a film brings all it is made 
 	);
 	const world = dataOf<WorldData>(film.docs['playground@main']);
 	expect(world.steps.map((step) => step.program.doc)).toEqual(['chess-game']);
+});
+
+test('a program whose link ran out arrives by a new one, and one that is not there says so', async () => {
+	const asked: string[] = [];
+	const get = async (url: string) => {
+		asked.push(url);
+		return new Response('wasm', { status: url === 'new' ? 200 : 403 });
+	};
+	const bytes = await arrived('Chess', 'old', async () => 'new', get);
+	expect(new TextDecoder().decode(bytes)).toBe('wasm');
+	expect(asked).toEqual(['old', 'new']);
+	const never = arrived('Chess', 'old', async () => 'older', get);
+	await expect(never).rejects.toThrow('Chess did not arrive (403)');
 });
 
 test('slow motion moves between two ticks, and what becomes another thing does so at once', () => {

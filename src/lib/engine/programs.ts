@@ -2,7 +2,7 @@
 // takes too long.
 import type { Loaded } from '../../../api/shared';
 import { op } from '../data.svelte';
-import type { Answer, Input } from './program';
+import { type Answer, arrived, type Input } from './program';
 import type { Ask, Reply } from './program.worker';
 import ProgramWorker from './program.worker?worker';
 
@@ -15,19 +15,16 @@ export type Ran = { answer: Answer; ms: number };
 /** A program's WASM. Its first viewer waits until the server has compiled it. */
 export async function wasmOf(doc: Loaded, say: (line: string) => void) {
 	let { build } = doc;
+	const built = () => op<Loaded['build']>('engine.build', { id: doc.id, at: doc.version });
 	if (build?.ok === null) {
 		say(`Compiling ${doc.title}…`);
-		build = await op<Loaded['build']>('engine.build', { id: doc.id, at: doc.version });
+		build = await built();
 	}
 	if (!build?.hash || !build.url)
 		throw new Error(`${doc.title} does not compile:\n${build?.log ?? ''}`);
 	const { hash, url } = build;
-	return { key: hash, wasm: () => fetched(url, doc.title) };
-}
-async function fetched(url: string, title: string) {
-	const res = await fetch(url);
-	if (!res.ok) throw new Error(`${title} did not arrive (${res.status})`);
-	return res.arrayBuffer();
+	const again = async () => (await built())?.url;
+	return { key: hash, wasm: () => arrived(doc.title, url, again) };
 }
 
 export class Programs {

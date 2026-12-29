@@ -115,3 +115,17 @@ function read(p: Door, head: number): Answer {
 	});
 	return { parts };
 }
+
+/** A program's WASM. Its link works for some minutes only: a page that slept asks for a new one. */
+export async function arrived(
+	title: string,
+	url: string,
+	again: () => Promise<string | null | undefined>,
+	get: (url: string) => Promise<Response> = fetch
+) {
+	let res = await get(url);
+	const next = res.status === 403 && (await again());
+	if (next) res = await get(next);
+	if (!res.ok) throw new Error(`${title} did not arrive (${res.status})`);
+	return res.arrayBuffer();
+}
