@@ -45,16 +45,23 @@ fn sunlit(at: vec3f, n: vec3f) -> f32 {
 	if (any(uv < vec2f(0.0)) || any(uv > vec2f(1.0)) || c.z > 1.0) {
 		return 1.0;
 	}
-	// As soft whatever the size of the sun's picture.
-	let texel = 1.0 / 4096.0;
-	let spin = chance(vec3f(at.xz * 731.0, at.y * 317.0)) * 6.2832;
+	// Nine looks, each at a place between four pixels where the GPU mixes them as they should weigh:
+	// soft over five pixels, and even, with no grain to hide.
+	let size = f32(textureDimensions(shade).x);
+	let on = uv * size;
+	let base = floor(on + 0.5);
+	let s = on + 0.5 - base;
+	let start = (base - 0.5) / size;
+	let weigh = array(4.0 - 3.0 * s, vec2f(7.0), 1.0 + 3.0 * s);
+	let at_ = array((3.0 - 2.0 * s) / weigh[0] - 2.0, (3.0 + s) / 7.0, s / weigh[2] + 2.0);
 	var lit = 0.0;
-	for (var i = 0; i < 20; i++) {
-		let r = sqrt((f32(i) + 0.5) / 20.0) * 3.2 * texel;
-		let a = f32(i) * 2.399963 + spin;
-		lit += textureSampleCompareLevel(shade, shade_at, uv + r * vec2f(cos(a), sin(a)), c.z - 0.0008);
+	for (var y = 0; y < 3; y++) {
+		for (var x = 0; x < 3; x++) {
+			let to = start + vec2f(at_[x].x, at_[y].y) / size;
+			lit += weigh[x].x * weigh[y].y * textureSampleCompareLevel(shade, shade_at, to, c.z - 0.0012);
+		}
 	}
-	return lit / 20.0;
+	return lit / 144.0;
 }
 
 /// Light is kept squeezed below 1, so that an edge's four samples mix as an eye would mix them.

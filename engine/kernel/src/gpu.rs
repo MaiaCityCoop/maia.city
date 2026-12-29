@@ -116,7 +116,7 @@ impl Gpu {
         let size = [config.width, config.height];
         let seen = KEPT.map(|format| picture(&device, size, format, 1));
         let look = Look::plain(&device, config.format, &world, &seen);
-        let shade = picture(&device, [shade_side(size); 2], DEPTH, 1);
+        let shade = picture(&device, [SHADE_SIDE; 2], SHADE, 1);
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             compare: Some(wgpu::CompareFunction::LessEqual),
             mag_filter: wgpu::FilterMode::Linear,
@@ -239,19 +239,6 @@ impl Gpu {
     fn resize(&mut self, size: [u32; 2]) {
         if size == [self.config.width, self.config.height] {
             return;
-        }
-        let side = shade_side(size);
-        if side != shade_side([self.config.width, self.config.height]) {
-            self.shade = picture(&self.device, [side; 2], DEPTH, 1);
-            let layouts = [&self.bare, &self.layouts[0]];
-            self.groups = groups(
-                &self.device,
-                layouts,
-                &self.world,
-                &self.shade,
-                &self.sampler,
-                &self.look.numbers,
-            );
         }
         [self.config.width, self.config.height] = size;
         self.surface.configure(&self.device, &self.config);

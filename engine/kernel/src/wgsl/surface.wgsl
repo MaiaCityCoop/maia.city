@@ -27,16 +27,25 @@ fn chance(p: vec3f) -> f32 {
 	q += dot(q, q.zyx + 31.32);
 	return fract((q.x + q.y) * q.z);
 }
+/// chance() at four corners of a grid at once, for what they share is worked out once: x + y of each,
+/// its part of the sum that mixes them, and x.
+fn chances(sum: vec4f, part: vec4f, x: vec4f, z: f32) -> vec4f {
+	let mixed = part + x * z * 2.0 + z * 31.32;
+	return fract((sum + mixed * 2.0) * (z + mixed));
+}
 /// Smooth noise from 0 to 1.
 fn noise(p: vec3f) -> f32 {
 	let i = floor(p);
 	let f = fract(p);
 	let u = f * f * (3.0 - 2.0 * f);
-	let a = mix(chance(i), chance(i + vec3f(1.0, 0.0, 0.0)), u.x);
-	let b = mix(chance(i + vec3f(0.0, 1.0, 0.0)), chance(i + vec3f(1.0, 1.0, 0.0)), u.x);
-	let c = mix(chance(i + vec3f(0.0, 0.0, 1.0)), chance(i + vec3f(1.0, 0.0, 1.0)), u.x);
-	let d = mix(chance(i + vec3f(0.0, 1.0, 1.0)), chance(i + vec3f(1.0, 1.0, 1.0)), u.x);
-	return mix(mix(a, b, u.y), mix(c, d, u.y), u.z);
+	let a = fract(i * 0.1031);
+	let b = fract((i + 1.0) * 0.1031);
+	let x = vec4f(a.x, b.x, a.x, b.x);
+	let y = vec4f(a.yy, b.yy);
+	let part = x * 31.32 + y * (y + 31.32);
+	let all = mix(chances(x + y, part, x, a.z), chances(x + y, part, x, b.z), u.z);
+	let two = mix(all.xy, all.zw, u.y);
+	return mix(two.x, two.y, u.x);
 }
 /// Four octaves of it.
 fn layers(p: vec3f) -> f32 {

@@ -59,7 +59,7 @@
 					aria-pressed={i === now.index}
 					onclick={() => clock.go(starts[i])}
 				>
-					{i + 1}. {s.title}
+					{i + 1}<span class="name">. {s.title}</span>
 				</button>
 			{/each}
 		</div>
@@ -70,6 +70,7 @@
 	.strip {
 		display: flex;
 		gap: var(--space-1);
+		overflow-x: auto;
 	}
 	.shot {
 		flex: 1 1 0;
@@ -80,6 +81,18 @@
 		text-align: left;
 		padding: 0.35rem 0.6rem;
 		background: var(--sand);
+	}
+	/* Too many shots for their names: each is its number, and all of them fit. */
+	@media (max-width: 700px) {
+		.shot {
+			min-width: 0;
+			padding-inline: 0;
+			text-align: center;
+			text-overflow: clip;
+		}
+		.name {
+			display: none;
+		}
 	}
 	.shot.on {
 		background: var(--ink);

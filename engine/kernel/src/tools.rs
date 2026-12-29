@@ -5,6 +5,9 @@ use wgpu::util::DeviceExt;
 /** The light with its distance, and what passes may know of a surface (wgsl/lit.wgsl, Kept). */
 pub const KEPT: [wgpu::TextureFormat; 2] = [wgpu::TextureFormat::Rgba16Float, wgpu::TextureFormat::Rgb10a2Unorm];
 pub const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
+/** What the sun sees: written whole for every picture, so small. It is read softly, five pixels wide. */
+pub const SHADE: wgpu::TextureFormat = wgpu::TextureFormat::Depth16Unorm;
+pub const SHADE_SIDE: u32 = 2048;
 /** How often each pixel of the world is looked at. */
 pub const SAMPLES: u32 = 4;
 
@@ -58,7 +61,7 @@ pub fn pipeline(device: &wgpu::Device, p: Pass) -> wgpu::RenderPipeline {
         },
         primitive: Default::default(),
         depth_stencil: p.deep.then(|| wgpu::DepthStencilState {
-            format: DEPTH,
+            format: if p.fragment.is_none() { SHADE } else { DEPTH },
             depth_write_enabled: Some(p.shapes),
             depth_compare: Some(wgpu::CompareFunction::LessEqual),
             stencil: Default::default(),
@@ -170,15 +173,6 @@ pub fn cleared(view: &wgpu::TextureView, store: wgpu::StoreOp) -> wgpu::RenderPa
             store,
         }),
         stencil_ops: None,
-    }
-}
-
-/** The sun's picture, in pixels a side: a small picture cannot show what a large one holds. */
-pub fn shade_side(size: [u32; 2]) -> u32 {
-    if size[0].max(size[1]) > 1280 {
-        4096
-    } else {
-        2048
     }
 }
 /** What every surface reads: for the sun's own pass, where the sun's picture cannot be read yet,
