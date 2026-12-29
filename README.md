@@ -104,6 +104,10 @@ viewer only show them.
 - What sounds in a film is the film's too (`sounds`: voice, music or effect). `engine.sound`
   takes a finished sound from its public link on fal.media into our storage; the film names it by its
   hash. While something sounds, the picture keeps up with it and never the other way round.
+- Voices, music, effects, pictures and video are made by any model of fal through `fal.*`: `fal.models`
+  finds one, `fal.quote` says what an exact request costs, `fal.make` runs it for at most the agreed
+  price, `fal.result` keeps what came out in our storage. All runs together stay under the limit in
+  `api/config.ts` (`fal`). The key is the repository secret `FAL_KEY`, handed to `next` only.
 - What a film shows and when is worked out by programs of type `cut` (`cuts`), one after the other: one
   places the clips of all lanes, one moves the camera, one lights it. Each reads the whole film as
   rows and what those before it answered. They run once for each version; while it plays the page

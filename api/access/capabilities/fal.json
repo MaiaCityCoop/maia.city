@@ -1,0 +1,22 @@
+{
+	"fal.make": {
+		"description": "Run a model of fal, for an agreed price and within the limit",
+		"groups": ["admin"]
+	},
+	"fal.models": {
+		"description": "Find models of fal and read their inputs",
+		"groups": ["admin"]
+	},
+	"fal.quote": {
+		"description": "What a request to fal would cost",
+		"groups": ["admin"]
+	},
+	"fal.result": {
+		"description": "How a run of fal goes, and what it made",
+		"groups": ["admin"]
+	},
+	"fal.runs": {
+		"description": "What was asked of fal lately",
+		"groups": ["admin"]
+	}
+}

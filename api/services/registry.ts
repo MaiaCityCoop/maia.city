@@ -93,6 +93,12 @@ export const SECRETS = {
 		hosts: ['api.supadata.ai'],
 		description: "Transcripts of other channels' YouTube videos (live only)."
 	},
+	fal: {
+		env: 'FAL_KEY',
+		owners: ['api/fal.ts', 'scripts/deploy.ts'],
+		hosts: ['api.fal.ai', 'queue.fal.run'],
+		description: 'Voice, music, effects, pictures and video made by fal.ai (next only).'
+	},
 	postmarkMail: {
 		env: 'POSTMARK_MAIL_KEY',
 		owners: [
@@ -187,11 +193,11 @@ export const SERVICES = {
 			"The engine's compiler, one pinned release: fetched once per environment, checked against its published SHA-256 and kept in our own storage."
 	},
 	fal: {
-		hosts: ['fal.media'],
+		hosts: ['fal.media', 'api.fal.ai', 'queue.fal.run'],
 		timeoutMs: 60_000,
 		attempts: 3,
 		description:
-			'Sounds made for films, fetched once by their public link and kept in our own storage (engine.sound).'
+			'Its models (api/fal.ts), and what they made, fetched once by its public link and kept in our own storage.'
 	},
 	web: {
 		hosts: 'public',

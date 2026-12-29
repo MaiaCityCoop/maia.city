@@ -10,8 +10,13 @@ export function blobHash(bytes: Uint8Array) {
 }
 
 /** Stores bytes by their BLAKE3 hash (once) and returns the hash. */
-export async function storeBlob(ctx: OpContext, bytes: Uint8Array, contentType: string) {
-	if (bytes.length > MAX_BLOB) throw new OpError(400, 'too_large');
+export async function storeBlob(
+	ctx: OpContext,
+	bytes: Uint8Array,
+	contentType: string,
+	most = MAX_BLOB
+) {
+	if (bytes.length > most) throw new OpError(400, 'too_large');
 	const hash = blobHash(bytes);
 	const [known] = await ctx.db.query('SELECT 1 FROM blob WHERE hash = $1', [hash]);
 	if (!known) await ctx.files.put(`blobs/${hash}`, bytes, contentType);
