@@ -67,6 +67,9 @@
 	{#if sound.error && !whole.on}
 		<p class="error" role="alert">{sound.error}</p>
 	{/if}
+	{#if sound.mute && sound.on && clock.playing && !whole.on}
+		<p class="text-sm" role="status">Your browser is holding the sound back. Tap anywhere.</p>
+	{/if}
 	{#if !whole.on && cut}
 		<Lanes {cut} {clock} />
 	{/if}

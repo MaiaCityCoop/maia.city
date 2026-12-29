@@ -92,6 +92,18 @@ export type Trace = {
 	work: { places: number; triangles: number };
 	/** Up to which level the look's passes were drawn at the end; 3: none was left out. */
 	level?: number;
+	/** A film's sound, if it has any: what the browser says of it, whether it is switched on, how many
+	 * sounds there are and are here, how often it began, the loudest that came out (1 is full), and
+	 * whether its clock stood although it should have run. */
+	sound?: {
+		state: string;
+		on: boolean;
+		all: number;
+		here: number;
+		starts: number;
+		peak: number;
+		deaf: boolean;
+	};
 	/** The slowest pictures and the second of the world or film they were at. */
 	worst: { second: number; ms: number }[];
 };

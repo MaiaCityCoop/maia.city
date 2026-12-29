@@ -4,18 +4,22 @@
 
 type Opened = AudioContext;
 
-/** Milliseconds: how long a touch may take to be heard, and how often to look. */
+/** Milliseconds: how long a touch may take to be heard, how long headphones then may take until time
+ * passes (wireless ones need seconds), and how often to look. */
 const PATIENCE = 800;
+const BEGINS = 5_000;
 const LOOK = 20;
 const later = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
 export class Ear {
 	#open: () => Opened;
+	#begins: number;
 	#context: Opened | undefined;
 	#waking: Promise<boolean> | undefined;
 
-	constructor(open: () => Opened) {
+	constructor(open: () => Opened, begins = BEGINS) {
 		this.#open = open;
+		this.#begins = begins;
 	}
 	get context(): Opened {
 		if (!this.#context || this.#context.state === 'closed') this.#context = this.#open();
@@ -35,16 +39,21 @@ export class Ear {
 	async #runs() {
 		const context = this.context;
 		const from = context.currentTime;
-		for (let waited = 0; waited < PATIENCE; waited += LOOK) {
+		const asked = performance.now();
+		const waited = () => performance.now() - asked;
+		while (waited() < (context.state === 'running' ? this.#begins : PATIENCE)) {
 			if (context.state === 'running' && context.currentTime > from) return true;
 			await later(LOOK);
 		}
 		// It says it runs and stands: this one is lost, the next touch opens another.
-		if (context.state === 'running') {
-			this.#context = undefined;
-			// Nothing plays in it and nobody has it any more: whether it still closes changes nothing.
-			context.close().catch(() => {});
-		}
+		if (context.state === 'running') this.lost(context);
 		return false;
+	}
+	/** It gives nothing to hear: the next touch opens another. */
+	lost(context: Opened) {
+		if (context !== this.#context) return;
+		this.#context = undefined;
+		// Nobody has it any more: whether it still closes changes nothing.
+		context.close().catch(() => {});
 	}
 }

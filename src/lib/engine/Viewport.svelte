@@ -52,7 +52,8 @@
 		clock?.wait(me, true);
 		const began = performance.now();
 		reporter?.left();
-		reporter = new Reporter(m, () => [canvas?.width || 1, canvas?.height || 1]);
+		const size = (): [number, number] => [canvas?.width || 1, canvas?.height || 1];
+		reporter = new Reporter(m, size, () => clock?.sound?.went());
 		await prepare(on, m);
 		reporter.loaded(performance.now() - began);
 		shown++;

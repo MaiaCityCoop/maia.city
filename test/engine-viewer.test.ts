@@ -3,7 +3,7 @@
 import { expect, test } from 'bun:test';
 import { TRACE } from '../api/engine';
 import type { Manifest } from '../api/shared';
-import { stepOf } from '../src/lib/engine/lanes';
+import { rowsOf, stepOf } from '../src/lib/engine/lanes';
 import { Flight, Pace, pixels } from '../src/lib/engine/pace';
 import { arrived, open } from '../src/lib/engine/program';
 import { deviceOf, Recorder } from '../src/lib/engine/trace';
@@ -192,6 +192,9 @@ test('a run is summed up: late pictures, pauses, programs, heat, and what device
 	expect(trace.programs.game.p95).toBe(3);
 	expect(trace.worst[0].ms).toBe(50);
 	expect(recorder.take({ ...about, size }).frame).toBeNull();
+	const sound = { state: 'running', on: true, all: 3, here: 2, starts: 1, peak: 0.2, deaf: false };
+	const loud = recorder.take({ ...about, size, sound });
+	expect(TRACE.parse(loud)).toEqual(loud);
 
 	for (let i = 0; i < 2_000; i++) picture(i < 1_000 ? 16 : 32);
 	expect(recorder.take({ ...about, size }).heat).toBe(2);
@@ -207,4 +210,19 @@ test('a run is summed up: late pictures, pauses, programs, heat, and what device
 		kind: 'mac',
 		browser: 'Chrome 140.0'
 	});
+});
+
+test('what sounds at the same time lies in rows below each other', () => {
+	const clip = (id: string, at: number, seconds: number) => ({ id, at, seconds, text: id });
+	const hall = [clip('a', 0, 15), clip('b', 15, 15)];
+	expect(rowsOf(hall).count).toBe(1);
+	const { row, count } = rowsOf([
+		...hall,
+		clip('step', 2, 1),
+		clip('hit', 2.5, 3),
+		clip('c', 14, 2)
+	]);
+	expect(count).toBe(3);
+	expect(['a', 'b', 'step', 'hit', 'c'].map((id) => row.get(id))).toEqual([0, 0, 1, 2, 1]);
+	expect(rowsOf([]).count).toBe(1);
 });

@@ -5,7 +5,7 @@
 	import { playtime } from '../format';
 	import type { Clock } from './clock.svelte';
 	import type { Timetable } from './cut';
-	import { stepOf } from './lanes';
+	import { rowsOf, stepOf } from './lanes';
 
 	let { cut, clock }: { cut: Timetable; clock: Clock } = $props();
 
@@ -22,6 +22,7 @@
 	const marks = $derived(Array.from({ length: Math.ceil(long / step) }, (_, i) => i * step));
 	const head = $derived(Math.min(clock.second, long) * scale);
 
+	const rows = $derived(new Map(cut.lanes.map((lane) => [lane.id, rowsOf(lane.clips)])));
 	const now = $derived(cut.at(clock.second).shot);
 
 	/** The head stays in view: the lanes turn a page when it leaves them. */
@@ -53,7 +54,7 @@
 			<button type="button" aria-label="Show it larger" onclick={() => zoom(1.6)}>+</button>
 		</div>
 		{#each cut.lanes as lane (lane.id)}
-			<span class="name">{lane.name}</span>
+			<span class="name" style:--rows={rows.get(lane.id)?.count}>{lane.name}</span>
 		{/each}
 	</div>
 	<div
@@ -69,7 +70,12 @@
 				{/each}
 			</div>
 			{#each cut.lanes as lane (lane.id)}
-				<div class="lane {lane.kind}" role="group" aria-label={lane.name}>
+				<div
+					class="lane {lane.kind}"
+					role="group"
+					aria-label={lane.name}
+					style:--rows={rows.get(lane.id)?.count}
+				>
 					{#each lane.clips as clip (clip.id)}
 						<button
 							type="button"
@@ -77,6 +83,7 @@
 							class:now={clip.id === now && lane.id === 'video'}
 							style:--at={clip.at}
 							style:--for={clip.seconds}
+							style:--in={rows.get(lane.id)?.row.get(clip.id)}
 							style:--voice={clip.color}
 							class:loose={clip.goes === null}
 							title={clip.goes ? `${clip.text} (goes with ${clip.goes})` : clip.text}
@@ -108,9 +115,12 @@
 	.all {
 		display: grid;
 		grid-template-rows: 1.75rem;
-		grid-auto-rows: var(--row);
 		row-gap: 2px;
 		padding-bottom: var(--space-2);
+	}
+	.name,
+	.lane {
+		height: calc(var(--rows, 1) * var(--row));
 	}
 	.name,
 	.zoom {
@@ -159,7 +169,9 @@
 	.clip {
 		--tint: var(--leaf);
 		position: absolute;
-		inset: 2px auto 2px calc(var(--at) * var(--scale));
+		top: calc(var(--in, 0) * var(--row) + 2px);
+		left: calc(var(--at) * var(--scale));
+		height: calc(var(--row) - 4px);
 		width: calc(var(--for) * var(--scale) - 2px);
 		overflow: clip;
 		padding: 0 var(--space-1);

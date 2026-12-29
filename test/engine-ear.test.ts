@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test';
 import { Ear } from '../src/lib/engine/ear';
 
 /** A browser's sound that runs once it is asked and allowed, as Safari's does. */
-function browser({ touched = false, stuck = false } = {}) {
+function browser({ touched = false, stuck = false, slow = 0 } = {}) {
 	const is = { touched, stuck, opened: 0, asked: 0 };
 	const open = () => {
 		is.opened++;
@@ -14,7 +14,8 @@ function browser({ touched = false, stuck = false } = {}) {
 				return state;
 			},
 			get currentTime() {
-				return state === 'running' && !is.stuck ? (performance.now() - began) / 1000 : 0;
+				const passed = performance.now() - began - slow;
+				return state === 'running' && !is.stuck ? Math.max(passed / 1000, 0) : 0;
 			},
 			resume() {
 				is.asked++;
@@ -28,7 +29,7 @@ function browser({ touched = false, stuck = false } = {}) {
 			}
 		} as unknown as AudioContext;
 	};
-	return { is, ear: new Ear(open) };
+	return { is, ear: new Ear(open, 1_500) };
 }
 
 test('without a touch there is no sound, and the next touch brings it', async () => {
@@ -51,6 +52,20 @@ test('a sound that says it runs and stands is left for a new one', async () => {
 	const { is, ear } = browser({ touched: true, stuck: true });
 	expect(await ear.wake()).toBe(false);
 	is.stuck = false;
+	expect(await ear.wake()).toBe(true);
+	expect(is.opened).toBe(2);
+});
+
+test('headphones that take more than a second to begin keep their sound', async () => {
+	const { is, ear } = browser({ touched: true, slow: 1_100 });
+	expect(await ear.wake()).toBe(true);
+	expect(is.opened).toBe(1);
+});
+
+test('one that stopped giving sound is left, and the next touch opens another', async () => {
+	const { is, ear } = browser({ touched: true });
+	expect(await ear.wake()).toBe(true);
+	ear.lost(ear.context);
 	expect(await ear.wake()).toBe(true);
 	expect(is.opened).toBe(2);
 });

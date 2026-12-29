@@ -77,7 +77,7 @@ jobs:
       - name: Migrate, deploy the API, wait for health, publish the site
         run: bun --no-env-file scripts/deploy.ts ship next
         env:
-          FAL_KEY: ${{ secrets.FAL_KEY }}
+          FAL_API_KEY: ${{ secrets.FAL_API_KEY }}
           MAIA_LIVE_PGHOST: ${{ vars.MAIA_LIVE_PGHOST }}
           MAIA_NEXT_PGHOST: ${{ vars.MAIA_NEXT_PGHOST }}
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}

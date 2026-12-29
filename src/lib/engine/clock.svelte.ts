@@ -1,13 +1,14 @@
 // The one clock of a view: its second, whether it runs, and where it ends. Two pictures beside
 // each other are drawn from the same one, so they show the same moment.
-import { stepped } from './sound';
+import type { Trace } from '../../../api/shared';
+import { type Player, stepped } from './sound';
 
 export class Clock {
 	second = $state(0);
 	playing = $state(true);
 	length = $state(30);
 	/** What sounds with it. */
-	sound: Parameters<typeof stepped>[3] = null;
+	sound: (Pick<Player, 'playing' | 'follow'> & { went(): Trace['sound'] }) | null = null;
 	#last = 0;
 	#waited = new Set<object>();
 
