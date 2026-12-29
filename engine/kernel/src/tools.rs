@@ -1,0 +1,174 @@
+//! What gpu.rs and look.rs make on the device: pipelines, pictures, buffers, layouts.
+use crate::shape::Copy1;
+use wgpu::util::DeviceExt;
+
+/** The light with its distance, and what passes may know of a surface (wgsl/lit.wgsl, Kept). */
+pub const KEPT: [wgpu::TextureFormat; 2] = [wgpu::TextureFormat::Rgba16Float, wgpu::TextureFormat::Rgb10a2Unorm];
+pub const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
+/** How often each pixel of the world is looked at. */
+pub const SAMPLES: u32 = 4;
+
+const CORNER: wgpu::VertexBufferLayout = wgpu::VertexBufferLayout {
+    array_stride: 32,
+    step_mode: wgpu::VertexStepMode::Vertex,
+    attributes: &wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Float32x2],
+};
+const COPY: wgpu::VertexBufferLayout = wgpu::VertexBufferLayout {
+    array_stride: std::mem::size_of::<Copy1>() as u64,
+    step_mode: wgpu::VertexStepMode::Instance,
+    attributes: &wgpu::vertex_attr_array![3 => Float32x4, 4 => Float32x4, 5 => Float32],
+};
+
+/** One pipeline of the kernel: which functions, what it writes. */
+pub struct Pass<'a> {
+    pub text: &'a str,
+    pub vertex: &'a str,
+    /** Its function and what it writes; none: only how far away things are. */
+    pub fragment: Option<(&'a str, &'a [wgpu::TextureFormat])>,
+    /** Shapes in the world, or one triangle over the whole picture. */
+    pub shapes: bool,
+    /** Whether it stands in the world, with a distance. */
+    pub deep: bool,
+    pub groups: &'a [Option<&'a wgpu::BindGroupLayout>],
+}
+pub fn pipeline(device: &wgpu::Device, p: Pass) -> wgpu::RenderPipeline {
+    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some(p.vertex),
+        source: wgpu::ShaderSource::Wgsl(p.text.into()),
+    });
+    let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: None,
+        bind_group_layouts: p.groups,
+        immediate_size: 0,
+    });
+    let targets: Vec<_> = p
+        .fragment
+        .map_or(&[][..], |(_, formats)| formats)
+        .iter()
+        .map(|format| Some(wgpu::ColorTargetState::from(*format)))
+        .collect();
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some(p.vertex),
+        layout: Some(&layout),
+        vertex: wgpu::VertexState {
+            module: &module,
+            entry_point: Some(p.vertex),
+            compilation_options: Default::default(),
+            buffers: if p.shapes { &[Some(CORNER), Some(COPY)] } else { &[] },
+        },
+        primitive: Default::default(),
+        depth_stencil: p.deep.then(|| wgpu::DepthStencilState {
+            format: DEPTH,
+            depth_write_enabled: Some(p.shapes),
+            depth_compare: Some(wgpu::CompareFunction::LessEqual),
+            stencil: Default::default(),
+            bias: wgpu::DepthBiasState {
+                constant: 0,
+                slope_scale: if p.fragment.is_none() { 2.0 } else { 0.0 },
+                clamp: 0.0,
+            },
+        }),
+        multisample: wgpu::MultisampleState {
+            count: if p.deep && p.fragment.is_some() { SAMPLES } else { 1 },
+            ..Default::default()
+        },
+        fragment: p.fragment.as_ref().map(|(name, _)| wgpu::FragmentState {
+            module: &module,
+            entry_point: Some(name),
+            compilation_options: Default::default(),
+            targets: &targets,
+        }),
+        multiview_mask: None,
+        cache: None,
+    })
+}
+
+/** Whether this browser can keep the samples on the GPU's own tiles only: a phone then needs no
+ * memory for them, some 130 MB at 1080 lines. */
+fn on_tiles() -> bool {
+    let of = |on: &js_sys::Object, name: &str| js_sys::Reflect::get(on, &name.into()).unwrap_or_default();
+    let usages = js_sys::Object::from(of(&js_sys::global(), "GPUTextureUsage"));
+    of(&usages, "TRANSIENT_ATTACHMENT").as_f64() == Some(f64::from(wgpu::TextureUsages::TRANSIENT_ATTACHMENT.bits()))
+}
+
+pub fn picture(device: &wgpu::Device, size: [u32; 2], format: wgpu::TextureFormat, samples: u32) -> wgpu::TextureView {
+    let texture = device.create_texture(&wgpu::TextureDescriptor {
+        label: None,
+        size: wgpu::Extent3d {
+            width: size[0],
+            height: size[1],
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: samples,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+            | if samples == 1 {
+                wgpu::TextureUsages::TEXTURE_BINDING
+            } else if on_tiles() {
+                wgpu::TextureUsages::TRANSIENT_ATTACHMENT
+            } else {
+                wgpu::TextureUsages::empty()
+            },
+        view_formats: &[],
+        texture_binding_view_dimension: None,
+    });
+    texture.create_view(&Default::default())
+}
+pub fn buffer(device: &wgpu::Device, bytes: &[u8], usage: wgpu::BufferUsages) -> wgpu::Buffer {
+    device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+        label: None,
+        contents: bytes,
+        usage,
+    })
+}
+pub fn entry(binding: u32, ty: wgpu::BindingType) -> wgpu::BindGroupLayoutEntry {
+    let visibility = wgpu::ShaderStages::VERTEX_FRAGMENT;
+    wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility,
+        ty,
+        count: None,
+    }
+}
+pub fn layout(device: &wgpu::Device, entries: &[wgpu::BindGroupLayoutEntry]) -> wgpu::BindGroupLayout {
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: None, entries })
+}
+pub const UNIFORM: wgpu::BindingType = wgpu::BindingType::Buffer {
+    ty: wgpu::BufferBindingType::Uniform,
+    has_dynamic_offset: false,
+    min_binding_size: None,
+};
+pub const IS_UNIFORM: wgpu::BufferUsages = wgpu::BufferUsages::UNIFORM.union(wgpu::BufferUsages::COPY_DST);
+
+/** The sky, and what the sun sees. */
+pub fn own_passes(
+    device: &wgpu::Device,
+    text: &str,
+    bare: &wgpu::BindGroupLayout,
+    world: &wgpu::BindGroupLayout,
+) -> [wgpu::RenderPipeline; 2] {
+    let pass = |vertex, fragment, shapes, groups| Pass {
+        text,
+        vertex,
+        fragment,
+        shapes,
+        deep: true,
+        groups,
+    };
+    [
+        pipeline(device, pass("whole", Some(("above", &KEPT[..])), false, &[Some(world)])),
+        pipeline(device, pass("corner_shade", None, true, &[Some(bare)])),
+    ]
+}
+pub fn cleared(view: &wgpu::TextureView, store: wgpu::StoreOp) -> wgpu::RenderPassDepthStencilAttachment<'_> {
+    wgpu::RenderPassDepthStencilAttachment {
+        view,
+        depth_ops: Some(wgpu::Operations {
+            load: wgpu::LoadOp::Clear(1.0),
+            store,
+        }),
+        stencil_ops: None,
+    }
+}

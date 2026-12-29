@@ -23,7 +23,7 @@ impl Kernel {
     }
     /** The sun's direction and strength, warmth 0 to 1, the sky's strength, the floor's material. */
     pub fn light(&mut self, height: f32, turn: f32, strength: f32, warmth: f32, sky: f32, floor: u32) {
-        self.0.light = gpu::Light {
+        self.0.light = crate::world::Light {
             height,
             turn,
             strength,
@@ -32,10 +32,31 @@ impl Kernel {
             floor,
         };
     }
+    /** How light falls and what is made of the picture (wgsl/light.wgsl, wgsl/at.wgsl). Each pass has a
+     * size (its share of the picture's) and the level from which it is drawn. No light: the
+     * kernel's own plain look. */
+    pub fn look(
+        &mut self,
+        light: &str,
+        names: Vec<String>,
+        values: &[f32],
+        passes: Vec<String>,
+        scales: &[f32],
+        levels: &[u32],
+    ) -> Result<(), String> {
+        self.0.look(crate::look::Given {
+            light: light.to_string(),
+            names,
+            values: values.to_vec(),
+            passes,
+            scales: scales.to_vec(),
+            levels: levels.to_vec(),
+        })
+    }
     /** One picture. camera: eye, look, field of view in degrees, brightness 0 to 1. places: 12
-     * numbers each (part, material, place, turn, size, seed, 0). */
-    pub fn draw(&mut self, width: u32, height: u32, camera: &[f32], places: &[f32]) -> Result<(), String> {
-        self.0.draw([width, height], camera, places)
+     * numbers each (part, material, place, turn, size, seed, 0). level: which of the look's passes. */
+    pub fn draw(&mut self, width: u32, height: u32, camera: &[f32], places: &[f32], level: u32) -> Result<(), String> {
+        self.0.draw([width, height], camera, places, level)
     }
     /** Calls back once the GPU has done everything it was given. */
     pub fn finished(&self, done: js_sys::Function) {

@@ -4,6 +4,7 @@ import { expect, test } from 'bun:test';
 import { TRACE } from '../api/engine';
 import type { Manifest } from '../api/shared';
 import { cameraAt, momentAt, type Shot } from '../src/lib/engine/film';
+import { Pace } from '../src/lib/engine/pace';
 import { open } from '../src/lib/engine/program';
 import { deviceOf, Recorder } from '../src/lib/engine/trace';
 import { boxOf, dataOf, rebased, row, type WorldData } from '../src/lib/engine/scene';
@@ -33,6 +34,18 @@ test('the starter set is published by the ops, and a film brings all it is made 
 	);
 	const world = dataOf<WorldData>(film.docs['playground@main']);
 	expect(world.steps.map((step) => step.program.doc)).toEqual(['chess-game']);
+});
+
+test('a device whose GPU is too slow leaves out passes, a busy one does not', () => {
+	const run = (picture: number, gpu: number) => {
+		const pace = new Pace();
+		for (let n = 0; n < 200; n++) {
+			if (n % 15 === 0) pace.tell('gpu', gpu);
+			pace.tell('picture', picture);
+		}
+		return pace.level;
+	};
+	expect([run(17, 14), run(33, 6), run(33, 30)]).toEqual([3, 3, 1]);
 });
 
 test('a program that asks for anything from outside is refused', async () => {

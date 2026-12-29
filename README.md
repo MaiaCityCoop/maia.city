@@ -87,12 +87,17 @@ git: each is one Loro graph with branches (`main` first), versions, comparisons 
 write them through the `engine.*` operations; the Playground, the Asset library and the Timeline
 viewer only show them.
 
-- `engine/kernel`: the one trusted part, Rust on wgpu. It draws shapes, surfaces and places and
-  knows no network and no accounts. `bun run engine` builds it into `static/engine` (needs
+- `engine/kernel`: the one trusted part, Rust on wgpu. It draws shapes, surfaces and places in a
+  look and knows no network and no accounts. `bun run engine` builds it into `static/engine` (needs
   `rustup`).
 - Programs are Rust compiled to WebAssembly by [Sabi](https://github.com/iamacoffeepot/sabi) on
   our server, once for each source (`engine.build`), in a process of its own that sees no secret.
   They get a seed, a time and their settings, and no imports. `engine/abi/program.wit` is their contract.
+- How a world is lit and what is made of the picture (reflections, contact shadows, focus, film) is a
+  program too, of type `look`: `light.wgsl` and up to six passes, each a pure function that asks for
+  the scene and for earlier passes (`engine/kernel/src/wgsl/light.wgsl` and `at.wgsl` say what
+  there is). The kernel takes no shader that names a texture or another shader's variables, or that
+  has a loop without an end. A device that is too slow leaves out the passes of the highest `level`.
 - Every view reports its runs as one kind of trace (`api/shared/engine.ts`): frame and GPU times, each
   program's time, errors, pages the browser closed, by the exact versions that played and without
   who watched. Agents read them with `engine.runs`, where a program of type `gate` says what is

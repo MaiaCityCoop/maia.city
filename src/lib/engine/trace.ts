@@ -8,6 +8,7 @@ export type Picture = {
 	second: number;
 	programs: Record<string, number>;
 	work: Trace['work'];
+	level?: number;
 };
 /** What the page knows and the clock does not. */
 export type About = Pick<Trace, 'docs' | 'device' | 'size'>;
@@ -33,19 +34,23 @@ export class Recorder {
 	#gpu: number[] = [];
 	#programs = new Map<string, number[]>();
 	#work: Trace['work'] = { places: 0, triangles: 0 };
+	#level: number | undefined;
 	load = 0;
 
 	/** Seconds that moved since the last trace. */
 	get seconds() {
 		return this.#frames.reduce((n, f) => n + f.ms, 0) / 1000;
 	}
-	picture({ now, second, programs, work }: Picture) {
+	/** Answers how long it is since the last one, 0 when nothing moved before it. */
+	picture({ now, second, programs, work, level }: Picture): number {
 		const ms = this.#last === null ? 0 : now - this.#last;
 		this.#last = now;
 		if (ms > 0 && ms < PAUSE_MS) this.#frames.push({ second, ms });
 		for (const [id, took] of Object.entries(programs))
 			this.#programs.set(id, [...(this.#programs.get(id) ?? []), took]);
 		this.#work = work;
+		this.#level = level;
+		return ms < PAUSE_MS ? ms : 0;
 	}
 	/** Nothing moved: the time until it does again is no slow picture. */
 	still() {
@@ -78,6 +83,7 @@ export class Recorder {
 			gpu: spread(this.#gpu),
 			programs: Object.fromEntries(programs.filter((p): p is [string, Spread] => !!p[1])),
 			work: this.#work,
+			...(this.#level === undefined ? {} : { level: this.#level }),
 			worst: this.#frames
 				.toSorted((a, b) => b.ms - a.ms)
 				.slice(0, WORST)

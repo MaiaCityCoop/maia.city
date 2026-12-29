@@ -4,6 +4,7 @@ import { linkKey, type Loaded, type Manifest } from '../../../api/shared';
 import { op } from '../data.svelte';
 import type { Camera } from './film';
 import { type Kernel, openKernel } from './kernel';
+import { Pace } from './pace';
 import { PLACE } from './program';
 import { Programs } from './programs';
 import * as s from './scene';
@@ -27,6 +28,8 @@ const GPU_EVERY = 15;
 export class Stage {
 	#triangles = new Map<number, number>();
 	#pictures = 0;
+	/** Which of the look's passes this device draws. */
+	pace = new Pace();
 	#programs = new Programs();
 	#numbers = { parts: new s.Numbers(), materials: new s.Numbers() };
 	/** What the kernel holds already, by the slot it is in, and what it was made from. */
@@ -88,6 +91,29 @@ export class Stage {
 		return this.#material(slot, shader.files['surface.wgsl'], s.settings(shader, data.params));
 	}
 
+	/** The light and the passes; a world without a look has the kernel's plain one. */
+	#look(m: Manifest, data?: s.MaterialData) {
+		const program = data && s.linked(m, data.shader);
+		const values = data && program ? s.settings(program, data.params) : {};
+		const { passes = [] } = program ? s.dataOf<s.ProgramData>(program) : {};
+		const texts = passes.map((p) => program?.files[p.file] ?? '');
+		const light = program?.files['light.wgsl'] ?? '';
+		const now = JSON.stringify([light, values, passes, texts]);
+		if (this.#made.get('look') === now) return;
+		this.#ask((k) =>
+			k.look(
+				light,
+				Object.keys(values),
+				new Float32Array(Object.values(values)),
+				texts,
+				new Float32Array(passes.map((p) => p.size)),
+				new Uint32Array(passes.map((p) => p.level))
+			)
+		);
+		this.#made.set('look', now);
+		this.pace = new Pace();
+	}
+
 	/** An asset's parts by name, each with its material, on the kernel. Another version of the same
 	 * asset takes the place of the one before, so trying settings out leaves nothing behind. */
 	async #asset(m: Manifest, at: string, asset: Loaded): Promise<Grown> {
@@ -122,6 +148,7 @@ export class Stage {
 
 	/** Makes everything this world needs; what was there before stays until all of it is. */
 	async show(m: Manifest, world: s.WorldData) {
+		this.#look(m, world.look);
 		const still: number[] = [];
 		const steps: Built['steps'] = [];
 		for (const node of world.nodes) {
@@ -160,6 +187,7 @@ export class Stage {
 
 	/** One asset alone: the parts named, side by side; answers how wide and high they stand. */
 	async lay(m: Manifest, asset: Loaded, names: readonly string[]) {
+		this.#look(m);
 		const parts = await this.#asset(m, asset.id, asset);
 		const chosen = names.map((name) => parts[name]).filter((p) => p !== undefined);
 		const { places, width, height } = s.row(chosen.map((p) => p.box));
@@ -233,7 +261,7 @@ export class Stage {
 		const [w, h] = size ?? own;
 		if (this.canvas.width !== w) this.canvas.width = w;
 		if (this.canvas.height !== h) this.canvas.height = h;
-		this.#ask((k) => k.draw(w, h, new Float32Array(camera), all));
+		this.#ask((k) => k.draw(w, h, new Float32Array(camera), all, this.pace.level));
 		let triangles = 0;
 		for (let i = 0; i < all.length; i += PLACE) triangles += this.#triangles.get(all[i]) ?? 0;
 		return { places: all.length / PLACE, triangles };

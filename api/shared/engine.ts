@@ -87,6 +87,8 @@ export type Trace = {
 	/** Each step program's time for one picture, by its document. */
 	programs: Record<string, Spread>;
 	work: { places: number; triangles: number };
+	/** Up to which level the look's passes were drawn at the end; 3: none was left out. */
+	level?: number;
 	/** The slowest pictures and the second of the world or film they were at. */
 	worst: { second: number; ms: number }[];
 };

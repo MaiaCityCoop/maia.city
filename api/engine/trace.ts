@@ -28,6 +28,7 @@ export const TRACE = z.object({
 	gpu: spread.nullable(),
 	programs: upTo(50, z.record(doc, spread)),
 	work: z.object({ places: z.number().min(0), triangles: z.number().min(0) }),
+	level: z.number().int().min(0).max(3).optional(),
 	worst: z.array(z.object({ second: z.number(), ms })).max(5)
 }) satisfies z.ZodType<Trace>;
 
@@ -43,6 +44,7 @@ export function numbersOf(t: Trace): Record<string, number> {
 		run_heat: t.heat ?? -1,
 		run_places: t.work.places,
 		run_triangles: t.work.triangles,
+		run_level: t.level ?? -1,
 		run_error: Number(t.ended === 'error'),
 		run_killed: Number(t.ended === 'killed'),
 		run_programs: Object.values(t.programs).reduce((n, p) => n + p.p95, 0)

@@ -112,8 +112,12 @@
 					// What failed is not tried again: the same moment would only fail again.
 					if (did !== null) drawn = now;
 					if (!did) return;
-					reporter?.picture({ now: at, second, ...did });
-					void on.gpu()?.then((ms) => reporter?.gpu(ms));
+					const ms = reporter?.picture({ now: at, second, level: on.pace.level, ...did });
+					if (ms) on.pace.tell('picture', ms);
+					void on.gpu()?.then((took) => {
+						reporter?.gpu(took);
+						on.pace.tell('gpu', took);
+					});
 				});
 			frame = requestAnimationFrame(next);
 		});
