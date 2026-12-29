@@ -2,6 +2,7 @@
 // picture without ever pushing it.
 import { expect, test } from 'bun:test';
 import { useNetwork } from '../api/services/transport';
+import { head, mixed, numbers, RATE } from '../src/lib/engine/mix';
 import { loudness, Player, stepped } from '../src/lib/engine/sound';
 import { useLocal } from './helpers/local';
 
@@ -50,126 +51,160 @@ test('a sound is louder and quieter as it says', () => {
 	expect([0, 0.5, 1, 2, 3, 4].map((t) => loudness(soft, t))).toEqual([0, 0.25, 0.5, 0.5, 0.25, 0]);
 });
 
-/** What the player asks of the browser's sound, written down. */
-function fake() {
-	const played: number[][] = [];
-	let stopped = 0;
-	const param = { setValueAtTime() {}, linearRampToValueAtTime() {}, cancelScheduledValues() {} };
-	const level = { of: -0.25 };
-	const context = {
-		state: 'running',
-		currentTime: 100,
-		destination: {},
-		createGain: () => ({ gain: param, connect: () => {}, disconnect: () => {} }),
-		createAnalyser: () => ({
-			fftSize: 0,
-			connect: () => {},
-			getFloatTimeDomainData: (into: Float32Array) => into.fill(level.of)
-		}),
-		createBufferSource: () => ({
-			connect: () => {},
-			start: (...how: number[]) => played.push(how),
-			stop: () => stopped++
-		})
+/** Media elements as a browser has them, on a clock of our own. */
+function browser({ allowed = true } = {}) {
+	const is = { now: 0, allowed, stuck: false, slow: 0 };
+	const made: ReturnType<typeof element>[] = [];
+	function element() {
+		let [time, from] = [0, 0];
+		const passed = () => Math.max(is.now - from - is.slow, 0) / 1000;
+		return {
+			...{ src: '', duration: 100, paused: true, ended: false, seeking: false, muted: false },
+			...{ loads: 0, plays: 0, seeks: 0 },
+			get currentTime() {
+				return this.paused || is.stuck ? time : time + passed();
+			},
+			set currentTime(to: number) {
+				this.seeks++;
+				time = to;
+				from = is.now;
+			},
+			async play() {
+				this.plays++;
+				if (!is.allowed) throw Object.assign(new Error('no'), { name: 'NotAllowedError' });
+				this.paused = false;
+				from = is.now;
+			},
+			pause() {
+				time = this.currentTime;
+				this.paused = true;
+			},
+			load() {
+				this.loads++;
+			}
+		};
+	}
+	const player = new Player(
+		() => {
+			made.push(element());
+			return made[made.length - 1];
+		},
+		() => is.now
+	);
+	/** Plays so many seconds from there, a picture every 20 ms; answers where the film is then. */
+	const film = async (second: number, seconds: number) => {
+		for (let t = 0; t < seconds; t += 0.02) {
+			is.now += 20;
+			second = stepped(second, 0.02, true, player);
+			await Promise.resolve();
+		}
+		return second;
 	};
-	return { context, played, level, stops: () => stopped };
+	return { is, made, player, film };
 }
 
-test('sounds start at their second, go on from the middle, and stop when the film stands', () => {
-	const { context, played, stops } = fake();
-	const player = new Player(context as never);
-	player.has([cue], new Map([[HASH, {} as AudioBuffer]]));
-	expect(player.follow(0, true)).toBe(0);
-	expect(played).toEqual([[101, 0, 4]]);
-	// The clocks differ by a little: nothing is played anew, and the film is not pushed either.
-	context.currentTime += 1.02;
-	expect(player.follow(1, true)).toBe(0);
-	context.currentTime += 1.05;
-	expect(player.follow(2, true)).toBeCloseTo(0.07, 5);
-	expect(played.length).toBe(1);
-	// Somebody goes to another second.
-	player.follow(3, true);
-	expect(stops()).toBe(1);
-	expect(played[1]).toEqual([context.currentTime, 2, 2]);
-	player.follow(3, false);
-	expect(stops()).toBe(2);
-	player.follow(3, false);
-	expect(stops()).toBe(2);
-	// Before anybody has touched the page a browser plays nothing: the film goes on alone.
-	context.state = 'suspended';
-	expect(player.follow(4, true)).toBe(0);
-	expect(played.length).toBe(2);
+test('picture and sound begin together, also when the output needs a second', async () => {
+	const { is, made, player, film } = browser();
+	is.slow = 1_000;
+	player.take('a', 60);
+	const second = await film(0, 3);
+	expect(player.playing).toBe(true);
+	expect(second).toBeGreaterThan(1.8);
+	expect(Math.abs(made[0].currentTime - second)).toBeLessThan(0.05);
+	expect(made[0].seeks).toBe(1);
+});
+
+test('the track goes where the film goes, and stands with it', async () => {
+	const { made, player, film } = browser();
+	player.take('a', 60);
+	await film(0, 1);
+	const second = await film(30, 1);
+	expect(Math.abs(made[0].currentTime - second)).toBeLessThan(0.05);
+	player.follow(second, false);
+	expect(made[0].paused).toBe(true);
+	// Beyond its end there is nothing, and the film goes on.
+	expect(await film(70, 1)).toBeGreaterThan(70.9);
+});
+
+test('a longer track takes over while the film plays, and nothing is missed', async () => {
+	const { made, player, film } = browser();
+	player.take('opening', 25);
+	const second = await film(0, 2);
+	player.take('whole', 100);
+	expect(made[0].paused).toBe(false);
+	const later = await film(second, 1);
+	expect(made.map((e) => [e.src, e.paused, e.muted])).toEqual([
+		['opening', true, true],
+		['whole', false, false]
+	]);
+	expect(Math.abs(made[1].currentTime - later)).toBeLessThan(0.05);
+	expect(player.has(90)).toBe(true);
+});
+
+test('a browser that wants a touch first is told, and the touch brings the sound', async () => {
+	const { is, made, player, film } = browser({ allowed: false });
+	player.take('a', 60);
+	await film(0, 0.5);
+	expect(player.blocked).toBe(true);
+	expect(made[0].plays).toBe(1);
+	is.allowed = true;
+	player.touched('silence');
+	const second = await film(0.5, 1);
+	expect(player.playing).toBe(true);
+	expect(Math.abs(made[0].currentTime - second)).toBeLessThan(0.05);
+});
+
+test('a track in which no time passes is opened anew by itself until it is heard', async () => {
+	const { is, made, player, film } = browser();
+	player.take('a', 60);
+	const second = await film(0, 1);
+	is.stuck = true;
+	const later = await film(second, 4);
+	expect(player.deaf).toBe(true);
+	expect(made[0].loads).toBeGreaterThan(0);
+	is.stuck = false;
+	const end = await film(later, 3);
+	expect([player.deaf, player.playing]).toEqual([false, true]);
+	expect(Math.abs(made[0].currentTime - end)).toBeLessThan(0.05);
+});
+
+test('what something else pauses is told, so that the film stands too', async () => {
+	const { made, player, film } = browser();
+	player.take('a', 60);
+	const second = await film(0, 1);
+	made[0].pause();
+	player.follow(second, true);
+	expect(player.halted).toBe(true);
 });
 
 test('the picture leans towards the sound, too little to be seen, and keeps up with it', () => {
-	const { context, played } = fake();
-	const player = new Player(context as never);
-	expect(stepped(1, 0.01, true, player)).toBeCloseTo(1.01, 9);
-	player.has([cue], new Map([[HASH, {} as AudioBuffer]]));
-	player.follow(1, true);
-	context.currentTime += 0.11;
-	expect(stepped(1, 0.01, true, player)).toBeCloseTo(1.012, 9);
-	// Pictures that come slowly leave some out: the sound never starts anew for them.
-	let second = 1.1;
-	for (let i = 0; i < 9; i++) {
-		context.currentTime += 0.6;
-		second = stepped(second, 0.6, true, player);
-	}
-	expect(second).toBeCloseTo(6.5, 1);
-	// So does one long stall, as when the page has much to load.
-	context.currentTime += 2.5;
-	second = stepped(second, 2.5, true, player);
-	expect(second).toBeCloseTo(9, 1);
-	expect(played.length).toBe(1);
+	const sound = { playing: true, begins: false, follow: () => 0.1 };
+	expect(stepped(1, 0.01, true, sound)).toBeCloseTo(1.012, 9);
+	expect(stepped(1, 2.5, true, sound)).toBeCloseTo(3.502, 9);
 	// Without sound a film goes on where it was held up.
-	player.stop();
 	expect(stepped(1, 0.6, true, null)).toBeCloseTo(1.1, 9);
-	expect(stepped(1, 0.6, false, player)).toBe(1);
+	expect(stepped(1, 0.6, false, null)).toBe(1);
 });
 
-test('a sound whose clock stands is told as deaf, and not started over and over', () => {
-	const { context, played } = fake();
-	const player = new Player(context as never);
-	player.has([cue], new Map([[HASH, {} as AudioBuffer]]));
-	for (let second = 0; second < 3; second += 0.1) player.follow(second, true);
-	expect(player.deaf).toBe(true);
-	expect(played.length).toBe(1);
-	context.currentTime += 0.1;
-	player.follow(3, true);
-	expect(player.deaf).toBe(false);
-});
-
-test('what was really heard is measured', () => {
-	const { context } = fake();
-	const player = new Player(context as never);
-	expect(player.peak).toBe(0);
-	player.has([cue], new Map([[HASH, {} as AudioBuffer]]));
-	for (let i = 0; i < 40; i++) {
-		context.currentTime += 0.02;
-		player.follow(1 + i * 0.02, true);
-	}
-	expect(player.peak).toBe(0.25);
-});
-
-test('a sound whose clock runs and that gives nothing at all is told as deaf', () => {
-	const { context, level } = fake();
-	const player = new Player(context as never);
-	const film = (from: number, to: number) => {
-		for (let second = from; second < to; second += 0.1) {
-			context.currentTime += 0.1;
-			player.follow(second, true);
-		}
-		return player.deaf;
-	};
-	player.has([cue], new Map([[HASH, {} as AudioBuffer]]));
-	level.of = 0;
-	// Nothing sounds yet: silence is right.
-	expect(film(0, 1)).toBe(false);
-	expect(film(1, 4)).toBe(true);
-	level.of = 0.001;
-	expect(film(4, 4.8)).toBe(false);
-	// A sound that comes from nothing or has a short pause is none that is lost.
-	player.has([cue], new Map([[HASH, {} as AudioBuffer]]));
-	level.of = 0;
-	expect(film(1, 2)).toBe(false);
+test('a film is mixed in pieces that fit together, as one file', async () => {
+	const starts: number[][] = [];
+	const param = { setValueAtTime() {}, linearRampToValueAtTime() {} };
+	const open = (frames: number) => ({
+		destination: {},
+		createGain: () => ({ gain: param, connect() {} }),
+		createBufferSource: () => ({ connect() {}, start: (...how: number[]) => starts.push(how) }),
+		startRendering: async () => ({ getChannelData: () => new Float32Array(frames).fill(0.5) })
+	});
+	const long = { ...cue, at: 18, seconds: 4, skip: 1 };
+	const lost = { ...cue, sound: 'b'.repeat(64) };
+	const sounds = new Map([[HASH, {} as AudioBuffer]]);
+	const { file, peak } = await mixed([long, lost], 25, sounds, open as never);
+	// The second piece goes on with it where the first one ended.
+	expect(starts).toEqual([
+		[18, 1, 4],
+		[0, 3, 2]
+	]);
+	expect([file.size, peak]).toEqual([44 + 25 * RATE * 4, 0.5]);
+	expect(new TextDecoder().decode(head(8).slice(0, 4))).toBe('RIFF');
+	expect([...numbers(Float32Array.of(2), Float32Array.of(-0.5)).all]).toEqual([32767, -16383]);
 });

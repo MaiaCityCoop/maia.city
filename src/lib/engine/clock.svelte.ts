@@ -8,7 +8,7 @@ export class Clock {
 	playing = $state(true);
 	length = $state(30);
 	/** What sounds with it. */
-	sound: (Pick<Player, 'playing' | 'follow'> & { went(): Trace['sound'] }) | null = null;
+	sound: (Pick<Player, 'playing' | 'follow' | 'begins'> & { went(): Trace['sound'] }) | null = null;
 	#last = 0;
 	#waited = new Set<object>();
 

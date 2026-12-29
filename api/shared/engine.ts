@@ -93,7 +93,7 @@ export type Trace = {
 	/** Up to which level the look's passes were drawn at the end; 3: none was left out. */
 	level?: number;
 	/** A film's sound, if it has any: what the browser says of it, whether it is switched on, how many
-	 * sounds there are and are here, how often it began, the loudest that came out (1 is full), and
+	 * sounds there are and are here, how often it began, the loudest moment of its mix (1 is full), and
 	 * whether its clock stood although it should have run. */
 	sound?: {
 		state: string;
