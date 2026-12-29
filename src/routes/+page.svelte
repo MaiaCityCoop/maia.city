@@ -20,7 +20,7 @@
 	import ArtifactView from '#lib/ArtifactView.svelte';
 	import { readRoute, type Route, type View } from '#lib/views.ts';
 	import Waitlist from '#lib/Waitlist.svelte';
-	import { shouldReload } from '#lib/release.ts';
+	import { arrivesAtNew, shouldReload } from '#lib/release.ts';
 
 	let me = $state<Me | null>(null);
 	let loading = $state(true);
@@ -62,6 +62,11 @@
 			location.reload();
 	}
 	$effect(reloadIfAway);
+	/** Opened, or come back to: a newer release is loaded before anything is begun. */
+	async function arrived() {
+		if (document.hidden || chatOpen || handoffTo) return;
+		if (await arrivesAtNew(() => updated.check(), sessionStorage)) location.reload();
+	}
 	/** Visitors: signing up and signing in open over the landing page. */
 	let dialog = $state<HTMLDialogElement>();
 	/** Set on the live site when localhost asked to borrow a session. */
@@ -98,12 +103,18 @@
 			loading = false;
 		}
 		await redeemHandoff();
+		void arrived();
 		await loadMe();
 	});
 </script>
 
 <svelte:window onpopstate={() => (route = readRoute())} />
-<svelte:document onvisibilitychange={reloadIfAway} />
+<svelte:document
+	onvisibilitychange={() => {
+		reloadIfAway();
+		void arrived();
+	}}
+/>
 
 {#if !me && !handoffTo}
 	<Landing onEnter={() => dialog?.showModal()} />

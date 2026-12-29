@@ -100,9 +100,13 @@ pub fn lathe(line: &[[f32; 2]], sides: u32) -> Shape {
     let mut all = Shape::default();
     for pair in edges.windows(2) {
         let run = &line[pair[0]..=pair[1]];
-        let steps = if run.len() > 2 { 5 } else { 1 };
         let mut dots: Vec<[f32; 2]> = Vec::new();
         for i in 0..run.len() - 1 {
+            // As many rings as the line bends there: more would not be seen, only drawn.
+            let k = pair[0] + i;
+            let bends = [(i > 0).then_some(k), (i + 2 < run.len()).then_some(k + 1)];
+            let most = bends.into_iter().flatten().map(&bend).fold(0.0, f32::max);
+            let steps = if run.len() > 2 { ((most / 0.2).ceil() as usize).clamp(1, 4) } else { 1 };
             dots.extend((0..steps).map(|s| between(run, i, s as f32 / steps as f32)));
         }
         dots.push(run[run.len() - 1]);

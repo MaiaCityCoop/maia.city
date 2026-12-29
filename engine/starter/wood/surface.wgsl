@@ -12,7 +12,8 @@ fn surface(p: SurfaceIn, k: Params) -> SurfaceOut {
 	let trunk = at.xz + vec2f(0.21, 0.13) + bent.xy * 0.06 + at.y * 0.05;
 	let ring = fract(length(trunk) * k.rings * 10.0 + noise(at * 14.0) * 0.35);
 	let late = smoothstep(0.35, 0.92, ring) * (1.0 - smoothstep(0.92, 1.0, ring));
-	let fibre = layers(at * vec3f(160.0, 9.0, 160.0));
+	let long = at * vec3f(160.0, 9.0, 160.0);
+	let fibre = noise(long) * 0.62 + noise(long * 3.1) * 0.38;
 	let pores = smoothstep(0.62, 0.8, noise(at * vec3f(420.0, 24.0, 420.0)));
 
 	let pale = mix(vec3f(0.80, 0.62, 0.40), vec3f(0.23, 0.115, 0.055), k.tone);
