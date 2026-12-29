@@ -30,9 +30,10 @@ const light = z.strictObject({
 
 const KINDS = {
 	/** grow makes parts once, step places them for a moment in time, shade is a surface in WGSL, gate
-	 * says what is wrong with a run (trace.ts), look is the light and the passes that make the picture. */
+	 * says what is wrong with a run (trace.ts), look is the light and the passes that make the picture,
+	 * say the words over a film. */
 	program: z.object({
-		type: z.enum(['grow', 'step', 'shade', 'gate', 'look']),
+		type: z.enum(['grow', 'step', 'shade', 'gate', 'look', 'say']),
 		params: z.record(name, dial).default({}),
 		parts: z.array(name).default([]),
 		materials: z.array(name).default([]),
@@ -88,6 +89,11 @@ const KINDS = {
 		voices: z
 			.record(name, z.object({ name: z.string(), color: z.string().regex(/^#[0-9a-f]{6}$/) }))
 			.default({}),
+		/** Programs of type say: what stands over the picture. */
+		says: z
+			.array(z.object({ id: z.string(), program: link, params: params.default({}) }))
+			.max(8)
+			.default([]),
 		shots: z.array(
 			z.object({
 				id: z.string(),
@@ -109,7 +115,7 @@ const KINDS = {
 						})
 					)
 					.min(1),
-				/** Shown under the picture's middle, from a second of the shot on. */
+				/** What is said or thought, from a second of the shot on; a say program shows it. */
 				lines: z
 					.array(
 						z.object({

@@ -98,6 +98,9 @@ viewer only show them.
   the scene and for earlier passes (`engine/kernel/src/wgsl/light.wgsl` and `at.wgsl` say what
   there is). The kernel takes no shader that names a texture or another shader's variables, or that
   has a loop without an end. A device that is too slow leaves out the passes of the highest `level`.
+- The words over a film (subtitles, titles, credits) come from programs of type `say`: they read the
+  film's voices, shots and lines and answer texts with a place, a size and a colour. The page draws
+  them as plain text over the picture; the lines themselves are the film's (`shots[].lines`).
 - Every view reports its runs as one kind of trace (`api/shared/engine.ts`): frame and GPU times, each
   program's time, errors, pages the browser closed, by the exact versions that played and without
   who watched. Agents read them with `engine.runs`, where a program of type `gate` says what is

@@ -4,12 +4,31 @@
 /** What a program may know: nothing else reaches it. */
 export type Input = { seed: number; tick: number; params: Record<string, number>; text: string };
 export type Part = { name: number; material: number; corners: Float32Array; faces: Uint32Array };
-export type Answer = { parts: Part[] } | { places: Float32Array };
+/** One text over the picture; what each number means is in program.wit. */
+export type Said = {
+	text: string;
+	by: string;
+	place: [number, number];
+	anchor: [number, number];
+	size: number;
+	wide: number;
+	color: [number, number, number, number];
+	shade: number;
+	weight: number;
+	lean: number;
+	spacing: number;
+	face: number;
+};
+export type Answer = { parts: Part[] } | { places: Float32Array } | { says: Said[] };
 
 /** How many numbers a place has, for the kernel and the program alike. */
 export const PLACE = 12;
 /** The most memory a program may have grown to when it answers. */
 const MOST_BYTES = 512 * 1024 * 1024;
+/** How many numbers a text has, and the most texts and letters one picture is given. */
+const SAID = 15;
+const MOST_SAID = 64;
+const MOST_LETTERS = 500;
 
 const inputText = (i: Input) =>
 	[`seed ${i.seed}`, `tick ${i.tick}`, ...Object.entries(i.params).map(([k, v]) => `${k} ${v}`)]
@@ -51,12 +70,30 @@ export async function open(wasm: BufferSource | Response): Promise<Program> {
 }
 
 const words = (p: Door, at: number, n: number) => new Uint32Array(p.memory.buffer, at, n);
+const textAt = (p: Door, at: number, length: number) =>
+	new TextDecoder().decode(new Uint8Array(p.memory.buffer, at, length));
 const said = (p: Door, head: number) => {
 	const [kind, at, length] = words(p, head, 3);
-	return kind === 2
-		? new TextDecoder().decode(new Uint8Array(p.memory.buffer, at, length))
-		: undefined;
+	return kind === 2 ? textAt(p, at, length) : undefined;
 };
+
+function saysIn(p: Door, head: number, n: number, first: number): Said[] {
+	if (n > MOST_SAID) throw new Error(`A picture has at most ${MOST_SAID} texts`);
+	const numbers = new Float32Array(p.memory.buffer, first, n * SAID);
+	if (!numbers.every(Number.isFinite)) throw new Error('A text has a number that is not a number');
+	const where = words(p, head + 12, n * 4);
+	return Array.from({ length: n }, (_, i): Said => {
+		const [x, y, ax, ay, size, wide, r, g, b, a, ...more] = numbers.subarray(i * SAID);
+		const [shade, weight, lean, spacing, face] = more;
+		const [at, long, by, byLong] = where.subarray(i * 4);
+		return {
+			text: textAt(p, at, long).slice(0, MOST_LETTERS),
+			by: textAt(p, by, byLong).slice(0, MOST_LETTERS),
+			...{ place: [x, y], anchor: [ax, ay], size, wide, color: [r, g, b, a] },
+			...{ shade, weight, lean, spacing, face }
+		};
+	});
+}
 
 function read(p: Door, head: number): Answer {
 	if (p.memory.buffer.byteLength > MOST_BYTES) throw new Error('A program may use at most 512 MB');
@@ -65,6 +102,7 @@ function read(p: Door, head: number): Answer {
 	const [kind, n, first] = words(p, head, 3);
 	// Copied out, because the next call writes over it.
 	if (kind === 1) return { places: new Float32Array(p.memory.buffer, first, n * PLACE).slice() };
+	if (kind === 4) return { says: saysIn(p, head, n, first) };
 	const all = words(p, head + 8, n * 6);
 	const parts = Array.from({ length: n }, (_, i): Part => {
 		const [name, material, corners, cornersN, faces, facesN] = all.subarray(i * 6, i * 6 + 6);

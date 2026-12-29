@@ -5,7 +5,7 @@ import { PLACE } from './program';
 
 export type Dial = { label: string; min: number; max: number; step: number; value: number };
 export type ProgramData = {
-	type: 'grow' | 'step' | 'shade' | 'gate' | 'look';
+	type: 'grow' | 'step' | 'shade' | 'gate' | 'look' | 'say';
 	params: Record<string, Dial>;
 	parts: string[];
 	materials: string[];
