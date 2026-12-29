@@ -49,7 +49,11 @@
 		return cut && cover ? covering(cover) : (cut?.at(clock.second) ?? null);
 	};
 	const prepare = async (stage: Stage, m: Manifest) => {
-		if (filmOf(m).cover && met !== m.root) clock.playing = false;
+		if (filmOf(m).cover && met !== m.root) {
+			clock.playing = false;
+			// It has run a picture or two before anything was here.
+			clock.go(0);
+		}
 		met = m.root;
 		const world = dataOf<WorldData>(linked(m, filmOf(m).world));
 		await Promise.all([cuts.take(m), stage.show(m, world)]);
