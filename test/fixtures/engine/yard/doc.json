@@ -1,0 +1,22 @@
+{
+	"kind": "world",
+	"title": "A yard",
+	"data": {
+		"seconds": 8,
+		"sun": { "height": 38, "turn": 52, "strength": 3.6, "warmth": 0.42 },
+		"sky": { "strength": 0.85 },
+		"floor": { "shader": { "doc": "plain", "at": "main" }, "params": { "tone": 0.7 } },
+		"assets": { "it": { "doc": "boxes", "at": "main" } },
+		"nodes": [],
+		"steps": [
+			{
+				"id": "turning",
+				"program": { "doc": "turn", "at": "main" },
+				"asset": "it",
+				"place": [0, 0, 0],
+				"params": {},
+				"text": ""
+			}
+		]
+	}
+}

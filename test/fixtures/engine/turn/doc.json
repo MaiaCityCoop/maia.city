@@ -1,0 +1,12 @@
+{
+	"kind": "program",
+	"title": "It turns",
+	"data": {
+		"type": "step",
+		"params": {
+			"pace": { "label": "Seconds for one turn", "min": 1, "max": 60, "step": 1, "value": 8 }
+		},
+		"parts": ["box"],
+		"materials": ["skin"]
+	}
+}
