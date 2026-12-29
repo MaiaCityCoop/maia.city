@@ -123,6 +123,8 @@ export const standing = (part: number, material: number, [x, y, z]: readonly num
 ];
 
 type Places = Float32Array;
+/** Where in a place its size stands, and its seed. */
+const [SIZE, SEED] = [9, 10];
 /** How fast something goes at a tick, from what it does before and after: still where it turns
  * around, so that it never swings past what the program said. */
 const pace = (before: number, after: number) =>
@@ -130,13 +132,16 @@ const pace = (before: number, after: number) =>
 
 /** Where everything is between two ticks of a program, `t` of the way from one to the next, on a
  * curve through the ticks around them: on straight lines it would change its speed at every tick,
- * which slow motion shows. What is another part or material by then stays as it was until it is. */
+ * which slow motion shows. What only changes its shape (the same material and seed, another part)
+ * goes on too, in its old shape and size until the tick; what is another thing by then waits. */
 export function between(ticks: readonly [Places, Places, Places, Places], t: number): Places {
 	const [, from, to] = ticks;
 	if (from.length !== to.length) return from;
 	const all = from.slice();
 	const same = (other: Places, i: number) =>
-		other.length === from.length && other[i] === from[i] && other[i + 1] === from[i + 1];
+		other.length === from.length &&
+		other[i + 1] === from[i + 1] &&
+		(other[i] === from[i] || other[i + SEED] === from[i + SEED]);
 	for (let i = 0; i < all.length; i += PLACE) {
 		if (!same(to, i)) continue;
 		// Before the first and after the last tick it knows, it goes on as it goes in between.
@@ -148,7 +153,7 @@ export function between(ticks: readonly [Places, Places, Places, Places], t: num
 		};
 		const [s0, s2, s3] = [before ? sign(before) : 1, sign(to), after ? sign(after) : 1];
 		let long = 0;
-		for (let k = 2; k < 10; k++) {
+		for (let k = 2; k < (to[i] === from[i] ? SEED : SIZE); k++) {
 			const turns = k >= 5 && k < 9;
 			const [a, b] = [from[i + k], to[i + k] * (turns ? s2 : 1)];
 			const rise = b - a;

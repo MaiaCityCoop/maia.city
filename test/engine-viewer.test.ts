@@ -53,15 +53,21 @@ test('a program whose link ran out arrives by a new one, and one that is not the
 });
 
 test('slow motion moves between two ticks, and what becomes another thing does so at once', () => {
-	const thing = (part: number, x: number, y: number, z: number, turn: number[], size = 1) => [
-		...[part, 2, x, y, z, ...turn, size, 7, 0]
-	];
+	const thing = (
+		part: number,
+		x: number,
+		y: number,
+		z: number,
+		turn: number[],
+		size = 1,
+		seed = 7
+	) => [part, 2, x, y, z, ...turn, size, seed, 0];
 	const up = [0, 0, 0, 1];
 	const half = Math.SQRT1_2;
 	const a = new Float32Array([...thing(1, 0, 0, 0, up), ...thing(3, 0, 0, 0, up)]);
 	const b = new Float32Array([
 		...thing(1, 1, 2, 4, [0, -half, 0, -half], 2),
-		...thing(4, 5, 0, 0, up)
+		...thing(4, 5, 0, 0, up, 1, 8)
 	]);
 	const now = between([a, a, b, b], 0.5);
 	expect([...now.slice(0, 5)]).toEqual([1, 2, 0.5, 1, 2]);
@@ -70,7 +76,7 @@ test('slow motion moves between two ticks, and what becomes another thing does s
 	expect(now[6]).toBeGreaterThan(0.3);
 	expect(now[8]).toBeGreaterThan(0.9);
 	expect(now[9]).toBeCloseTo(1.5, 5);
-	// The second one is another part a tick later: it waits for that.
+	// The second one is another thing a tick later: it waits for that.
 	expect([...now.slice(12)]).toEqual([...a.slice(12)]);
 	// Another number of things: nobody knows who is who.
 	expect(between([a, a, b.slice(0, 12), b], 0.5)).toBe(a);
@@ -88,6 +94,20 @@ test('slow motion moves between two ticks, and what becomes another thing does s
 	const even = [0, 1, 2, 3].map((n) => new Float32Array(thing(1, n, 0, 0, up)));
 	expect(between([even[0], even[1], even[2], even[3]], 0.25)[2]).toBeCloseTo(1.25, 5);
 	expect(between([even[2], even[1], even[0], even[0]], 0.8)[2]).toBeGreaterThanOrEqual(0);
+});
+
+test('what changes its shape while it moves goes on with what it belongs to', () => {
+	// A king falls, and his robe is another part at every tick: it may not wait where he was.
+	const at = (n: number) => {
+		const turn = [Math.sin(n / 20), 0, 0, Math.cos(n / 20)];
+		const [king, robe] = [6, 100 + n].map((part) => [part, 4, n * n, 0, 0, ...turn, 1 + n, 7, 0]);
+		return new Float32Array([...king, ...robe]);
+	};
+	const now = between([at(1), at(2), at(3), at(4)], 0.5);
+	expect([...now.slice(14, 21)]).toEqual([...now.slice(2, 9)]);
+	expect(now[14]).toBeGreaterThan(5);
+	// Its shape is the old one until the tick, and so is the size that goes with it.
+	expect([now[12], now[21]]).toEqual([102, 3]);
 });
 
 test('a device whose GPU is too slow leaves out passes, a busy one does not', () => {
