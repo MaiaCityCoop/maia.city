@@ -1,6 +1,7 @@
 // A film is a list of shots of a world: which second of the world each shows, how fast, and where
 // the camera is. Everything here is a function of the film's time, so any moment can be shown.
 import type { Link } from '../../../api/shared';
+import type { Sound } from './sound';
 import { type Light, type LightNow, lightAt } from './light';
 
 export type Point = [number, number, number];
@@ -17,6 +18,7 @@ export type Shot = {
 	fade: number;
 	keys: Key[];
 	lines?: Line[];
+	sounds?: Sound[];
 };
 export type FilmData = {
 	world: Link;

@@ -53,6 +53,8 @@
 		| 'plug'
 		| 'play'
 		| 'pause'
+		| 'sound'
+		| 'silent'
 		| 'cube'
 		| 'expand'
 		| 'shrink';
@@ -221,6 +223,10 @@
 		<path d="M7 4.5v15l12-7.5z" />
 	{:else if name === 'pause'}
 		<path d="M8 5v14M16 5v14" />
+	{:else if name === 'sound'}
+		<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" />
+	{:else if name === 'silent'}
+		<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM16 9.5l5 5M21 9.5l-5 5" />
 	{:else if name === 'expand'}
 		<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />
 	{:else if name === 'shrink'}

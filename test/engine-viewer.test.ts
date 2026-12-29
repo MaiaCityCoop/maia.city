@@ -43,17 +43,25 @@ test('the lanes of a film say when each of its shots, words, speeds and lights i
 		eye: [1, 1, 1] as [number, number, number],
 		look: [0, 0, 0] as [number, number, number],
 		fov: 30,
-		light: { look: { contrast } }
+		light: { sun: { height: 10 }, look: { contrast, lamps: 2 } }
 	});
 	const shot = (id: string, seconds: number, speed: number, contrast: number): Shot => ({
 		...{ id, title: id, seconds, from: 0, speed, fade: 0, keys: [key(contrast)] },
 		lines: [{ id: `${id}-1`, at: 0.5, seconds: 1, voice: 'king', text: `Says ${id}` }]
 	});
-	const lanes = lanesOf({
-		world: { doc: 'w', at: 'main' },
-		voices: { king: { name: 'King', color: 'red' } },
-		shots: [shot('a', 2, 1, 1.1), shot('b', 3, 0.2, 1.1), shot('c', 4, 0.5, 1.3)]
-	});
+	const hum = { id: 'hum', lane: 'music' as const, sound: 'x', at: 1, seconds: 5, title: 'Hum' };
+	const lanes = lanesOf(
+		{
+			world: { doc: 'w', at: 'main' },
+			voices: { king: { name: 'King', color: 'red' } },
+			shots: [
+				{ ...shot('a', 2, 1, 1.1), sounds: [hum] },
+				shot('b', 3, 0.2, 1.1),
+				shot('c', 4, 0.5, 1.3)
+			]
+		},
+		{ lamps: 'Candles' }
+	);
 	const seen = Object.fromEntries(
 		lanes.map((l) => [l.name, l.clips.map((c) => [c.text, c.at, c.seconds])])
 	);
@@ -72,11 +80,15 @@ test('the lanes of a film say when each of its shots, words, speeds and lights i
 			['0.2×', 2, 3],
 			['0.5×', 5, 4]
 		],
+		Voices: [],
+		Music: [['Hum', 1, 5]],
+		Effects: [],
+		Sun: [['height 10', 0, 9]],
+		Candles: [['lamps 2', 0, 9]],
 		Light: [
-			['Contrast 1.1', 0, 5],
-			['Contrast 1.3', 5, 4]
-		],
-		Audio: []
+			['contrast 1.1', 0, 5],
+			['contrast 1.3', 5, 4]
+		]
 	});
 	expect(lanes[1].clips[0].color).toBe('red');
 	expect([stepOf(10), stepOf(60), stepOf(3)]).toEqual([10, 1, 30]);

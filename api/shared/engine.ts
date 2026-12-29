@@ -4,6 +4,10 @@
 export const DOC_KINDS = ['program', 'asset', 'world', 'timeline'] as const;
 export type DocKind = (typeof DOC_KINDS)[number];
 
+/** What a sound in a film is: each kind has a lane of its own. */
+export const SOUND_LANES = ['voice', 'music', 'effect'] as const;
+export type SoundLane = (typeof SOUND_LANES)[number];
+
 /** The branch every document has from its first version on. */
 export const MAIN = 'main';
 

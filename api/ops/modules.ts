@@ -11,6 +11,7 @@ export { bootOps } from './boot';
 export { engineOps } from './engine';
 export { engineBuildOps } from './engine-builds';
 export { engineRunOps } from './engine-runs';
+export { engineSoundOps } from './engine-sounds';
 export { identityOps } from './identities';
 export { jobOps } from './jobs';
 export { libraryOps } from './library';

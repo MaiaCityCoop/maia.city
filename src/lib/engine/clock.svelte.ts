@@ -1,18 +1,23 @@
 // The one clock of a view: its second, whether it runs, and where it ends. Two pictures beside
 // each other are drawn from the same one, so they show the same moment.
+import { stepped } from './sound';
+
 export class Clock {
 	second = $state(0);
 	playing = $state(true);
 	length = $state(30);
+	/** What sounds with it. */
+	sound: Parameters<typeof stepped>[3] = null;
 	#last = 0;
 	#waited = new Set<object>();
 
 	/** Call for every picture with the browser's own time. */
 	step(now: number) {
-		const passed = Math.min((now - this.#last) / 1000, 0.1);
+		const passed = (now - this.#last) / 1000;
 		this.#last = now;
-		if (!this.playing || this.#waited.size) return;
-		const next = this.second + passed;
+		const moving = this.playing && !this.#waited.size;
+		const next = stepped(this.second, passed, moving, this.sound);
+		if (!moving) return;
 		this.second = next >= this.length ? 0 : next;
 	}
 	/** A picture that is not there yet holds the clock: it would only miss its beginning. */

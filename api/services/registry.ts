@@ -186,6 +186,13 @@ export const SERVICES = {
 		description:
 			"The engine's compiler, one pinned release: fetched once per environment, checked against its published SHA-256 and kept in our own storage."
 	},
+	fal: {
+		hosts: ['fal.media'],
+		timeoutMs: 60_000,
+		attempts: 3,
+		description:
+			'Sounds made for films, fetched once by their public link and kept in our own storage (engine.sound).'
+	},
 	web: {
 		hosts: 'public',
 		timeoutMs: 15_000,

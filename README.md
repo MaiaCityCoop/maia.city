@@ -101,6 +101,9 @@ viewer only show them.
 - The words over a film (subtitles, titles, credits) come from programs of type `say`: they read the
   film's voices, shots and lines and answer texts with a place, a size and a colour. The page draws
   them as plain text over the picture; the lines themselves are the film's (`shots[].lines`).
+- What sounds in a film is the film's too (`shots[].sounds`: voice, music or effect). `engine.sound`
+  takes a finished sound from its public link on fal.media into our storage; the film names it by its
+  hash. While something sounds, the picture keeps up with it and never the other way round.
 - Every view reports its runs as one kind of trace (`api/shared/engine.ts`): frame and GPU times, each
   program's time, errors, pages the browser closed, by the exact versions that played and without
   who watched. Agents read them with `engine.runs`, where a program of type `gate` says what is
