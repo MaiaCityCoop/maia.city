@@ -109,6 +109,27 @@ export const standing = (part: number, material: number, [x, y, z]: readonly num
 	...[1, 0, 0]
 ];
 
+/** Where everything is between two ticks of a program, `t` of the way from one to the next. What is
+ * another part or material by then, or not there, stays as it was until it is. */
+export function between(from: Float32Array, to: Float32Array, t: number): Float32Array {
+	if (from.length !== to.length) return from;
+	const all = from.slice();
+	for (let i = 0; i < all.length; i += PLACE) {
+		if (from[i] !== to[i] || from[i + 1] !== to[i + 1]) continue;
+		let along = 0;
+		for (let k = 5; k < 9; k++) along += from[i + k] * to[i + k];
+		let long = 0;
+		for (let k = 2; k < 10; k++) {
+			const next = k >= 5 && k < 9 && along < 0 ? -to[i + k] : to[i + k];
+			all[i + k] += (next - from[i + k]) * t;
+			if (k >= 5 && k < 9) long += all[i + k] ** 2;
+		}
+		const whole = Math.sqrt(long) || 1;
+		for (let k = 5; k < 9; k++) all[i + k] /= whole;
+	}
+	return all;
+}
+
 /** A step program's places, its own numbers for parts and materials changed to the kernel's. */
 export function rebased(
 	places: Float32Array,

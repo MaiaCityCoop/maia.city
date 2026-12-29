@@ -7,7 +7,7 @@ import { cameraAt, momentAt, type Shot } from '../src/lib/engine/film';
 import { Flight, Pace, pixels } from '../src/lib/engine/pace';
 import { open } from '../src/lib/engine/program';
 import { deviceOf, Recorder } from '../src/lib/engine/trace';
-import { boxOf, dataOf, rebased, row, type WorldData } from '../src/lib/engine/scene';
+import { between, boxOf, dataOf, rebased, row, type WorldData } from '../src/lib/engine/scene';
 import { useLocal } from './helpers/local';
 
 const { run } = useLocal('engine-viewer');
@@ -34,6 +34,50 @@ test('the starter set is published by the ops, and a film brings all it is made 
 	);
 	const world = dataOf<WorldData>(film.docs['playground@main']);
 	expect(world.steps.map((step) => step.program.doc)).toEqual(['chess-game']);
+});
+
+test('slow motion moves between two ticks, and what becomes another thing does so at once', () => {
+	const half = Math.SQRT1_2;
+	const a = new Float32Array([
+		1, 2, 0, 0, 0, 0, 0, 0, 1, 1, 7, 0, 3, 2, 0, 0, 0, 0, 0, 0, 1, 1, 8, 0
+	]);
+	const b = new Float32Array([
+		1,
+		2,
+		1,
+		2,
+		4,
+		0,
+		-half,
+		0,
+		-half,
+		2,
+		7,
+		0,
+		4,
+		2,
+		5,
+		0,
+		0,
+		0,
+		0,
+		0,
+		1,
+		1,
+		8,
+		0
+	]);
+	const now = between(a, b, 0.25);
+	expect([...now.slice(0, 5)]).toEqual([1, 2, 0.25, 0.5, 1]);
+	// The same turn with the other sign is no way round.
+	expect(Math.hypot(...now.slice(5, 9))).toBeCloseTo(1, 5);
+	expect(now[6]).toBeGreaterThan(0.1);
+	expect(now[8]).toBeGreaterThan(0.9);
+	expect(now[9]).toBeCloseTo(1.25, 5);
+	// The second one is another part a tick later: it waits for that.
+	expect([...now.slice(12)]).toEqual([...a.slice(12)]);
+	// Another number of things: nobody knows who is who.
+	expect(between(a, b.slice(0, 12), 0.5)).toBe(a);
 });
 
 test('a device whose GPU is too slow leaves out passes, a busy one does not', () => {

@@ -92,7 +92,7 @@ export const engineOps = [
 		name: 'engine.edit',
 		kind: 'mutation',
 		description:
-			'A new version on a branch. files: whole new texts by path (null removes one); set: single settings by path, an item of a list by its id ("shots.knight.seconds"; no value removes it); data: all settings at once. Only what differs is written. Say with `on` which version you read: if the branch has moved on, your edit is merged, and where both changed the same place nothing is written and you get the conflicts.',
+			'A new version on a branch. files: whole new texts by path (null removes one); set: single settings by path, an item of a list by its id ("shots.knight.seconds"; no value removes it; a list of ids puts the items in that order); data: all settings at once. Only what differs is written. Say with `on` which version you read: if the branch has moved on, your edit is merged, and where both changed the same place nothing is written and you get the conflicts.',
 		input: z.object({
 			id,
 			branch: branch.default(MAIN),
