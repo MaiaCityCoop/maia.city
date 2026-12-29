@@ -10,7 +10,10 @@ export async function sabiProcess() {
 	for await (const chunk of process.stdin) got.push(chunk);
 	const all = Buffer.concat(got);
 	const start = 4 + all.readUInt32LE(0);
-	const head = JSON.parse(all.toString('utf8', 4, start)) as Head;
+	const isHead = (h: unknown): h is Head =>
+		!!h && typeof h === 'object' && 'files' in h && Array.isArray(h.files) && 'crate' in h;
+	const head: unknown = JSON.parse(all.toString('utf8', 4, start));
+	if (!isHead(head)) throw new Error('this is not what sabi.ts sends');
 	let at = start;
 	const files = new Map(
 		head.files.map(([name, size]) => {
@@ -22,9 +25,6 @@ export async function sabiProcess() {
 	// What Sabi says goes to whoever waits for it; its log is not our answer.
 	console.log = console.info = console.error;
 	const waiting: { type: string; done: (d: Said) => void; fail: (e: Error) => void }[] = [];
-	const world = globalThis as unknown as Record<string, unknown> & {
-		onmessage: (event: { data: unknown }) => void;
-	};
 	const give = (name: string, value: unknown) =>
 		Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 	give('self', globalThis);
@@ -46,7 +46,7 @@ export async function sabiProcess() {
 	const ask = (type: string, data: object) =>
 		new Promise<Said>((done, fail) => {
 			waiting.push({ type, done, fail });
-			world.onmessage({ data });
+			self.onmessage?.(new MessageEvent('message', { data }));
 		});
 
 	const script = (text: string) =>

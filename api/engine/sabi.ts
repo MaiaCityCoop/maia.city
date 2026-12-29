@@ -2,10 +2,12 @@
 // is all given back when it ends. It sees the source and the compiler's files, and none of our
 // settings. One at a time: two would not fit into a function's 2 GB.
 import { spawn } from 'node:child_process';
+import * as z from 'zod';
 import abi from '../../engine/abi/abi.rs' with { type: 'text' };
 import { sabiProcess } from './sabi-process';
 
 const LONGEST_MS = 90_000;
+const Answer = z.object({ ok: z.boolean().optional(), diagnostics: z.unknown() });
 export type Compiled = { wasm: Uint8Array<ArrayBuffer> | null; log: string };
 export type Compile = (
 	rust: Record<string, string>,
@@ -31,10 +33,12 @@ function framed(head: object, bodies: Uint8Array[]): Buffer {
 
 function inOwnProcess(input: Buffer): Promise<{ out: Buffer; late: boolean }> {
 	// Tests and the local API run in Bun, the deployed one in Node; Sabi needs V8's newer exceptions.
-	const node = process.versions.bun ? 'node' : process.execPath;
+	const bun = Boolean(process.versions.bun);
+	const node = bun ? 'node' : process.execPath;
 	const flags = ['--experimental-wasm-exnref', '--input-type=module', '-e'];
 	const child = spawn(node, [...flags, `await (${sabiProcess.toString()})();`], {
-		env: { PATH: process.env.PATH } as unknown as NodeJS.ProcessEnv,
+		// Deployed it gets none of our settings; a developer's machine finds its Node by its own.
+		env: bun ? undefined : { NODE_ENV: 'production' },
 		stdio: ['pipe', 'pipe', 'pipe']
 	});
 	return new Promise((done, fail) => {
@@ -72,7 +76,7 @@ const sabi: Compile = async (rust, compiler) => {
 	);
 	if (late) return { wasm: null, log: `It did not compile in ${LONGEST_MS / 1000} seconds.` };
 	const end = 4 + out.readUInt32LE(0);
-	const said = JSON.parse(out.toString('utf8', 4, end)) as { ok?: boolean; diagnostics?: unknown };
+	const said = Answer.parse(JSON.parse(out.toString('utf8', 4, end)));
 	const wasm = said.ok === false || out.length === end ? null : new Uint8Array(out.subarray(end));
 	return { wasm, log: words(said.diagnostics).slice(0, 20_000) };
 };
