@@ -94,7 +94,7 @@ test('a picture has the pixels its screen shows, and never more than it may have
 	expect(pixels([362, 442.5], 3, undefined, true)).toEqual([724, 886]);
 	expect(pixels([1600, 900], 2, most)).toEqual([1920, 1080]);
 	expect(pixels([362, 442.5], 3)).toEqual([724, 886]);
-	expect(pixels([0, 0], 2, most)).toEqual([1, 1]);
+	expect(pixels([0, 0], 2, most)).toEqual([2, 2]);
 });
 
 test('a program that asks for anything from outside is refused', async () => {
