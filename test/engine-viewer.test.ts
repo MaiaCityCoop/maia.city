@@ -54,11 +54,9 @@ test('the lanes of a film say when each of its shots, words, speeds and lights i
 		{
 			world: { doc: 'w', at: 'main' },
 			voices: { king: { name: 'King', color: 'red' } },
-			shots: [
-				{ ...shot('a', 2, 1, 1.1), sounds: [hum] },
-				shot('b', 3, 0.2, 1.1),
-				shot('c', 4, 0.5, 1.3)
-			]
+			shots: [shot('a', 2, 1, 1.1), shot('b', 3, 0.2, 1.1), shot('c', 4, 0.5, 1.3)],
+			sounds: [hum, { ...hum, id: 'tock', lane: 'effect', at: 0, to: { shot: 'b' } }],
+			lights: [{ id: 'dusk', title: 'Dusk', at: 1, seconds: 2, light: { look: { lamps: 5 } } }]
 		},
 		{ lamps: 'Candles' }
 	);
@@ -82,15 +80,19 @@ test('the lanes of a film say when each of its shots, words, speeds and lights i
 		],
 		Voices: [],
 		Music: [['Hum', 1, 5]],
-		Effects: [],
+		Effects: [['Hum', 2, 5]],
 		Sun: [['height 10', 0, 9]],
-		Candles: [['lamps 2', 0, 9]],
+		Candles: [
+			['lamps 2', 0, 9],
+			['lamps 5', 1, 2]
+		],
 		Light: [
 			['contrast 1.1', 0, 5],
 			['contrast 1.3', 5, 4]
 		]
 	});
-	expect(lanes[1].clips[0].color).toBe('red');
+	expect(lanes[1].clips[0]).toMatchObject({ color: 'red', goes: 'a' });
+	expect([lanes[3].clips[0].goes, lanes[4].clips[0].goes]).toEqual([null, 'b']);
 	expect([stepOf(10), stepOf(60), stepOf(3)]).toEqual([10, 1, 30]);
 });
 
@@ -226,12 +228,12 @@ const shot = (id: string, from: number, speed: number, fade = 0): Shot => ({
 
 test('any second of a film is one shot, one moment of the world and one camera', () => {
 	const film = [shot('a', 10, 1, 1), shot('b', 30, 0.5)];
-	expect(momentAt(film, 2)).toMatchObject({ index: 0, world: 12 });
-	expect(momentAt(film, 2).camera).toEqual([4, 0, 0, 0, 0, 0, 30, 1]);
-	expect(momentAt(film, 0).camera[7]).toBe(0);
-	expect(momentAt(film, 6)).toMatchObject({ index: 1, world: 31 });
-	expect(momentAt(film, 99)).toMatchObject({ index: 1, world: 32 });
-	expect(momentAt([], 3).shot).toBeNull();
+	expect(momentAt({ shots: film }, 2)).toMatchObject({ index: 0, world: 12 });
+	expect(momentAt({ shots: film }, 2).camera).toEqual([4, 0, 0, 0, 0, 0, 30, 1]);
+	expect(momentAt({ shots: film }, 0).camera[7]).toBe(0);
+	expect(momentAt({ shots: film }, 6)).toMatchObject({ index: 1, world: 31 });
+	expect(momentAt({ shots: film }, 99)).toMatchObject({ index: 1, world: 32 });
+	expect(momentAt({ shots: [] }, 3).shot).toBeNull();
 	expect(cameraAt([key(0, 5)], 3)[0]).toBe(5);
 });
 

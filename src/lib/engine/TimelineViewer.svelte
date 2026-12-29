@@ -24,14 +24,17 @@
 	const filmOf = (m: Manifest) => dataOf<FilmData>(m.docs[m.root]);
 	const shots = $derived(viewed.manifest ? filmOf(viewed.manifest).shots : []);
 	const beside = $derived(viewed.beside ? filmOf(viewed.beside).shots : []);
-	const sound = new Sounding(clock, () => ({ key: viewed.manifest?.hash, shots }));
+	const sound = new Sounding(clock, () => ({
+		key: viewed.manifest?.hash,
+		film: viewed.manifest && filmOf(viewed.manifest)
+	}));
 	$effect(() => {
 		clock.length = Math.max(lengthOf(shots), lengthOf(beside), 0.1);
 	});
 	const prepare = (stage: Stage, m: Manifest) =>
 		stage.show(m, dataOf<WorldData>(linked(m, filmOf(m).world)));
 	function moment(m: Manifest) {
-		const { world, camera, light } = momentAt(filmOf(m).shots, clock.second);
+		const { world, camera, light } = momentAt(filmOf(m), clock.second);
 		return { second: world, camera, light };
 	}
 </script>

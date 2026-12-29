@@ -1,13 +1,21 @@
 // A film is a list of shots of a world: which second of the world each shows, how fast, and where
 // the camera is. Everything here is a function of the film's time, so any moment can be shown.
 import type { Link } from '../../../api/shared';
+import type { To } from './places';
 import type { Sound } from './sound';
-import { type Light, type LightNow, lightAt } from './light';
+import { type Light, type LightClip, type LightNow, lightAt, litOver } from './light';
 
 export type Point = [number, number, number];
 export type Key = { id: string; t: number; eye: Point; look: Point; fov: number; light?: Light };
-/** What one of the film's voices thinks, from a second of its shot on. */
-export type Line = { id: string; at: number; seconds: number; voice: string; text: string };
+/** What one of the film's voices thinks: from a second of its shot on, or where it stands itself. */
+export type Line = {
+	id: string;
+	at: number;
+	seconds: number;
+	voice: string;
+	text: string;
+	to?: To;
+};
 export type Voices = Record<string, { name: string; color: string }>;
 export type Shot = {
 	id: string;
@@ -18,11 +26,14 @@ export type Shot = {
 	fade: number;
 	keys: Key[];
 	lines?: Line[];
-	sounds?: Sound[];
 };
 export type FilmData = {
 	world: Link;
 	shots: Shot[];
+	/** Lanes of their own: each clip stands by itself or goes with something (places.ts). */
+	lines?: Line[];
+	sounds?: Sound[];
+	lights?: LightClip[];
 	voices?: Voices;
 	says?: { id: string; program: Link; params: Record<string, number> }[];
 };
@@ -70,7 +81,11 @@ export function cameraAt(keys: readonly Key[], t: number): number[] {
 }
 
 /** The film at one of its seconds. */
-export function momentAt(shots: readonly Shot[], second: number): Moment {
+export function momentAt(
+	film: Pick<FilmData, 'shots' | 'lines' | 'lights'>,
+	second: number
+): Moment {
+	const { shots } = film;
 	const starts = startsOf(shots);
 	const at = Math.min(Math.max(second, 0), lengthOf(shots));
 	const index = Math.max(
@@ -89,6 +104,6 @@ export function momentAt(shots: readonly Shot[], second: number): Moment {
 		index,
 		world: shot.from + t * shot.speed,
 		camera: [...cameraAt(shot.keys, t), bright],
-		light: lightAt(shot.keys, t)
+		light: { ...lightAt(shot.keys, t), ...litOver(film, at) }
 	};
 }

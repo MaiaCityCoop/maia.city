@@ -2,20 +2,20 @@
 // describes) and how what they answer is drawn. Programs are anybody's, so every number is taken
 // back to what can be on a picture, and their words are only ever text.
 import { type FilmData, startsOf } from './film';
+import { linesOf } from './places';
 import type { Said } from './program';
 
 const field = (v: string | number) => String(v).replace(/\s+/g, ' ');
 const line = (...fields: (string | number)[]) => fields.map(field).join('\t');
 
 /** The film's voices, shots and lines, each on a line of its own, in the film's seconds. */
-export function wordsOf({ voices = {}, shots }: Pick<FilmData, 'voices' | 'shots'>): string {
+export function wordsOf(film: Pick<FilmData, 'voices' | 'shots' | 'lines'>): string {
+	const { voices = {}, shots } = film;
 	const starts = startsOf(shots);
 	return [
 		...Object.entries(voices).map(([id, v]) => line('voice', id, v.color.slice(1), v.name)),
-		...shots.flatMap((s, i) => [
-			line('shot', s.id, starts[i], s.seconds, s.title),
-			...(s.lines ?? []).map((l) => line('line', l.voice, starts[i] + l.at, l.seconds, l.text))
-		])
+		...shots.map((s, i) => line('shot', s.id, starts[i], s.seconds, s.title)),
+		...linesOf(film).map((l) => line('line', l.voice, l.at, l.seconds, l.text))
 	].join('\n');
 }
 

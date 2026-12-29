@@ -30,14 +30,39 @@ const light = z.strictObject({
 	look: params.optional()
 });
 
-/** What sounds in a shot, from a second of it on; it may go on past its end, as music does. */
-const sound = z.object({
+/** Where a clip lies: `at` a second of the film, or as far from what it goes with. */
+const place = {
 	id: z.string(),
+	at: n.default(0),
+	to: z
+		.union([
+			z.strictObject({ shot: z.string() }),
+			z.strictObject({ line: z.string() }),
+			/** The moment at which a second of the world is first seen. */
+			z.strictObject({ world: n })
+		])
+		.optional()
+};
+const line = z.object({
+	...place,
+	seconds: n.positive(),
+	voice: name,
+	text: z.string().max(200)
+});
+/** Light in a lane of its own: over what the shots set, for as long as it lasts. */
+const lit = z.object({
+	...place,
+	title: z.string().max(200),
+	seconds: n.positive().max(3600),
+	light,
+	until: light.optional()
+});
+const sound = z.object({
+	...place,
 	lane: z.enum(SOUND_LANES),
 	/** The BLAKE3 hash that engine.sound answered. */
 	sound: z.string().regex(/^[0-9a-f]{64}$/, 'the hash of a kept sound (engine.sound)'),
 	title: z.string().max(200),
-	at: n.min(0),
 	seconds: n.positive().max(600),
 	/** Where in the sound it begins, how loud it is, and how long it comes and goes. */
 	skip: n.min(0).optional(),
@@ -112,6 +137,10 @@ const KINDS = {
 			.array(z.object({ id: z.string(), program: link, params: params.default({}) }))
 			.max(8)
 			.default([]),
+		/** Lanes of their own. A clip stands by itself or goes with something (`to`). */
+		lines: z.array(line).default([]),
+		sounds: z.array(sound).default([]),
+		lights: z.array(lit).default([]),
 		shots: z.array(
 			z.object({
 				id: z.string(),
@@ -144,12 +173,27 @@ const KINDS = {
 							text: z.string().max(200)
 						})
 					)
-					.default([]),
-				sounds: z.array(sound).default([])
+					.default([])
 			})
 		)
 	})
 } as const satisfies Record<DocKind, z.ZodType>;
+
+/** Every line has a voice, and every clip goes with something that is there. */
+function checkFilm({ voices, shots, lines, sounds, lights }: z.infer<typeof KINDS.timeline>) {
+	const said = [...shots.flatMap((s) => s.lines), ...lines];
+	const nobody = said.find((l) => !Object.hasOwn(voices, l.voice));
+	if (nobody) throw new OpError(400, `bad_input: line ${nobody.id}: no voice ${nobody.voice}`);
+	const is = { shot: new Set(shots.map((s) => s.id)), line: new Set(said.map((l) => l.id)) };
+	for (const { id, to } of [...lines, ...sounds, ...lights])
+		for (const what of ['shot', 'line'] as const) {
+			const other = (to as Record<string, string> | undefined)?.[what];
+			if (other !== undefined && !is[what].has(other))
+				throw new OpError(400, `bad_input: ${id} goes with ${what} ${other}, which is not there`);
+		}
+	const loop = lines.find((l) => l.to && 'line' in l.to);
+	if (loop) throw new OpError(400, `bad_input: line ${loop.id}: a line goes with no other line`);
+}
 
 /** Throws what is wrong with a document of this kind, naming the place. */
 export function checkKind(kind: DocKind, { data, files }: Content) {
@@ -158,11 +202,7 @@ export function checkKind(kind: DocKind, { data, files }: Content) {
 		const [first] = read.error.issues;
 		throw new OpError(400, `bad_input: data.${first.path.join('.')}: ${first.message}`);
 	}
-	if (kind === 'timeline') {
-		const { voices, shots } = read.data as z.infer<typeof KINDS.timeline>;
-		const nobody = shots.flatMap((s) => s.lines).find((l) => !Object.hasOwn(voices, l.voice));
-		if (nobody) throw new OpError(400, `bad_input: line ${nobody.id}: no voice ${nobody.voice}`);
-	}
+	if (kind === 'timeline') checkFilm(read.data as z.infer<typeof KINDS.timeline>);
 	if (kind !== 'program') return;
 	const { type, passes } = data as { type: string; passes?: { file: string }[] };
 	const own: Record<string, string> = { shade: 'surface.wgsl', look: 'light.wgsl' };

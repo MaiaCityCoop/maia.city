@@ -1,16 +1,15 @@
 // What sounds in a film, played beside its picture. The picture's clock leads. A sound is never
 // stretched: it starts at its place, and only when the two are far apart does it start anew.
 import type { SoundLane } from '../../../api/shared';
-import { type Shot, startsOf } from './film';
+import { type Clips, type Placed, placed } from './places';
 
-/** One sound in a shot, in seconds from the shot's beginning. */
-export type Sound = {
+/** One sound in a film. */
+export type Sound = Placed & {
 	id: string;
 	lane: SoundLane;
 	/** The hash it is kept under. */
 	sound: string;
 	title: string;
-	at: number;
 	seconds: number;
 	skip?: number;
 	volume?: number;
@@ -18,17 +17,13 @@ export type Sound = {
 	out?: number;
 };
 /** The same in the film's seconds. */
-export type Cue = Required<Omit<Sound, 'id' | 'lane' | 'title'>>;
+export type Cue = Required<Omit<Sound, 'id' | 'lane' | 'title' | 'to'>>;
 
-export function cuesOf(shots: readonly Shot[]): Cue[] {
-	const starts = startsOf(shots);
-	return shots.flatMap((shot, i) =>
-		(shot.sounds ?? []).map(({ sound, at, seconds, ...how }) => ({
-			...{ sound, seconds, at: starts[i] + at },
-			...{ skip: how.skip ?? 0, volume: how.volume ?? 1, in: how.in ?? 0, out: how.out ?? 0 }
-		}))
-	);
-}
+export const cuesOf = (film: Clips & { sounds?: Sound[] }): Cue[] =>
+	placed(film, film.sounds).map(({ sound, at, seconds, ...how }) => ({
+		...{ sound, seconds, at },
+		...{ skip: how.skip ?? 0, volume: how.volume ?? 1, in: how.in ?? 0, out: how.out ?? 0 }
+	}));
 
 /** How loud a cue is, `t` seconds after it began. */
 export function loudness({ volume, seconds, ...cue }: Cue, t: number): number {

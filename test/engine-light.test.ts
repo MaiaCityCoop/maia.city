@@ -23,7 +23,7 @@ test('light goes from key to key, past those that say nothing, and stays at the 
 	expect(lightAt(keys, 9)).toEqual({ 'sun.strength': 2, 'look.rim': 1, 'sky.strength': 0.1 });
 	expect(lightAt([key(0)], 1)).toEqual({});
 	const shot = { id: 'a', title: 'a', seconds: 4, from: 0, speed: 1, fade: 0, keys };
-	expect(momentAt([shot], 2).light['sun.strength']).toBe(3);
+	expect(momentAt({ shots: [shot] }, 2).light['sun.strength']).toBe(3);
 });
 
 test("what no key says is the world's, and a setting the look does not have is said", () => {

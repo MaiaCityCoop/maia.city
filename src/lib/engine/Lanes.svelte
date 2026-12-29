@@ -23,7 +23,7 @@
 	const marks = $derived(Array.from({ length: Math.ceil(long / step) }, (_, i) => i * step));
 	const head = $derived(Math.min(clock.second, long) * scale);
 
-	const now = $derived(momentAt(film.shots, clock.second).shot?.id);
+	const now = $derived(momentAt(film, clock.second).shot?.id);
 
 	/** The head stays in view: the lanes turn a page when it leaves them. */
 	$effect(() => {
@@ -79,7 +79,8 @@
 							style:--at={clip.at}
 							style:--for={clip.seconds}
 							style:--voice={clip.color}
-							title={clip.text}
+							class:loose={clip.goes === null}
+							title={clip.goes ? `${clip.text} (goes with ${clip.goes})` : clip.text}
 							onclick={() => start(clip.at)}
 						>
 							<span class="text">{clip.text}</span>
@@ -168,6 +169,10 @@
 		background: color-mix(in srgb, var(--tint) 22%, var(--paper));
 		color: var(--ink);
 		text-align: left;
+	}
+	/* It stands by itself: nothing takes it along. */
+	.loose {
+		border: 1px solid var(--tint);
 	}
 	/* Of a clip that began before what is in view, the words are still there. */
 	.text {

@@ -4,7 +4,7 @@ import { untrack } from 'svelte';
 import { blobUrl } from '../blobs';
 import { action } from '../data.svelte';
 import type { Clock } from './clock.svelte';
-import type { Shot } from './film';
+import type { FilmData } from './film';
 import { cuesOf, Player } from './sound';
 
 /** A browser plays nothing before a hand has touched the page, and an iPhone stops again when
@@ -16,6 +16,9 @@ function asFilm() {
 	const { audioSession } = navigator as { audioSession?: { type: string } };
 	if (audioSession) audioSession.type = 'playback';
 }
+
+/** `key` changes when the film does. */
+type Shown = { key: string | undefined; film: FilmData | null };
 
 export class Sounding {
 	on = $state(true);
@@ -45,8 +48,7 @@ export class Sounding {
 		return this.#player?.follow(second, moving && this.on && !document.hidden) ?? 0;
 	}
 
-	/** `shots` are the film's; `key` changes when they do. */
-	constructor(clock: Clock, film: () => { key: string | undefined; shots: readonly Shot[] }) {
+	constructor(clock: Clock, film: () => Shown) {
 		const wake = () => {
 			if (this.#context && this.#context.state !== 'running') void this.#context.resume();
 		};
@@ -69,8 +71,10 @@ export class Sounding {
 		});
 	}
 
-	async #take(key: string, film: () => { key: string | undefined; shots: readonly Shot[] }) {
-		const cues = cuesOf(film().shots);
+	async #take(key: string, film: () => Shown) {
+		const { film: shown } = film();
+		if (!shown) return;
+		const cues = cuesOf(shown);
 		this.some = cues.length > 0;
 		if (!this.some) return this.#player?.has([], this.#kept);
 		if (!this.#context) {

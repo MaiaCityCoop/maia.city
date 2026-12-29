@@ -29,7 +29,7 @@
 			picture_wide: wide,
 			picture_high: high,
 			picture_covered: high ? covered / high : 0,
-			world_second: momentAt(film.shots, second).world
+			world_second: momentAt(film, second).world
 		}
 	});
 
