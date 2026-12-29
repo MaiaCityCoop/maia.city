@@ -59,6 +59,14 @@ interface types {
 		/// 0 the page's own letters, 1 with serifs, 2 all equally wide.
 		face: f32,
 	}
+
+	/// What a cut program adds to a film's timetable: rows, and numbers that go on through the
+	/// film, one for each name, 60 times a second, all names of a moment beside each other.
+	record timetable {
+		rows: string,
+		names: list<string>,
+		track: list<f32>,
+	}
 }
 
 world grower {
@@ -82,6 +90,25 @@ world stepper {
 world sayer {
 	use types.{input, said};
 	export run: func(i: input) -> result<list<said>, string>;
+}
+
+/// Works out what a film shows and when, once for each version of it. A film names several (`cuts`):
+/// one after the other gets the whole film, and what those before it answered. The text is rows of
+/// names and a value, tabs between them: every value in the film's data by its path, things in a
+/// list by their id, a point as numbers with spaces between (`shots strike keys k0 eye 0 1 4`), and
+/// `settings <name> light <light>` for what the world's look says of its settings. A row said again
+/// holds. The page reads these rows and names; any other is for the programs that come after:
+///   cut seconds                             how long the film is
+///   cut lanes <lane> kind | name | empty    a lane, and what it says when nothing lies in it
+///   cut lanes <lane> clips <clip> at | seconds | text | color | goes
+///   cut sounds <id> sound | at | seconds | skip | volume | in | out
+///   cut say <n>                             a row for the say programs, `|` for its tabs
+///   shot, world.second                      which shot, by its number, and the world's second
+///   camera.eye_x _y _z, .look_x _y _z, .fov, .bright
+///   light.sun.<what>, light.sky.strength, light.look.<setting>   NaN: as the world is lit
+world cutter {
+	use types.{input, timetable};
+	export run: func(i: input) -> result<timetable, string>;
 }
 
 /// A gate gets a run's numbers as params beside its own (run_late, run_frame_p99; -1: not

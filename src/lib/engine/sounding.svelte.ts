@@ -4,8 +4,7 @@ import { untrack } from 'svelte';
 import { blobUrl } from '../blobs';
 import { action } from '../data.svelte';
 import type { Clock } from './clock.svelte';
-import type { FilmData } from './film';
-import { cuesOf, Player } from './sound';
+import { type Cue, Player } from './sound';
 
 /** A browser plays nothing before a hand has touched the page, and an iPhone stops again when
  * something else sounds: every touch asks for it once more. */
@@ -18,7 +17,7 @@ function asFilm() {
 }
 
 /** `key` changes when the film does. */
-type Shown = { key: string | undefined; film: FilmData | null };
+type Shown = { key: string | undefined; cues: Cue[] };
 
 export class Sounding {
 	on = $state(true);
@@ -72,9 +71,7 @@ export class Sounding {
 	}
 
 	async #take(key: string, film: () => Shown) {
-		const { film: shown } = film();
-		if (!shown) return;
-		const cues = cuesOf(shown);
+		const { cues } = film();
 		this.some = cues.length > 0;
 		if (!this.some) return this.#player?.has([], this.#kept);
 		if (!this.#context) {

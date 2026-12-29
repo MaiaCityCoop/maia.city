@@ -26,7 +26,8 @@
 		label: string;
 		/** Which version it shows, where two stand beside each other. */
 		tag?: string;
-		moment: () => Shown;
+		/** None: nothing new to draw yet. */
+		moment: () => Shown | null;
 		/** Puts the manifest on the stage. */
 		prepare: (stage: Stage, manifest: Manifest) => Promise<void>;
 		orbit?: Orbit;
@@ -138,6 +139,7 @@
 			}
 			if (next || working.busy) return;
 			const now = moment();
+			if (!now) return;
 			const box = canvas?.getBoundingClientRect();
 			const ask = JSON.stringify([now, box?.width, box?.height]);
 			// What failed is not tried again: the same moment would only fail again.

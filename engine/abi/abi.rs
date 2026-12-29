@@ -21,6 +21,67 @@ impl Input {
     }
 }
 
+/** What a film and its timetable say, read from rows of names with tabs between them and a value at
+ * the end (`shots`, `strike`, `seconds`, `2`). Things stay in the order they were first named in,
+ * and what is said again holds. */
+#[derive(Default)]
+pub struct Table {
+    pub value: String,
+    pub all: Vec<(String, Table)>,
+}
+static NONE: Table = Table { value: String::new(), all: Vec::new() };
+impl Table {
+    pub fn read(rows: &str) -> Table {
+        let mut root = Table::default();
+        for row in rows.lines() {
+            let Some((path, value)) = row.rsplit_once('\t') else { continue };
+            let mut on = &mut root;
+            for name in path.split('\t') {
+                let i = on.all.iter().position(|a| a.0 == name).unwrap_or(on.all.len());
+                if i == on.all.len() {
+                    on.all.push((name.to_string(), Table::default()));
+                }
+                on = &mut on.all[i].1;
+            }
+            on.value = value.to_string();
+        }
+        root
+    }
+    /** What lies under these names, one after the other; something empty if nothing does. */
+    pub fn at(&self, path: &[&str]) -> &Table {
+        path.iter().fold(self, |on, name| on.all.iter().find(|a| a.0 == *name).map_or(&NONE, |a| &a.1))
+    }
+    pub fn is(&self) -> bool {
+        !self.value.is_empty() || !self.all.is_empty()
+    }
+    pub fn num(&self, name: &str) -> Option<f64> {
+        self.at(&[name]).value.parse().ok()
+    }
+    /** A point: numbers with spaces between them. */
+    pub fn nums(&self, name: &str) -> Vec<f64> {
+        self.at(&[name]).value.split(' ').filter_map(|v| v.parse().ok()).collect()
+    }
+}
+
+/** What a cut program adds to a film's timetable. */
+#[derive(Default)]
+pub struct Cut {
+    /** Rows as Table reads them. */
+    pub rows: String,
+    /** What goes on through the film: a number for each of these names, 60 times a second. */
+    pub names: Vec<String>,
+    pub track: Vec<f32>,
+}
+impl Cut {
+    pub fn row(&mut self, path: &[&str], value: impl ToString) {
+        let clean = |v: &str| v.split_whitespace().collect::<Vec<_>>().join(" ");
+        for name in path {
+            self.rows += &(clean(name) + "\t");
+        }
+        self.rows += &(clean(&value.to_string()) + "\n");
+    }
+}
+
 /** One shape: 8 numbers for each corner (place, normal, uv), 3 corners for each face. */
 #[derive(Default, Clone)]
 pub struct Part {
@@ -74,6 +135,12 @@ pub enum Answer {
     /** A gate's: a line for each thing it finds wrong with a run, none when it passes. */
     Found(Vec<String>),
     Says(Vec<Said>),
+    Cuts(Cut),
+}
+impl From<Cut> for Answer {
+    fn from(v: Cut) -> Self {
+        Answer::Cuts(v)
+    }
 }
 impl From<Vec<Said>> for Answer {
     fn from(v: Vec<Said>) -> Self {
@@ -107,9 +174,10 @@ struct Door {
     parts: Vec<Part>,
     places: Vec<f32>,
     says: Vec<Said>,
+    names: String,
     wrong: String,
-    /** What the engine reads: 0 parts, 1 places, 2 what broke, 3 what a gate found, 4 texts; then
-     * where they are. */
+    /** What the engine reads: 0 parts, 1 places, 2 what broke, 3 what a gate found, 4 texts,
+     * 5 a cut; then where they are. */
     head: Vec<u32>,
 }
 thread_local!(static DOOR: RefCell<Door> = RefCell::new(Door::default()));
@@ -183,6 +251,12 @@ pub fn answer<T: Into<Answer>>(run: fn(&Input) -> T) -> *const u32 {
         Answer::Found(all) => {
             d.wrong = all.join("\n");
             d.head = vec![3, d.wrong.as_ptr() as u32, d.wrong.len() as u32];
+        }
+        Answer::Cuts(cut) => {
+            (d.wrong, d.names, d.places) = (cut.rows, cut.names.join("\t"), cut.track);
+            d.head = vec![5, d.wrong.as_ptr() as u32, d.wrong.len() as u32];
+            d.head.extend([d.names.as_ptr() as u32, d.names.len() as u32]);
+            d.head.extend([d.places.as_ptr() as u32, d.places.len() as u32]);
         }
         Answer::Says(says) => {
             d.says = says;

@@ -1,29 +1,17 @@
 // What sounds in a film, played beside its picture. The picture's clock leads. A sound is never
 // stretched: it starts at its place, and only when the two are far apart does it start anew.
-import type { SoundLane } from '../../../api/shared';
-import { type Clips, type Placed, placed } from './places';
 
-/** One sound in a film. */
-export type Sound = Placed & {
-	id: string;
-	lane: SoundLane;
+/** One sound, in the film's seconds: where in it it begins, and how long it comes and goes. */
+export type Cue = {
 	/** The hash it is kept under. */
 	sound: string;
-	title: string;
+	at: number;
 	seconds: number;
-	skip?: number;
-	volume?: number;
-	in?: number;
-	out?: number;
+	skip: number;
+	volume: number;
+	in: number;
+	out: number;
 };
-/** The same in the film's seconds. */
-export type Cue = Required<Omit<Sound, 'id' | 'lane' | 'title' | 'to'>>;
-
-export const cuesOf = (film: Clips & { sounds?: Sound[] }): Cue[] =>
-	placed(film, film.sounds).map(({ sound, at, seconds, ...how }) => ({
-		...{ sound, seconds, at },
-		...{ skip: how.skip ?? 0, volume: how.volume ?? 1, in: how.in ?? 0, out: how.out ?? 0 }
-	}));
 
 /** How loud a cue is, `t` seconds after it began. */
 export function loudness({ volume, seconds, ...cue }: Cue, t: number): number {

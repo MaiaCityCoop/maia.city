@@ -1,23 +1,6 @@
-// Between a film and the programs that say its words: what they read (the table program.wit
-// describes) and how what they answer is drawn. Programs are anybody's, so every number is taken
+// How what a program of type say answers is drawn. Programs are anybody's, so every number is taken
 // back to what can be on a picture, and their words are only ever text.
-import type { FilmData } from './film';
-import { startsOf, linesOf } from './places';
 import type { Said } from './program';
-
-const field = (v: string | number) => String(v).replace(/\s+/g, ' ');
-const line = (...fields: (string | number)[]) => fields.map(field).join('\t');
-
-/** The film's voices, shots and lines, each on a line of its own, in the film's seconds. */
-export function wordsOf(film: Pick<FilmData, 'voices' | 'shots' | 'lines'>): string {
-	const { voices = {}, shots } = film;
-	const starts = startsOf(shots);
-	return [
-		...Object.entries(voices).map(([id, v]) => line('voice', id, v.color.slice(1), v.name)),
-		...shots.map((s, i) => line('shot', s.id, starts[i], s.seconds, s.title)),
-		...linesOf(film).map((l) => line('line', l.voice, l.at, l.seconds, l.text))
-	].join('\n');
-}
 
 const between = (v: number, low: number, high: number) => Math.min(Math.max(v, low), high);
 const share = (v: number) => `${between(v, 0, 1) * 100}%`;

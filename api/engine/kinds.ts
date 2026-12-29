@@ -30,18 +30,12 @@ const light = z.strictObject({
 	look: params.optional()
 });
 
-/** Where a clip lies: `at` a second of the film, or as far from what it goes with. */
+/** Where a clip lies: `at` a second of the film, or as far from what it goes with. What it can go
+ * with ({ shot }, { line }, { world: a second }) is for the film's cut programs to know. */
 const place = {
 	id: z.string(),
 	at: n.default(0),
-	to: z
-		.union([
-			z.strictObject({ shot: z.string() }),
-			z.strictObject({ line: z.string() }),
-			/** The moment at which a second of the world is first seen. */
-			z.strictObject({ world: n })
-		])
-		.optional()
+	to: z.record(name, z.union([z.string(), n])).optional()
 };
 const line = z.object({
 	...place,
@@ -74,9 +68,9 @@ const sound = z.object({
 const KINDS = {
 	/** grow makes parts once, step places them for a moment in time, shade is a surface in WGSL, gate
 	 * says what is wrong with a run (trace.ts), look is the light and the passes that make the picture,
-	 * say the words over a film. */
+	 * say the words over a film, cut works out what a film shows and when. */
 	program: z.object({
-		type: z.enum(['grow', 'step', 'shade', 'gate', 'look', 'say']),
+		type: z.enum(['grow', 'step', 'shade', 'gate', 'look', 'say', 'cut']),
 		params: z.record(name, dial).default({}),
 		parts: z.array(name).default([]),
 		materials: z.array(name).default([]),
@@ -132,6 +126,11 @@ const KINDS = {
 		voices: z
 			.record(name, z.object({ name: z.string(), color: z.string().regex(/^#[0-9a-f]{6}$/) }))
 			.default({}),
+		/** Programs of type cut, one after the other: when everything is, the camera, the light. */
+		cuts: z
+			.array(z.object({ id: z.string(), program: link, params: params.default({}) }))
+			.max(8)
+			.default([]),
 		/** Programs of type say: what stands over the picture. */
 		says: z
 			.array(z.object({ id: z.string(), program: link, params: params.default({}) }))
@@ -179,20 +178,11 @@ const KINDS = {
 	})
 } as const satisfies Record<DocKind, z.ZodType>;
 
-/** Every line has a voice, and every clip goes with something that is there. */
-function checkFilm({ voices, shots, lines, sounds, lights }: z.infer<typeof KINDS.timeline>) {
+/** Every line has a voice. */
+function checkFilm({ voices, shots, lines }: z.infer<typeof KINDS.timeline>) {
 	const said = [...shots.flatMap((s) => s.lines), ...lines];
 	const nobody = said.find((l) => !Object.hasOwn(voices, l.voice));
 	if (nobody) throw new OpError(400, `bad_input: line ${nobody.id}: no voice ${nobody.voice}`);
-	const is = { shot: new Set(shots.map((s) => s.id)), line: new Set(said.map((l) => l.id)) };
-	for (const { id, to } of [...lines, ...sounds, ...lights])
-		for (const what of ['shot', 'line'] as const) {
-			const other = (to as Record<string, string> | undefined)?.[what];
-			if (other !== undefined && !is[what].has(other))
-				throw new OpError(400, `bad_input: ${id} goes with ${what} ${other}, which is not there`);
-		}
-	const loop = lines.find((l) => l.to && 'line' in l.to);
-	if (loop) throw new OpError(400, `bad_input: line ${loop.id}: a line goes with no other line`);
 }
 
 /** Throws what is wrong with a document of this kind, naming the place. */

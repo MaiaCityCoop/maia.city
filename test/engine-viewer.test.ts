@@ -1,10 +1,9 @@
 // The engine's viewer without a GPU: the sample documents are ones the ops take, a program gets
-// nothing but its input, and a film's camera is a function of its time.
+// nothing but its input, and pictures keep their pace.
 import { expect, test } from 'bun:test';
 import { TRACE } from '../api/engine';
 import type { Manifest } from '../api/shared';
-import { cameraAt, momentAt, type Shot } from '../src/lib/engine/film';
-import { lanesOf, stepOf } from '../src/lib/engine/lanes';
+import { stepOf } from '../src/lib/engine/lanes';
 import { Flight, Pace, pixels } from '../src/lib/engine/pace';
 import { arrived, open } from '../src/lib/engine/program';
 import { deviceOf, Recorder } from '../src/lib/engine/trace';
@@ -36,63 +35,7 @@ test('documents are published by the ops, and a film brings all it is made of', 
 	expect(world.steps.map((step) => step.program.doc)).toEqual(['turn']);
 });
 
-test('the lanes of a film say when each of its shots, words, speeds and lights is there', () => {
-	const key = (contrast: number) => ({
-		id: 'a',
-		t: 0,
-		eye: [1, 1, 1] as [number, number, number],
-		look: [0, 0, 0] as [number, number, number],
-		fov: 30,
-		light: { sun: { height: 10 }, look: { contrast, lamps: 2 } }
-	});
-	const shot = (id: string, seconds: number, speed: number, contrast: number): Shot => ({
-		...{ id, title: id, seconds, from: 0, speed, fade: 0, keys: [key(contrast)] },
-		lines: [{ id: `${id}-1`, at: 0.5, seconds: 1, voice: 'king', text: `Says ${id}` }]
-	});
-	const hum = { id: 'hum', lane: 'music' as const, sound: 'x', at: 1, seconds: 5, title: 'Hum' };
-	const lanes = lanesOf(
-		{
-			world: { doc: 'w', at: 'main' },
-			voices: { king: { name: 'King', color: 'red' } },
-			shots: [shot('a', 2, 1, 1.1), shot('b', 3, 0.2, 1.1), shot('c', 4, 0.5, 1.3)],
-			sounds: [hum, { ...hum, id: 'tock', lane: 'effect', at: 0, to: { shot: 'b' } }],
-			lights: [{ id: 'dusk', title: 'Dusk', at: 1, seconds: 2, light: { look: { lamps: 5 } } }]
-		},
-		{ lamps: 'Candles' }
-	);
-	const seen = Object.fromEntries(
-		lanes.map((l) => [l.name, l.clips.map((c) => [c.text, c.at, c.seconds])])
-	);
-	expect(seen).toEqual({
-		Video: [
-			['a', 0, 2],
-			['b', 2, 3],
-			['c', 5, 4]
-		],
-		Subtitles: [
-			['Says a', 0.5, 1],
-			['Says b', 2.5, 1],
-			['Says c', 5.5, 1]
-		],
-		Speed: [
-			['0.2×', 2, 3],
-			['0.5×', 5, 4]
-		],
-		Voices: [],
-		Music: [['Hum', 1, 5]],
-		Effects: [['Hum', 2, 5]],
-		Sun: [['height 10', 0, 9]],
-		Candles: [
-			['lamps 2', 0, 9],
-			['lamps 5', 1, 2]
-		],
-		Light: [
-			['contrast 1.1', 0, 5],
-			['contrast 1.3', 5, 4]
-		]
-	});
-	expect(lanes[1].clips[0]).toMatchObject({ color: 'red', goes: 'a' });
-	expect([lanes[3].clips[0].goes, lanes[4].clips[0].goes]).toEqual([null, 'b']);
+test('the marks of a ruler have room for their times', () => {
 	expect([stepOf(10), stepOf(60), stepOf(3)]).toEqual([10, 1, 30]);
 });
 
@@ -214,29 +157,6 @@ test('a program that asks for anything from outside is refused', async () => {
 	expect(open(new Uint8Array(asks))).rejects.toThrow('may not import');
 });
 
-const key = (t: number, x: number) => ({
-	id: `k${t}`,
-	t,
-	eye: [x, 0, 0] as [number, number, number],
-	look: [0, 0, 0] as [number, number, number],
-	fov: 30
-});
-const shot = (id: string, from: number, speed: number, fade = 0): Shot => ({
-	...{ id, title: id, seconds: 4, from, speed, fade },
-	keys: [key(0, 0), key(4, 8)]
-});
-
-test('any second of a film is one shot, one moment of the world and one camera', () => {
-	const film = [shot('a', 10, 1, 1), shot('b', 30, 0.5)];
-	expect(momentAt({ shots: film }, 2)).toMatchObject({ index: 0, world: 12 });
-	expect(momentAt({ shots: film }, 2).camera).toEqual([4, 0, 0, 0, 0, 0, 30, 1]);
-	expect(momentAt({ shots: film }, 0).camera[7]).toBe(0);
-	expect(momentAt({ shots: film }, 6)).toMatchObject({ index: 1, world: 31 });
-	expect(momentAt({ shots: film }, 99)).toMatchObject({ index: 1, world: 32 });
-	expect(momentAt({ shots: [] }, 3).shot).toBeNull();
-	expect(cameraAt([key(0, 5)], 3)[0]).toBe(5);
-});
-
 test('places get the numbers of the kernel, and pieces stand beside each other on the floor', () => {
 	const place = new Float32Array([1, 0, 1, 2, 3, 0, 0, 0, 1, 1, 0, 0]);
 	const moved = rebased(place, [undefined, 7], [9], [10, 0, 0]);
@@ -287,14 +207,4 @@ test('a run is summed up: late pictures, pauses, programs, heat, and what device
 		kind: 'mac',
 		browser: 'Chrome 140.0'
 	});
-});
-
-test('a camera goes through its keys without stopping or swinging past one', () => {
-	const keys = [key(0, 0), key(2, 4), key(4, 8), key(6, 8), key(8, 3)];
-	const x = (t: number) => cameraAt(keys, t)[0];
-	expect(keys.map((k) => x(k.t))).toEqual([0, 4, 8, 8, 3]);
-	const speed = (t: number) => (x(t + 0.01) - x(t - 0.01)) / 0.02;
-	expect(speed(2)).toBeGreaterThan(1.5);
-	for (let t = 0; t <= 8; t += 0.05) expect(x(t)).toBeLessThanOrEqual(8.0001);
-	expect(x(5)).toBeCloseTo(8);
 });

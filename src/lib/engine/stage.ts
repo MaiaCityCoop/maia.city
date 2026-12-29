@@ -1,7 +1,7 @@
 // One picture that moves: a manifest's world on one canvas. show() takes a version, in full or
 // changed in a setting, and does again only what differs; draw() shows one of its moments.
 import { linkKey, type Loaded, type Manifest } from '../../../api/shared';
-import type { Camera } from './film';
+import type { Camera } from './cut';
 import { type Kernel, openKernel } from './kernel';
 import { type LightNow, litBy } from './light';
 import { Flight, Pace, pixels, type Size } from './pace';

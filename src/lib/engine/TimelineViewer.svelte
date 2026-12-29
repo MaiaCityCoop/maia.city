@@ -3,11 +3,11 @@
 	// run beside each other on one clock.
 	import type { Manifest } from '../../../api/shared';
 	import { Clock, runs } from './clock.svelte';
+	import { Cuts } from './cuts.svelte';
 	import EngineView from './EngineView.svelte';
-	import { type FilmData, momentAt } from './film';
-	import { lengthOf } from './places';
+	import type { FilmData } from './film';
 	import Lanes from './Lanes.svelte';
-	import { dataOf, lightsOf, linked, type WorldData } from './scene';
+	import { dataOf, linked, type WorldData } from './scene';
 	import Says from './Says.svelte';
 	import { Sounding } from './sounding.svelte';
 	import type { Stage } from './stage';
@@ -23,21 +23,21 @@
 	runs(clock);
 	const whole = new Whole(clock);
 	const filmOf = (m: Manifest) => dataOf<FilmData>(m.docs[m.root]);
-	const shots = $derived(viewed.manifest ? filmOf(viewed.manifest).shots : []);
-	const beside = $derived(viewed.beside ? filmOf(viewed.beside).shots : []);
+	const cuts = new Cuts();
+	$effect(() => () => cuts.close());
+	const cut = $derived(cuts.of(viewed.manifest));
+	const beside = $derived(cuts.of(viewed.beside));
 	const sound = new Sounding(clock, () => ({
-		key: viewed.manifest?.hash,
-		film: viewed.manifest && filmOf(viewed.manifest)
+		key: cut && viewed.manifest?.hash,
+		cues: cut?.cues ?? []
 	}));
 	$effect(() => {
-		clock.length = Math.max(lengthOf(shots), lengthOf(beside), 0.1);
+		clock.length = Math.max(cut?.seconds ?? 0, beside?.seconds ?? 0, 0.1);
 	});
-	const prepare = (stage: Stage, m: Manifest) =>
-		stage.show(m, dataOf<WorldData>(linked(m, filmOf(m).world)));
-	function moment(m: Manifest) {
-		const { world, camera, light } = momentAt(filmOf(m), clock.second);
-		return { second: world, camera, light };
-	}
+	const prepare = async (stage: Stage, m: Manifest) => {
+		const world = dataOf<WorldData>(linked(m, filmOf(m).world));
+		await Promise.all([cuts.take(m), stage.show(m, world)]);
+	};
 </script>
 
 <EngineView kind="timeline" heading="Films" {viewed} {whole}>
@@ -49,17 +49,25 @@
 			{clock}
 			most={FULL}
 			label={manifest.docs[manifest.root].title}
-			moment={() => moment(manifest)}
+			moment={() => cuts.of(manifest)?.at(clock.second) ?? null}
 		>
-			<Says {manifest} film={filmOf(manifest)} second={clock.second} />
+			{@const cut = cuts.of(manifest)}
+			{#if cut}
+				<Says
+					{manifest}
+					film={filmOf(manifest)}
+					words={cut.words}
+					second={clock.second}
+					world={cut.at(clock.second).second}
+				/>
+			{/if}
 		</Viewport>
 	{/snippet}
 	<Transport {clock} {whole} {sound} what="the film" />
 	{#if sound.error && !whole.on}
 		<p class="error" role="alert">{sound.error}</p>
 	{/if}
-	{#if !whole.on && viewed.manifest}
-		{@const film = filmOf(viewed.manifest)}
-		<Lanes {film} {clock} lights={lightsOf(viewed.manifest, film.world)} />
+	{#if !whole.on && cut}
+		<Lanes {cut} {clock} />
 	{/if}
 </EngineView>
