@@ -23,6 +23,8 @@ export function loudness({ volume, seconds, ...cue }: Cue, t: number): number {
 /** Seconds. Closer than NEAR the two are together; further than FAR the sound starts anew. */
 const NEAR = 0.04;
 const FAR = 0.25;
+/** The longest stall after which the picture catches up with a sound that went on. */
+const STALL = 10;
 /** Going silent at once would click. */
 const SOFT = 0.02;
 
@@ -111,6 +113,6 @@ export function stepped(
 	moving: boolean,
 	sound: Pick<Player, 'playing' | 'follow'> | null
 ): number {
-	const next = second + (moving ? Math.min(passed, sound?.playing ? 1 : 0.1) : 0);
+	const next = second + (moving ? Math.min(passed, sound?.playing ? STALL : 0.1) : 0);
 	return next + (sound?.follow(next, moving) ?? 0) * 0.02;
 }

@@ -1,19 +1,35 @@
 // The sound of the film in view: fetched once, played with its clock, and on or off for whoever
-// watches. A film without sounds opens nothing.
+// watches. The film waits for it: what sounds at its beginning would only be missed. A film without
+// sounds opens nothing.
 import { untrack } from 'svelte';
 import { blobUrl } from '../blobs';
 import { action } from '../data.svelte';
 import type { Clock } from './clock.svelte';
+import { Ear } from './ear';
 import { type Cue, Player } from './sound';
 
-/** A browser plays nothing before a hand has touched the page, and an iPhone stops again when
- * something else sounds: every touch asks for it once more. */
-const TOUCHES = ['pointerup', 'keydown'] as const;
+const TOUCHES = ['pointerup', 'click', 'keydown'] as const;
+/** Milliseconds a film waits for its sounds; then it begins, and they join it. */
+const PATIENCE = 12_000;
 
 /** On an iPhone a film sounds as films do, also when the switch at its side is on silent. */
 function asFilm() {
 	const { audioSession } = navigator as { audioSession?: { type: string } };
 	if (audioSession) audioSession.type = 'playback';
+}
+/** The page's: a touch in one film counts for the next. */
+const ear = new Ear(() => {
+	asFilm();
+	return new AudioContext();
+});
+/** What was fetched, by its hash; a sound is the same in every version. */
+const kept = new Map<string, AudioBuffer>();
+
+async function fetched(hash: string) {
+	if (kept.has(hash)) return;
+	const res = await fetch(await blobUrl(hash));
+	if (!res.ok) throw new Error(`A sound did not arrive (${res.status})`);
+	kept.set(hash, await ear.context.decodeAudioData(await res.arrayBuffer()));
 }
 
 /** `key` changes when the film does. */
@@ -23,20 +39,16 @@ export class Sounding {
 	on = $state(true);
 	/** Whether there is anything to hear. */
 	some = $state(false);
-	#context: AudioContext | undefined;
+	#clock: Clock;
+	#cues: Cue[] = [];
 	#player: Player | undefined;
-	#kept = new Map<string, AudioBuffer>();
+	#context: AudioContext | undefined;
 
-	readonly #fetching = action(async (context: AudioContext, hashes: string[]) => {
-		await Promise.all(
-			hashes.map(async (hash) => {
-				if (this.#kept.has(hash)) return;
-				const res = await fetch(await blobUrl(hash));
-				if (!res.ok) throw new Error(`A sound did not arrive (${res.status})`);
-				this.#kept.set(hash, await context.decodeAudioData(await res.arrayBuffer()));
-			})
-		);
-		return true;
+	// One that did not arrive is asked for once more; the others play in any case.
+	readonly #fetching = action(async (hashes: string[]) => {
+		const all = await Promise.allSettled(hashes.map((h) => fetched(h).catch(() => fetched(h))));
+		const lost = all.find((r) => r.status === 'rejected');
+		if (lost) throw lost.reason;
 	});
 	readonly error = $derived(this.#fetching.error);
 
@@ -48,19 +60,20 @@ export class Sounding {
 	}
 
 	constructor(clock: Clock, film: () => Shown) {
-		const wake = () => {
-			if (this.#context && this.#context.state !== 'running') void this.#context.resume();
-		};
+		this.#clock = clock;
+		const touched = () => void this.#wake();
 		$effect(() => {
 			clock.sound = this;
-			const hidden = () => document.hidden && this.#player?.stop();
-			for (const touch of TOUCHES) document.addEventListener(touch, wake);
-			document.addEventListener('visibilitychange', hidden);
+			// Coming back needs no touch where there was one before.
+			const seen = () => (document.hidden ? this.#player?.stop() : touched());
+			for (const touch of TOUCHES) document.addEventListener(touch, touched);
+			document.addEventListener('visibilitychange', seen);
 			return () => {
 				clock.sound = null;
-				for (const touch of TOUCHES) document.removeEventListener(touch, wake);
-				document.removeEventListener('visibilitychange', hidden);
-				void this.#context?.close();
+				for (const touch of TOUCHES) document.removeEventListener(touch, touched);
+				document.removeEventListener('visibilitychange', seen);
+				this.#player?.stop();
+				clock.wait(this, false);
 			};
 		});
 		const key = $derived(film().key);
@@ -70,16 +83,46 @@ export class Sounding {
 		});
 	}
 
-	async #take(key: string, film: () => Shown) {
-		const { cues } = film();
-		this.some = cues.length > 0;
-		if (!this.some) return this.#player?.has([], this.#kept);
-		if (!this.#context) {
-			asFilm();
-			this.#context = new AudioContext();
-			this.#player = new Player(this.#context);
+	/** Any touch opens the page's sound, even before a film with sounds is there. The film stands
+	 * for the moment that takes. */
+	async #wake() {
+		const { context } = ear;
+		if (this.#player && context === this.#context && context.state === 'running') return true;
+		const holds = this.some && !this.#fetching.busy;
+		if (holds) this.#clock.wait(this, true);
+		const awake = await ear.wake();
+		if (awake) this.#tune();
+		if (holds && !this.#fetching.busy) this.#clock.wait(this, false);
+		return awake;
+	}
+	/** The player on the page's sound of now, with the cues of now. */
+	#tune() {
+		if (!this.#player || this.#context !== ear.context) {
+			this.#player?.stop();
+			this.#context = ear.context;
+			this.#player = new Player(ear.context);
 		}
-		await this.#fetching.run(this.#context, [...new Set(cues.map((c) => c.sound))]);
-		if (film().key === key) this.#player?.has(cues, this.#kept);
+		this.#player.has(this.#cues, kept);
+	}
+
+	async #take(key: string, film: () => Shown) {
+		this.#cues = film().cues;
+		this.some = this.#cues.length > 0;
+		if (!this.some) {
+			this.#player?.has([], kept);
+			return this.#clock.wait(this, false);
+		}
+		this.#clock.wait(this, true);
+		const late = setTimeout(() => this.#clock.wait(this, false), PATIENCE);
+		const [, awake] = await Promise.all([
+			this.#fetching.run([...new Set(this.#cues.map((c) => c.sound))]),
+			ear.wake()
+		]);
+		clearTimeout(late);
+		if (film().key !== key) return;
+		this.#tune();
+		// No hand has touched the page yet: the film stands at its beginning, and Play is the touch.
+		if (!awake && this.on) this.#clock.playing = false;
+		this.#clock.wait(this, false);
 	}
 }
