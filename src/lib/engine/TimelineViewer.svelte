@@ -10,12 +10,14 @@
 	import Transport from './Transport.svelte';
 	import Viewport from './Viewport.svelte';
 	import { Viewed } from './viewed.svelte';
+	import { Whole } from './whole.svelte';
 
 	/** The most a film is drawn in. A smaller screen gets what it can show: more only costs time. */
 	const FULL = [1920, 1080] as const;
 	const viewed = new Viewed();
 	const clock = new Clock();
 	runs(clock);
+	const whole = new Whole(clock);
 	const filmOf = (m: Manifest) => dataOf<{ world: Link; shots: Shot[] }>(m.docs[m.root]);
 	const shots = $derived(viewed.manifest ? filmOf(viewed.manifest).shots : []);
 	const beside = $derived(viewed.beside ? filmOf(viewed.beside).shots : []);
@@ -32,7 +34,7 @@
 	}
 </script>
 
-<EngineView kind="timeline" heading="Films" {viewed}>
+<EngineView kind="timeline" heading="Films" {viewed} {whole}>
 	{#snippet picture(manifest, tag)}
 		<Viewport
 			{manifest}
@@ -44,22 +46,24 @@
 			moment={() => moment(manifest)}
 		/>
 	{/snippet}
-	<Transport {clock} what="the film" />
-	<div class="strip" role="group" aria-label="Shots by length">
-		{#each shots as s, i (s.id)}
-			<button
-				type="button"
-				class="shot radius-sm text-xs"
-				class:on={i === now.index}
-				style:flex-grow={s.seconds}
-				title={`${s.title}, ${s.seconds} s`}
-				aria-pressed={i === now.index}
-				onclick={() => clock.go(starts[i])}
-			>
-				{i + 1}. {s.title}
-			</button>
-		{/each}
-	</div>
+	<Transport {clock} {whole} what="the film" />
+	{#if !whole.on}
+		<div class="strip" role="group" aria-label="Shots by length">
+			{#each shots as s, i (s.id)}
+				<button
+					type="button"
+					class="shot radius-sm text-xs"
+					class:on={i === now.index}
+					style:flex-grow={s.seconds}
+					title={`${s.title}, ${s.seconds} s`}
+					aria-pressed={i === now.index}
+					onclick={() => clock.go(starts[i])}
+				>
+					{i + 1}. {s.title}
+				</button>
+			{/each}
+		</div>
+	{/if}
 </EngineView>
 
 <style>

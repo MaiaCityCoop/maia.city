@@ -4,8 +4,9 @@
 	import { playtime } from '../format';
 	import Icon from '../Icon.svelte';
 	import type { Clock } from './clock.svelte';
+	import type { Whole } from './whole.svelte';
 
-	let { clock, what }: { clock: Clock; what: string } = $props();
+	let { clock, what, whole }: { clock: Clock; what: string; whole: Whole } = $props();
 
 	function seek(second: number) {
 		clock.playing = false;
@@ -33,12 +34,20 @@
 		oninput={(e) => seek(e.currentTarget.valueAsNumber)}
 	/>
 	<span class="text-sm time">{playtime(clock.second)} / {playtime(clock.length)}</span>
+	<button
+		type="button"
+		class="control"
+		aria-label={whole.on ? 'Leave fullscreen' : `Play ${what} in fullscreen`}
+		onclick={() => (whole.on ? whole.leave() : whole.play())}
+	>
+		<Icon name={whole.on ? 'shrink' : 'expand'} size={18} />
+	</button>
 </div>
 
 <style>
 	.transport {
 		display: grid;
-		grid-template-columns: auto minmax(0, 1fr) auto;
+		grid-template-columns: auto minmax(0, 1fr) auto auto;
 		align-items: center;
 		gap: var(--space-3);
 	}
