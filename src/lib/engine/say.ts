@@ -1,8 +1,8 @@
 // Between a film and the programs that say its words: what they read (the table program.wit
 // describes) and how what they answer is drawn. Programs are anybody's, so every number is taken
 // back to what can be on a picture, and their words are only ever text.
-import { type FilmData, startsOf } from './film';
-import { linesOf } from './places';
+import type { FilmData } from './film';
+import { startsOf, linesOf } from './places';
 import type { Said } from './program';
 
 const field = (v: string | number) => String(v).replace(/\s+/g, ' ');

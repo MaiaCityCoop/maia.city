@@ -1,12 +1,17 @@
 // Where a clip lies. Every clip of a film stands by itself, at a second of the film; or it goes
 // with something, and then it lies as far from that as it says, wherever that is moved to.
-import { type FilmData, type Line, type Shot, startsOf } from './film';
+import type { FilmData, Line, Shot } from './film';
 
 /** What a clip goes with: a shot, a line, or a moment in the world, as a piece that lands. */
 export type To = { shot: string } | { line: string } | { world: number };
 /** `at` is in seconds of the film, or from what it goes with. */
 export type Placed = { at: number; to?: To };
 export type Clips = Pick<FilmData, 'shots' | 'lines'>;
+
+export const lengthOf = (shots: readonly Shot[]) => shots.reduce((n, s) => n + s.seconds, 0);
+/** The film's second at which each shot begins. */
+export const startsOf = (shots: readonly Shot[]) =>
+	shots.map((_, i) => lengthOf(shots.slice(0, i)));
 
 /** The film's second in which the world's second is seen for the first time. */
 function seen(shots: readonly Shot[], world: number): number | undefined {

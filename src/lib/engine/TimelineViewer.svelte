@@ -4,7 +4,8 @@
 	import type { Manifest } from '../../../api/shared';
 	import { Clock, runs } from './clock.svelte';
 	import EngineView from './EngineView.svelte';
-	import { type FilmData, lengthOf, momentAt } from './film';
+	import { type FilmData, momentAt } from './film';
+	import { lengthOf } from './places';
 	import Lanes from './Lanes.svelte';
 	import { dataOf, lightsOf, linked, type WorldData } from './scene';
 	import Says from './Says.svelte';

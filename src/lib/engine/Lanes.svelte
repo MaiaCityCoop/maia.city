@@ -4,7 +4,8 @@
 	import { untrack } from 'svelte';
 	import { playtime } from '../format';
 	import type { Clock } from './clock.svelte';
-	import { type FilmData, lengthOf, momentAt } from './film';
+	import { type FilmData, momentAt } from './film';
+	import { lengthOf } from './places';
 	import { lanesOf, type Lights, stepOf } from './lanes';
 
 	let { film, clock, lights }: { film: FilmData; clock: Clock; lights: Lights } = $props();

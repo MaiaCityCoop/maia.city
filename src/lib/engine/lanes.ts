@@ -1,8 +1,8 @@
 // A film as an editor shows it: what lies in which lane, from which of its seconds on. All of it is
 // read out of the document; a lane has nothing that the film does not say.
-import { type FilmData, startsOf } from './film';
+import type { FilmData } from './film';
 import type { Light, LightClip } from './light';
-import { linesOf, type Placed, placed } from './places';
+import { startsOf, linesOf, type Placed, placed } from './places';
 
 /** One thing in a lane, in seconds of the film. `goes`: what it moves with, null if it stands by
  * itself; a shot has none, it is what the others go with. */

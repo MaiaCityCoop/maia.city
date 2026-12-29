@@ -1,7 +1,7 @@
 // A film is a list of shots of a world: which second of the world each shows, how fast, and where
 // the camera is. Everything here is a function of the film's time, so any moment can be shown.
 import type { Link } from '../../../api/shared';
-import type { To } from './places';
+import { lengthOf, startsOf, type To } from './places';
 import type { Sound } from './sound';
 import { type Light, type LightClip, type LightNow, lightAt, litOver } from './light';
 
@@ -46,11 +46,6 @@ export type Moment = {
 	camera: Camera;
 	light: LightNow;
 };
-
-export const lengthOf = (shots: readonly Shot[]) => shots.reduce((n, s) => n + s.seconds, 0);
-/** The film's second at which each shot begins. */
-export const startsOf = (shots: readonly Shot[]) =>
-	shots.map((_, i) => lengthOf(shots.slice(0, i)));
 
 const soft = (t: number) => t * t * (3 - 2 * t);
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
