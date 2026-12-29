@@ -60,6 +60,11 @@ function fake() {
 		currentTime: 100,
 		destination: {},
 		createGain: () => ({ gain: param, connect: () => {}, disconnect: () => {} }),
+		createAnalyser: () => ({
+			fftSize: 0,
+			connect: () => {},
+			getFloatTimeDomainData: (into: Float32Array) => into.fill(-0.25)
+		}),
 		createBufferSource: () => ({
 			connect: () => {},
 			start: (...how: number[]) => played.push(how),
@@ -119,4 +124,28 @@ test('the picture leans towards the sound, too little to be seen, and keeps up w
 	player.stop();
 	expect(stepped(1, 0.6, true, null)).toBeCloseTo(1.1, 9);
 	expect(stepped(1, 0.6, false, player)).toBe(1);
+});
+
+test('a sound whose clock stands is told as deaf, and not started over and over', () => {
+	const { context, played } = fake();
+	const player = new Player(context as never);
+	player.has([cue], new Map([[HASH, {} as AudioBuffer]]));
+	for (let second = 0; second < 3; second += 0.1) player.follow(second, true);
+	expect(player.deaf).toBe(true);
+	expect(played.length).toBe(1);
+	context.currentTime += 0.1;
+	player.follow(3, true);
+	expect(player.deaf).toBe(false);
+});
+
+test('what was really heard is measured', () => {
+	const { context } = fake();
+	const player = new Player(context as never);
+	expect(player.peak).toBe(0);
+	player.has([cue], new Map([[HASH, {} as AudioBuffer]]));
+	for (let i = 0; i < 40; i++) {
+		context.currentTime += 0.02;
+		player.follow(1 + i * 0.02, true);
+	}
+	expect(player.peak).toBe(0.25);
 });

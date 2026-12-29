@@ -3,6 +3,7 @@
 // sounds opens nothing.
 import { untrack } from 'svelte';
 import { blobUrl } from '../blobs';
+import type { Trace } from '../../../api/shared';
 import { action } from '../data.svelte';
 import type { Clock } from './clock.svelte';
 import { Ear } from './ear';
@@ -11,11 +12,12 @@ import { type Cue, Player } from './sound';
 const TOUCHES = ['pointerup', 'click', 'keydown'] as const;
 /** Milliseconds a film waits for its sounds; then it begins, and they join it. */
 const PATIENCE = 12_000;
+const RATE = 48_000;
 
 /** On an iPhone a film sounds as films do, also when the switch at its side is on silent. */
 function asFilm() {
 	const { audioSession } = navigator as { audioSession?: { type: string } };
-	if (audioSession) audioSession.type = 'playback';
+	if (audioSession && navigator.maxTouchPoints) audioSession.type = 'playback';
 }
 /** The page's: a touch in one film counts for the next. */
 const ear = new Ear(() => {
@@ -29,7 +31,9 @@ async function fetched(hash: string) {
 	if (kept.has(hash)) return;
 	const res = await fetch(await blobUrl(hash));
 	if (!res.ok) throw new Error(`A sound did not arrive (${res.status})`);
-	kept.set(hash, await ear.context.decodeAudioData(await res.arrayBuffer()));
+	// Read apart from the page's sound: one that is left while it reads would never answer.
+	const reads = new OfflineAudioContext(2, 1, RATE);
+	kept.set(hash, await reads.decodeAudioData(await res.arrayBuffer()));
 }
 
 /** `key` changes when the film does. */
@@ -39,6 +43,8 @@ export class Sounding {
 	on = $state(true);
 	/** Whether there is anything to hear. */
 	some = $state(false);
+	/** The browser gives no sound at the moment, though it is on: a touch may bring it. */
+	mute = $state(false);
 	#clock: Clock;
 	#cues: Cue[] = [];
 	#player: Player | undefined;
@@ -56,7 +62,19 @@ export class Sounding {
 		return this.#player?.playing ?? false;
 	}
 	follow(second: number, moving: boolean) {
-		return this.#player?.follow(second, moving && this.on && !document.hidden) ?? 0;
+		const heard = moving && this.on && !document.hidden;
+		const ahead = this.#player?.follow(second, heard) ?? 0;
+		if (this.#player?.deaf && this.#context) ear.lost(this.#context);
+		if (heard) this.mute = this.some && !this.#player?.playing && !this.#fetching.busy;
+		return ahead;
+	}
+	/** How it went, for the report of the run. */
+	went(): Trace['sound'] {
+		if (!this.some) return undefined;
+		const { state = 'none', starts = 0, peak = 0, deaf = false } = this.#player ?? {};
+		const all = new Set(this.#cues.map((c) => c.sound));
+		const here = [...all].filter((h) => kept.has(h)).length;
+		return { state, on: this.on, all: all.size, here, starts, peak, deaf };
 	}
 
 	constructor(clock: Clock, film: () => Shown) {
@@ -87,7 +105,8 @@ export class Sounding {
 	 * for the moment that takes. */
 	async #wake() {
 		const { context } = ear;
-		if (this.#player && context === this.#context && context.state === 'running') return true;
+		const same = this.#player && context === this.#context;
+		if (same && context.state === 'running' && this.#player?.playing) return true;
 		const holds = this.some && !this.#fetching.busy;
 		if (holds) this.#clock.wait(this, true);
 		const awake = await ear.wake();

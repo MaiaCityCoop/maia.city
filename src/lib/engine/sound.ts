@@ -25,6 +25,10 @@ const NEAR = 0.04;
 const FAR = 0.25;
 /** The longest stall after which the picture catches up with a sound that went on. */
 const STALL = 10;
+/** Seconds the film goes on beside a sound that stands before that one counts as lost. */
+const DEAF = 1;
+/** Seconds between two looks at what is heard. */
+const LISTEN = 0.5;
 /** Going silent at once would click. */
 const SOFT = 0.02;
 
@@ -35,9 +39,26 @@ export class Player {
 	#cues: Cue[] = [];
 	#sounds = new Map<string, AudioBuffer>();
 	#playing: Playing | null = null;
+	#ears: AnalyserNode;
+	#wave = new Float32Array(2048);
+	#looked = 0;
+	/** When the sound's own clock last moved, and where the film was then. */
+	#beat = { time: -1, second: 0 };
+	#second = 0;
+	/** Its clock stands although it says it runs: nothing is heard. */
+	deaf = false;
+	/** For who asks how it went: how often it began, and the loudest that came out (1 is full). */
+	starts = 0;
+	peak = 0;
 
 	constructor(context: AudioContext) {
 		this.#context = context;
+		this.#ears = context.createAnalyser();
+		this.#ears.fftSize = this.#wave.length;
+		this.#ears.connect(context.destination);
+	}
+	get state(): string {
+		return this.#context.state;
 	}
 	/** What there is to play. A sound that has not arrived is left out. */
 	has(cues: Cue[], sounds: Map<string, AudioBuffer>) {
@@ -57,6 +78,9 @@ export class Player {
 			this.stop();
 			return 0;
 		}
+		this.#listen(second, currentTime);
+		// Starting anew does not help a clock that stands.
+		if (this.#playing && currentTime === this.#beat.time && second !== this.#beat.second) return 0;
 		const now = this.#playing;
 		const ahead = now ? now.from + currentTime - now.at - second : Infinity;
 		if (Math.abs(ahead) > FAR) {
@@ -67,10 +91,21 @@ export class Player {
 		return Math.abs(ahead) > NEAR ? ahead : 0;
 	}
 
+	#listen(second: number, time: number) {
+		const goes = Math.abs(second - this.#second) > FAR;
+		this.#second = second;
+		if (goes || time !== this.#beat.time) this.#beat = { time, second };
+		this.deaf = Math.abs(second - this.#beat.second) > DEAF;
+		if (!this.#playing || Math.abs(time - this.#looked) < LISTEN) return;
+		this.#looked = time;
+		this.#ears.getFloatTimeDomainData(this.#wave);
+		for (const v of this.#wave) this.peak = Math.max(this.peak, Math.abs(v));
+	}
 	#start(second: number) {
-		const { currentTime, destination, outputLatency = 0 } = this.#context;
+		this.starts++;
+		const { currentTime, outputLatency = 0 } = this.#context;
 		const gain = this.#context.createGain();
-		gain.connect(destination);
+		gain.connect(this.#ears);
 		// Headphones are late by what they say: the sound starts that much further on.
 		const from = second + outputLatency;
 		const sources = this.#cues.flatMap((cue) => this.#cue(cue, from, gain) ?? []);
