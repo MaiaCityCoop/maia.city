@@ -1,6 +1,7 @@
 // The kernel (engine/kernel, Rust on wgpu), loaded once from the site's own files. It is built
 // beside the app and not through its packer, so its types are written here.
 import { resolve } from '$app/paths';
+import { kernelFiles } from './files';
 
 export type Kernel = {
 	part(id: number, corners: Float32Array, faces: Uint32Array): void;
@@ -40,14 +41,15 @@ export type Kernel = {
 	free(): void;
 };
 type Module = {
-	default: () => Promise<unknown>;
+	default: (from: { module_or_path: string }) => Promise<unknown>;
 	Kernel: { open(canvas: HTMLCanvasElement): Promise<Kernel> };
 };
 
 let loaded: Promise<Module> | null = null;
 async function load(): Promise<Module> {
-	const module = (await import(/* @vite-ignore */ `${resolve('/')}engine/kernel.js`)) as Module;
-	await module.default();
+	const { script, wasm } = kernelFiles(resolve('/'), __KERNEL__);
+	const module = (await import(/* @vite-ignore */ script)) as Module;
+	await module.default({ module_or_path: wasm });
 	return module;
 }
 
