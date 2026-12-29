@@ -185,6 +185,18 @@ export const config = {
 	supadata: {
 		baseUrl: 'https://api.supadata.ai/v1'
 	},
+	/**
+	 * Any model of fal.ai, on next only: at most `limitUsd` in `days` days for all runs together,
+	 * raised only here. A file of ours goes to it as a link that ends by itself.
+	 */
+	fal: {
+		apiUrl: 'https://api.fal.ai/v1',
+		queueUrl: 'https://queue.fal.run',
+		limitUsd: 10,
+		days: 30,
+		maxFile: 50 * 1024 * 1024,
+		inputLinkSeconds: 3600
+	},
 	/** Under bun test, a broken invariant throws; while serving it is logged and counted. */
 	strictInvariants: process.env.NODE_ENV === 'test'
 };

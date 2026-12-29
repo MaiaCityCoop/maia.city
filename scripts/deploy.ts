@@ -35,6 +35,8 @@ export const TARGETS = {
 		polar: { server: 'sandbox', org: '838af8c7-f755-41e6-88e1-4a51d55c5293' },
 		/** Runtime settings of the function: name on the function <- name of the GitHub secret. */
 		secrets: { POLAR_API_KEY: 'POLAR_API_KEY', POSTMARK_SERVER_TOKEN: 'POSTMARK_MAIL_KEY' },
+		/** Handed over once they are set; without them what they are for says so. */
+		optional: { FAL_KEY: 'FAL_KEY' },
 		pghost: 'MAIA_NEXT_PGHOST'
 	},
 	live: {
@@ -51,6 +53,7 @@ export const TARGETS = {
 			ZERNIO_WEBHOOK_SECRET: 'ZERNIO_WEBHOOK_SECRET',
 			SUPADATA_API_KEY: 'SUPADATA_API_KEY'
 		},
+		optional: {},
 		pghost: 'MAIA_LIVE_PGHOST'
 	}
 } as const;
@@ -192,6 +195,10 @@ export function runtime(env: Env, settings: Vars = process.env): Vars {
 		const value = settings[secret]?.trim();
 		if (!value) throw Error('Missing secret ' + secret);
 		out[name] = value;
+	}
+	for (const [name, secret] of Object.entries(t.optional)) {
+		const value = settings[secret]?.trim();
+		if (value) out[name] = value;
 	}
 	return out;
 }
