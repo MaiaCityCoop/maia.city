@@ -35,6 +35,8 @@ export class Player {
 	#held: number | null = null;
 	/** The second deck has a track that is to take over. */
 	#next = false;
+	/** The browser paused it when it was to be heard: it needs a touch first. */
+	#refused = false;
 	/** The picture should stand: its sound begins in a moment. */
 	begins = false;
 	/** It was paused by something else than us. */
@@ -65,6 +67,7 @@ export class Player {
 	take(url: string, reach: number) {
 		const [now, other] = this.#decks;
 		this.#next = now.sounds;
+		this.#refused = false;
 		(this.#next ? other : now).take(url, reach);
 		other.muted = true;
 		now.muted = false;
@@ -75,6 +78,7 @@ export class Player {
 		for (const deck of this.#decks) deck.reach = 0;
 	}
 	touched(silence: string) {
+		this.#refused = false;
 		for (const deck of this.#decks) deck.touched(silence);
 	}
 	/** Call for every picture. Answers how many seconds the sound is ahead of it, 0 if that is
@@ -100,9 +104,20 @@ export class Player {
 	/** Both play the same: once the new one is heard it takes over, and nobody notices. */
 	#over(second: number) {
 		const [now, other] = this.#decks;
+		if (this.#refused) {
+			// The one that plays goes on as far as it reaches; then only a touch helps.
+			if (!now.sounds) now.blocked = true;
+			return;
+		}
 		const ready = other.keep(second);
 		if (ready === null && (now.sounds || !other.sounds)) return;
 		other.muted = false;
+		if (other.halted) {
+			other.muted = true;
+			other.stop();
+			this.#refused = true;
+			return;
+		}
 		now.muted = true;
 		now.stop();
 		this.#decks = [other, now];
