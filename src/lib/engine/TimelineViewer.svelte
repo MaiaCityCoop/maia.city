@@ -29,7 +29,8 @@
 	const beside = $derived(cuts.of(viewed.beside));
 	const sound = new Sounding(clock, () => ({
 		key: cut && viewed.manifest?.hash,
-		cues: cut?.cues ?? []
+		cues: cut?.cues ?? [],
+		seconds: cut?.seconds ?? 0
 	}));
 	$effect(() => {
 		clock.length = Math.max(cut?.seconds ?? 0, beside?.seconds ?? 0, 0.1);
@@ -67,8 +68,8 @@
 	{#if sound.error && !whole.on}
 		<p class="error" role="alert">{sound.error}</p>
 	{/if}
-	{#if sound.mute && sound.on && clock.playing && !whole.on}
-		<p class="text-sm" role="status">Your browser is holding the sound back. Tap anywhere.</p>
+	{#if sound.late && sound.on && clock.playing && !whole.on}
+		<p class="text-sm" role="status">The sound is still on its way.</p>
 	{/if}
 	{#if !whole.on && cut}
 		<Lanes {cut} {clock} />

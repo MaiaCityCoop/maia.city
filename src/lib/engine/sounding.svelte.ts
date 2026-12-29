@@ -1,96 +1,96 @@
-// The sound of the film in view: fetched once, played with its clock, and on or off for whoever
-// watches. The film waits for it: what sounds at its beginning would only be missed. A film without
-// sounds opens nothing.
+// The sound of the film in view: streamed in the order it is needed, mixed here into one track, and
+// played with the film's clock. The beginning is there first and the film goes; the rest joins it
+// while it plays. A film without sounds opens nothing.
 import { untrack } from 'svelte';
-import { blobUrl } from '../blobs';
 import type { Trace } from '../../../api/shared';
 import { action } from '../data.svelte';
 import type { Clock } from './clock.svelte';
-import { Ear } from './ear';
+import { gathered } from './heard';
+import { head, mixed } from './mix';
 import { type Cue, Player } from './sound';
 
 const TOUCHES = ['pointerup', 'click', 'keydown'] as const;
-/** Milliseconds a film waits for its sounds; then it begins, and they join it. */
+/** Milliseconds a film waits for its first sounds; then it begins, and they join it. */
 const PATIENCE = 12_000;
-const RATE = 48_000;
-
-/** On an iPhone a film sounds as films do, also when the switch at its side is on silent. */
-function asFilm() {
-	const { audioSession } = navigator as { audioSession?: { type: string } };
-	if (audioSession && navigator.maxTouchPoints) audioSession.type = 'playback';
-}
-/** The page's: a touch in one film counts for the next. */
-const ear = new Ear(() => {
-	asFilm();
-	return new AudioContext();
-});
-/** What was fetched, by its hash; a sound is the same in every version. */
-const kept = new Map<string, AudioBuffer>();
-
-async function fetched(hash: string) {
-	if (kept.has(hash)) return;
-	const res = await fetch(await blobUrl(hash));
-	if (!res.ok) throw new Error(`A sound did not arrive (${res.status})`);
-	// Read apart from the page's sound: one that is left while it reads would never answer.
-	const reads = new OfflineAudioContext(2, 1, RATE);
-	kept.set(hash, await reads.decodeAudioData(await res.arrayBuffer()));
-}
+/** Seconds of the film whose sounds come first, and next; then all the others. */
+const FIRST = [10, 45];
 
 /** `key` changes when the film does. */
-type Shown = { key: string | undefined; cues: Cue[] };
+type Shown = { key: string | undefined; cues: Cue[]; seconds: number };
+
+/** The page's: a touch in one film counts for the next. */
+let page: { player: Player; silence: string } | undefined;
+function opened() {
+	page ??= {
+		player: new Player(() => new Audio()),
+		silence: URL.createObjectURL(new Blob([head(400), new Uint8Array(400)], { type: 'audio/wav' }))
+	};
+	return page;
+}
 
 export class Sounding {
 	on = $state(true);
 	/** Whether there is anything to hear. */
 	some = $state(false);
-	/** The browser gives no sound at the moment, though it is on: a touch may bring it. */
-	mute = $state(false);
+	/** What should sound now has not arrived yet. */
+	late = $state(false);
 	#clock: Clock;
 	#cues: Cue[] = [];
-	#player: Player | undefined;
-	#context: AudioContext | undefined;
+	#here = new Map<string, AudioBuffer>();
+	#arrived = 0;
+	#peak = 0;
+	#urls: string[] = [];
+	#gone = false;
 
-	// One that did not arrive is asked for once more; the others play in any case.
-	readonly #fetching = action(async (hashes: string[]) => {
-		const all = await Promise.allSettled(hashes.map((h) => fetched(h).catch(() => fetched(h))));
-		const lost = all.find((r) => r.status === 'rejected');
-		if (lost) throw lost.reason;
-	});
+	readonly #fetching = action((hashes: string[]) => gathered(hashes, this.#here));
 	readonly error = $derived(this.#fetching.error);
 
 	get playing() {
-		return this.#player?.playing ?? false;
+		return this.some && (page?.player.playing ?? false);
+	}
+	get begins() {
+		return this.some && (page?.player.begins ?? false);
 	}
 	follow(second: number, moving: boolean) {
+		if (!this.some) return 0;
+		const { player } = opened();
 		const heard = moving && this.on && !document.hidden;
-		const ahead = this.#player?.follow(second, heard) ?? 0;
-		if (this.#player?.deaf && this.#context) ear.lost(this.#context);
-		if (heard) this.mute = this.some && !this.#player?.playing && !this.#fetching.busy;
+		const ahead = player.follow(second, heard);
+		if (heard) {
+			this.late = !player.has(second) && this.#fetching.busy;
+			// A film never runs on in silence. A browser that wants a touch first gets it with Play, and
+			// what pauses the sound, as a key for media does, pauses the film.
+			if (player.halted || player.blocked) this.#clock.playing = false;
+		}
 		return ahead;
 	}
 	/** How it went, for the report of the run. */
 	went(): Trace['sound'] {
 		if (!this.some) return undefined;
-		const { state = 'none', starts = 0, peak = 0, deaf = false } = this.#player ?? {};
-		const all = new Set(this.#cues.map((c) => c.sound));
-		const here = [...all].filter((h) => kept.has(h)).length;
-		return { state, on: this.on, all: all.size, here, starts, peak, deaf };
+		const { player } = opened();
+		const state = player.blocked ? 'blocked' : player.playing ? 'playing' : 'stands';
+		const all = new Set(this.#cues.map((c) => c.sound)).size;
+		const { starts, deaf } = player;
+		return { state, on: this.on, all, here: this.#arrived, starts, peak: this.#peak, deaf };
 	}
 
 	constructor(clock: Clock, film: () => Shown) {
 		this.#clock = clock;
-		const touched = () => void this.#wake(true);
+		const touched = () => {
+			const { player, silence } = opened();
+			player.touched(silence);
+		};
 		$effect(() => {
 			clock.sound = this;
-			// Coming back needs no touch where there was one before.
-			const seen = () => (document.hidden ? this.#player?.stop() : void this.#wake(false));
+			const hidden = () => document.hidden && page?.player.stop();
 			for (const touch of TOUCHES) document.addEventListener(touch, touched);
-			document.addEventListener('visibilitychange', seen);
+			document.addEventListener('visibilitychange', hidden);
 			return () => {
+				this.#gone = true;
 				clock.sound = null;
 				for (const touch of TOUCHES) document.removeEventListener(touch, touched);
-				document.removeEventListener('visibilitychange', seen);
-				this.#player?.stop();
+				document.removeEventListener('visibilitychange', hidden);
+				this.#empty();
 				clock.wait(this, false);
 			};
 		});
@@ -101,49 +101,42 @@ export class Sounding {
 		});
 	}
 
-	/** Any touch opens the page's sound, even before a film with sounds is there. The film stands
-	 * for the moment that takes. Playing on after a stand always opens a new one: what stood may be
-	 * silent. */
-	async #wake(hand: boolean) {
-		const { context } = ear;
-		const same = this.#player && context === this.#context;
-		if (same && context.state === 'running' && this.#player?.playing) return true;
-		if (hand && this.on && same && this.#player?.starts && !this.#player.playing) ear.fresh();
-		const holds = this.some && !this.#fetching.busy;
-		if (holds) this.#clock.wait(this, true);
-		const awake = await ear.wake();
-		if (awake || (hand && ear.context !== this.#context)) this.#tune();
-		if (holds && !this.#fetching.busy) this.#clock.wait(this, false);
-		return awake;
-	}
-	/** The player on the page's sound of now, with the cues of now. */
-	#tune() {
-		if (!this.#player || this.#context !== ear.context) {
-			this.#player?.stop();
-			this.#context = ear.context;
-			this.#player = new Player(ear.context);
-		}
-		this.#player.has(this.#cues, kept);
+	#empty() {
+		page?.player.empty();
+		for (const url of this.#urls) URL.revokeObjectURL(url);
+		this.#urls = [];
 	}
 
 	async #take(key: string, film: () => Shown) {
-		this.#cues = film().cues;
-		this.some = this.#cues.length > 0;
-		if (!this.some) {
-			this.#player?.has([], kept);
-			return this.#clock.wait(this, false);
-		}
+		const { cues, seconds } = film();
+		const old = () => this.#gone || film().key !== key;
+		this.#empty();
+		this.#cues = [...cues].sort((a, b) => a.at - b.at);
+		this.some = cues.length > 0;
+		this.#arrived = 0;
+		if (!this.some) return this.#clock.wait(this, false);
 		this.#clock.wait(this, true);
 		const late = setTimeout(() => this.#clock.wait(this, false), PATIENCE);
-		const [, awake] = await Promise.all([
-			this.#fetching.run([...new Set(this.#cues.map((c) => c.sound))]),
-			ear.wake()
-		]);
-		clearTimeout(late);
-		if (film().key !== key) return;
-		this.#tune();
-		// No hand has touched the page yet: the film stands at its beginning, and Play is the touch.
-		if (!awake && this.on) this.#clock.playing = false;
-		this.#clock.wait(this, false);
+		try {
+			for (const reach of [...FIRST.filter((s) => s < seconds), seconds]) {
+				const now = this.#cues.filter((c) => c.at < reach);
+				await this.#fetching.run(now.map((c) => c.sound));
+				if (old()) return;
+				this.#arrived = this.#here.size;
+				const { file, peak } = await mixed(now, reach, this.#here);
+				if (old()) return;
+				this.#peak = Math.max(this.#peak, peak);
+				const url = URL.createObjectURL(file);
+				this.#urls.push(url);
+				opened().player.take(url, reach);
+				this.#clock.wait(this, false);
+			}
+		} finally {
+			clearTimeout(late);
+			if (!old()) {
+				this.#here = new Map();
+				this.#clock.wait(this, false);
+			}
+		}
 	}
 }
