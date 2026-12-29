@@ -1,8 +1,6 @@
 // The engine's documents: one way to version all of them, on Loro's graph kept in Postgres.
 import { expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
-import { ABI } from '../api/engine/compiler';
-import { blobHash } from '../api/ops/blob-store';
+import { type Compile, useCompiler } from '../api/engine/sabi';
 import { useLocal } from './helpers/local';
 
 const local = useLocal('engine');
@@ -192,23 +190,53 @@ test('a manifest holds all it links to under one hash, and what became of the so
 	expect(other.hash).not.toBe(first.hash);
 	expect(first.docs['set-c@main'].version).toBe(version);
 
-	await run('engine.built', { source: build.source, log: 'error: no' });
-	expect((await run('engine.load', { id: 'asset-c' })).docs['set-c@main'].build).toMatchObject({
-		ok: false,
-		log: 'error: no'
-	});
-	const head = [0, 0x61, 0x73, 0x6d, 1, 0, 0, 0];
-	const memory = [5, 3, 1, 0, 1, 7, 10, 1, 6, 109, 101, 109, 111, 114, 121, 2, 0];
-	const base64 = (bytes: number[]) => Buffer.from(bytes).toString('base64');
-	const imports = [1, 4, 1, 0x60, 0, 0, 2, 7, 1, 1, 97, 1, 98, 0, 0];
-	for (const bytes of [[1, 2, 3], head, [...head, ...imports, ...memory]])
-		await expect(
-			run('engine.built', { source: build.source, base64: base64(bytes) })
-		).rejects.toThrow('not a program');
-	await run('engine.built', { source: build.source, base64: base64([...head, ...memory]) });
-	const done = await run('engine.load', { id: 'asset-c' });
-	expect(done.docs['set-c@main'].build).toMatchObject({ ok: true, url: expect.any(String) });
-	expect(done.hash).not.toBe(first.hash);
+	const compiled = async (id: string, compile: Compile) => {
+		await run('engine.create', {
+			...{ id, kind: 'program', title: id, data: program },
+			files: { 'src/lib.rs': `// ${id}` }
+		});
+		useCompiler(compile);
+		return run('engine.build', { id });
+	};
+	try {
+		const wrong = await compiled('wrong-c', async () => ({ wasm: null, log: 'error: no' }));
+		expect(wrong).toMatchObject({ ok: false, url: null, log: 'error: no' });
+		const head = [0, 0x61, 0x73, 0x6d, 1, 0, 0, 0];
+		const memory = [5, 3, 1, 0, 1, 7, 10, 1, 6, 109, 101, 109, 111, 114, 121, 2, 0];
+		const imports = [1, 4, 1, 0x60, 0, 0, 2, 7, 1, 1, 97, 1, 98, 0, 0];
+		const bad = [[1, 2, 3], head, [...head, ...imports, ...memory]];
+		for (const [i, bytes] of bad.entries()) {
+			const wasm = new Uint8Array(bytes);
+			const got = await compiled(`bad-${i}`, async () => ({ wasm, log: '' }));
+			expect(got).toMatchObject({ ok: false, log: expect.stringContaining('not a program') });
+		}
+
+		// The compiler that breaks says nothing about the program: it may be tried again.
+		useCompiler(() => Promise.reject(new Error('killed')));
+		await expect(run('engine.build', { id: 'set-c' })).rejects.toThrow('killed');
+		let times = 0;
+		useCompiler(async (rust) => {
+			expect(rust).toEqual({ 'src/lib.rs': RUST });
+			times++;
+			return { wasm: new Uint8Array([...head, ...memory]), log: '' };
+		});
+		const both = await Promise.all([1, 2].map(() => run('engine.build', { id: 'set-c' })));
+		expect(both[0]).toMatchObject({ ok: true, source: build.source, url: expect.any(String) });
+		expect((await run('engine.build', { id: 'set-c' })).hash).toBe(both[1].hash);
+		expect(times).toBe(1);
+		const done = await run('engine.load', { id: 'asset-c' });
+		expect(done.docs['set-c@main'].build.ok).toBe(true);
+		expect(done.hash).not.toBe(first.hash);
+
+		await local.sql(
+			`INSERT INTO engine_build (source, compiler, created_by) SELECT 's' || n, 'c', 'u' FROM generate_series(1, 200) n`
+		);
+		const capped = compiled('late-c', async () => ({ wasm: null, log: '' }));
+		await expect(capped).rejects.toThrow('busy');
+		await local.sql(`DELETE FROM engine_build WHERE compiler = 'c'`);
+	} finally {
+		useCompiler(null);
+	}
 });
 
 test('what a kind must say is checked before its branch moves', async () => {
@@ -224,15 +252,13 @@ test('what a kind must say is checked before its branch moves', async () => {
 test('the compiler is taken from its release, and only as it was published', async () => {
 	const { useNetwork } = await import('../api/services/transport');
 	useNetwork(async () => new Response('something else'));
+	await rust('set-e');
+	await run('engine.edit', { id: 'set-e', message: 'New', files: { 'src/lib.rs': '// e' } });
 	try {
-		await expect(run('engine.compiler', { file: 'emit.wasm.gz' })).rejects.toThrow('not the file');
+		await expect(run('engine.build', { id: 'set-e' })).rejects.toThrow('not the file');
 	} finally {
 		useNetwork(null);
 	}
-});
-
-test('the door in every program is the one its builds are kept under', () => {
-	expect(blobHash(readFileSync('engine/abi/abi.rs'))).toBe(ABI);
 });
 
 test('only admins reach the engine', async () => {

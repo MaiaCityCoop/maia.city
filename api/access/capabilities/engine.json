@@ -3,12 +3,8 @@
 		"description": "A new branch of an engine document, or a fixed name for one version",
 		"groups": ["admin"]
 	},
-	"engine.built": {
-		"description": "What became of compiling a program's source",
-		"groups": ["admin"]
-	},
-	"engine.compiler": {
-		"description": "Links to the engine's compiler, fetched into our own storage once",
+	"engine.build": {
+		"description": "Compile a program's source on the server, once",
 		"groups": ["admin"]
 	},
 	"engine.create": {

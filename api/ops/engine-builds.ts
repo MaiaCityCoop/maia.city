@@ -1,18 +1,9 @@
 // Playing the engine's documents: one manifest with everything a page needs, each document at its
-// exact version, and what a program's Rust was compiled to. Compiling itself is the browser's:
-// whoever first opens a new source builds it (api/engine/compiler.ts) and the result is kept for
-// everyone after.
+// exact version, and what a program's Rust was compiled to. Compiling is this server's alone
+// (api/engine/sabi.ts), once for each source; the result is kept for everyone.
 import { createHash } from 'node:crypto';
 import * as z from 'zod';
-import {
-	ASSETS,
-	COMPILER,
-	contentAt,
-	isProgram,
-	linksIn,
-	RELEASE_URL,
-	sourceHash
-} from '../engine';
+import { ASSETS, COMPILER, compile, contentAt, isProgram, linksIn, sourceHash } from '../engine';
 import { egress } from '../services';
 import { linkKey, type Link, type Loaded, MAIN, type Manifest } from '../shared';
 import { blobHash, storeBlob } from './blob-store';
@@ -23,7 +14,8 @@ import { defineOp, OpError, type OpContext } from './registry';
 const LINK_SECONDS = 600;
 /** The most documents one manifest may name. */
 const MOST = 100;
-const HASH = z.string().regex(/^[0-9a-f]{64}$/);
+/** The most programs compiled in a day: each costs some seconds of a function. */
+const MOST_A_DAY = 200;
 
 async function buildOf(ctx: OpContext, files: Record<string, string>): Promise<Loaded['build']> {
 	const source = sourceHash(files);
@@ -36,6 +28,47 @@ async function buildOf(ctx: OpContext, files: Record<string, string>): Promise<L
 	const url = hash ? await ctx.files.downloadUrl(`blobs/${hash}`, LINK_SECONDS) : null;
 	return { source, ok: row ? !!hash : null, hash, url, log: row?.log ?? '' };
 }
+
+/** One file of the compiler: from our own storage, the first time in an environment from its release. */
+async function compilerFile(ctx: OpContext, { url, sha256 }: (typeof ASSETS)[number]) {
+	const place = `engine/compiler/${sha256}`;
+	const file = url.split('/').pop()!;
+	const kept = await ctx.files.get(place);
+	if (kept) return [file, kept] as const;
+	const res = await egress('sabi', url);
+	if (!res.ok) throw new Error(`the compiler's release answered ${res.status} for ${file}`);
+	const bytes = new Uint8Array(await res.arrayBuffer());
+	if (createHash('sha256').update(bytes).digest('hex') !== sha256)
+		throw new Error(`${file} is not the file its release names`);
+	await ctx.files.put(place, bytes, 'application/octet-stream');
+	return [file, bytes] as const;
+}
+
+/** Compiles a source that nobody has, and keeps what became of it. */
+async function build(ctx: OpContext, source: string, files: Record<string, string>) {
+	const [{ n }] = await ctx.db.query<{ n: number }>(
+		"SELECT count(*)::int AS n FROM engine_build WHERE created_at > now() - interval '1 day'"
+	);
+	if (n >= MOST_A_DAY) throw new OpError(400, `busy: ${MOST_A_DAY} programs were compiled today`);
+	const rust = Object.fromEntries(Object.entries(files).filter(([path]) => path.endsWith('.rs')));
+	const all = () => Promise.all(ASSETS.map((asset) => compilerFile(ctx, asset)));
+	const { wasm, log } = await compile(rust, async () => new Map(await all()));
+	const fits = wasm && (await isProgram(wasm));
+	const hash = fits ? await storeBlob(ctx, wasm, 'application/wasm') : null;
+	await ctx.db.query(
+		`INSERT INTO engine_build (source, compiler, wasm_hash, log, created_by)
+		 VALUES ($1, $2, $3, $4, $5) ON CONFLICT (source, compiler) DO NOTHING`,
+		[
+			source,
+			COMPILER,
+			hash,
+			wasm && !fits ? 'It is not a program: it has imports, or no memory.' : log,
+			ctx.user.id
+		]
+	);
+}
+/** What this process compiles now, by source: whoever asks for the same waits for the same. */
+const building = new Map<string, Promise<void>>();
 
 async function load(ctx: OpContext, id: string, at: string): Promise<Loaded> {
 	const doc = await readDoc(ctx, id);
@@ -63,7 +96,7 @@ export const engineBuildOps = [
 		name: 'engine.load',
 		kind: 'query',
 		description:
-			'A document with everything it links to, each at its exact version, under one hash that names the whole. For a program: whether its Rust compiled (build.ok; null: nobody has opened it yet) and what the compiler said (build.log). `with` shows some of the documents at another branch or version than their links say, by id: the way to try a branch out without changing anything.',
+			'A document with everything it links to, each at its exact version, under one hash that names the whole. For a program: whether its Rust compiled (build.ok; null: not compiled yet, see engine.build) and what the compiler said (build.log). `with` shows some of the documents at another branch or version than their links say, by id: the way to try a branch out without changing anything.',
 		input: z.object({
 			id: z.string().max(63),
 			at: z.string().max(80).default(MAIN),
@@ -87,59 +120,25 @@ export const engineBuildOps = [
 		}
 	}),
 	defineOp({
-		name: 'engine.built',
+		name: 'engine.build',
 		kind: 'mutation',
 		description:
-			"Keep what compiling a program's source gave: its WASM (base64), or without it why it failed (log). Refused when the module asks for anything from outside. The page that compiles calls this.",
-		input: z.object({
-			source: HASH,
-			base64: z.string().optional(),
-			log: z.string().max(20_000).default('')
-		}),
-		run: async (ctx, { source, base64, log }) => {
-			let hash: string | null = null;
-			if (base64 !== undefined) {
-				const bytes = new Uint8Array(Buffer.from(base64, 'base64'));
-				if (!(await isProgram(bytes)))
-					throw new OpError(400, 'bad_input: not a program: it has imports, or no memory');
-				hash = await storeBlob(ctx, bytes, 'application/wasm');
-			}
-			await ctx.db.query(
-				`INSERT INTO engine_build (source, compiler, wasm_hash, log, created_by)
-				 VALUES ($1, $2, $3, $4, $5)
-				 ON CONFLICT (source, compiler) DO UPDATE SET wasm_hash = $3, log = $4
-				 WHERE engine_build.wasm_hash IS NULL`,
-				[source, COMPILER, hash, log, ctx.user.id]
-			);
-			return { hash };
-		}
-	}),
-	defineOp({
-		name: 'engine.compiler',
-		kind: 'mutation',
-		description:
-			"Links to the engine's compiler (Sabi, pinned), by file. The first call in an environment fetches it from its release, checks it and keeps it in our own storage.",
-		input: z.object({ file: z.enum(ASSETS.map((a) => a.file)) }),
-		run: async (ctx, { file }) => {
-			const asset = ASSETS.find((a) => a.file === file)!;
-			const place = `engine/compiler/${asset.sha256}`;
-			const [kept] = await ctx.db.query('SELECT 1 FROM engine_compiler WHERE sha256 = $1', [
-				asset.sha256
-			]);
-			if (!kept) {
-				const res = await egress('sabi', `${RELEASE_URL}/${file}`);
-				if (!res.ok) throw new Error(`the compiler's release answered ${res.status} for ${file}`);
-				const bytes = new Uint8Array(await res.arrayBuffer());
-				if (createHash('sha256').update(bytes).digest('hex') !== asset.sha256)
-					throw new Error(`${file} is not the file its release names`);
-				await ctx.files.put(place, bytes, 'application/octet-stream');
-				await ctx.db.query(
-					'INSERT INTO engine_compiler (sha256, file) VALUES ($1, $2) ON CONFLICT DO NOTHING',
-					[asset.sha256, file]
+			"Compile a version of a program's Rust (some 5 to 15 seconds) and keep the result for everyone; what is compiled already is answered at once. ok false: it does not compile, and log is what the compiler said. Call it after you create or edit a program, so nobody who opens it has to wait. A shade program has nothing to compile.",
+		input: z.object({ id: z.string().max(63), at: z.string().max(80).default(MAIN) }),
+		run: async (ctx, { id, at }) => {
+			const doc = await readDoc(ctx, id);
+			const { files } = contentAt(doc.graph, versionAt(doc, at));
+			const known = await buildOf(ctx, files);
+			if (!known) throw new OpError(400, `bad_input: ${id} has no Rust to compile`);
+			if (known.ok !== null) return known;
+			const { source } = known;
+			if (!building.has(source))
+				building.set(
+					source,
+					build(ctx, source, files).finally(() => building.delete(source))
 				);
-			}
-			const url = await ctx.files.downloadUrl(place, LINK_SECONDS);
-			return { url, key: asset.key, size: asset.size };
+			await building.get(source);
+			return (await buildOf(ctx, files))!;
 		}
 	})
 ];
