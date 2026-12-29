@@ -1,4 +1,8 @@
 {
+	"engine.archive": {
+		"description": "Put an engine document away, or bring it back",
+		"groups": ["admin"]
+	},
 	"engine.branch": {
 		"description": "A new branch of an engine document, or a fixed name for one version",
 		"groups": ["admin"]
@@ -53,6 +57,10 @@
 	},
 	"engine.runs": {
 		"description": "How runs of an engine document went on real devices",
+		"groups": ["admin"]
+	},
+	"engine.sound": {
+		"description": "Keep a sound that was made for a film",
 		"groups": ["admin"]
 	}
 }

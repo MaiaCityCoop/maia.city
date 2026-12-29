@@ -294,3 +294,17 @@ test('a document can be called something else, and nothing but its title changes
 	const ask = { id: 'film-nowhere', title: 'Nobody' };
 	await expect(run('engine.rename', ask)).rejects.toThrow('not_found');
 });
+
+test('a document put away is out of the list, still plays, and comes back', async () => {
+	await film('film-old');
+	const listed = async (input: object = {}) =>
+		(await run('engine.docs', { kind: 'timeline', ...input })).some(
+			(d: { id: string }) => d.id === 'film-old'
+		);
+	await run('engine.archive', { id: 'film-old' });
+	expect([await listed(), await listed({ archived: true })]).toEqual([false, true]);
+	expect((await run('engine.read', { id: 'film-old' })).title).toBe('A film');
+	await run('engine.archive', { id: 'film-old', archived: false });
+	expect([await listed(), await listed({ archived: true })]).toEqual([true, false]);
+	await expect(run('engine.archive', { id: 'film-nowhere' })).rejects.toThrow('not_found');
+});

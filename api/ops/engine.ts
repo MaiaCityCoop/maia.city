@@ -33,19 +33,24 @@ export const engineOps = [
 		name: 'engine.docs',
 		kind: 'query',
 		description:
-			"The engine's documents with their branches: program (Rust or WGSL), asset (a program with its settings and materials), world, timeline (shots of a world)." +
+			"The engine's documents with their branches: program (Rust or WGSL), asset (a program with its settings and materials), world, timeline (shots of a world). archived: true lists those put away instead." +
 			PAGING(200),
-		input: z.object({ kind: z.enum(DOC_KINDS).optional(), ...paged(200, 500) }),
-		run: (ctx, { kind, limit, cursor }) =>
+		input: z.object({
+			kind: z.enum(DOC_KINDS).optional(),
+			archived: z.boolean().default(false),
+			...paged(200, 500)
+		}),
+		run: (ctx, { kind, archived, limit, cursor }) =>
 			ctx.db.query<DocRow>(
 				`SELECT d.id, d.kind, d.title, (
 				   SELECT json_agg(json_build_object('name', r.name, 'version', r.version,
 				     'fixed', r.fixed, 'updated_at', r.updated_at)
 				     ORDER BY r.name = 'main' DESC, r.updated_at DESC, r.name)
 				   FROM engine_ref r WHERE r.doc_id = d.id) AS refs
-				 FROM engine_doc d WHERE $1::text IS NULL OR d.kind = $1
+				 FROM engine_doc d WHERE ($1::text IS NULL OR d.kind = $1)
+				   AND (d.archived_at IS NOT NULL) = $4
 				 ORDER BY d.kind, d.id LIMIT $2 OFFSET $3`,
-				[kind ?? null, limit, offsetOf(cursor)]
+				[kind ?? null, limit, offsetOf(cursor), archived]
 			)
 	}),
 	defineOp({
@@ -210,6 +215,21 @@ export const engineOps = [
 		run: (ctx, input) =>
 			change(ctx, input.id, async (q) => {
 				await q('UPDATE engine_doc SET title = $2 WHERE id = $1', [input.id, input.title]);
+				return { id: input.id };
+			})
+	}),
+	defineOp({
+		name: 'engine.archive',
+		kind: 'mutation',
+		description:
+			'Puts a document away: it leaves the lists, and nothing of it is lost. What links to it still plays, and archived: false brings it back.',
+		input: z.object({ id, archived: z.boolean().default(true) }),
+		run: (ctx, input) =>
+			change(ctx, input.id, async (q) => {
+				await q('UPDATE engine_doc SET archived_at = CASE WHEN $2 THEN now() END WHERE id = $1', [
+					input.id,
+					input.archived
+				]);
 				return { id: input.id };
 			})
 	}),

@@ -6,8 +6,9 @@
 	import EngineView from './EngineView.svelte';
 	import { type FilmData, lengthOf, momentAt } from './film';
 	import Lanes from './Lanes.svelte';
-	import { dataOf, linked, type WorldData } from './scene';
+	import { dataOf, lightsOf, linked, type WorldData } from './scene';
 	import Says from './Says.svelte';
+	import { Sounding } from './sounding.svelte';
 	import type { Stage } from './stage';
 	import Transport from './Transport.svelte';
 	import Viewport from './Viewport.svelte';
@@ -23,6 +24,7 @@
 	const filmOf = (m: Manifest) => dataOf<FilmData>(m.docs[m.root]);
 	const shots = $derived(viewed.manifest ? filmOf(viewed.manifest).shots : []);
 	const beside = $derived(viewed.beside ? filmOf(viewed.beside).shots : []);
+	const sound = new Sounding(clock, () => ({ key: viewed.manifest?.hash, shots }));
 	$effect(() => {
 		clock.length = Math.max(lengthOf(shots), lengthOf(beside), 0.1);
 	});
@@ -48,8 +50,12 @@
 			<Says {manifest} film={filmOf(manifest)} second={clock.second} />
 		</Viewport>
 	{/snippet}
-	<Transport {clock} {whole} what="the film" />
+	<Transport {clock} {whole} {sound} what="the film" />
+	{#if sound.error && !whole.on}
+		<p class="error" role="alert">{sound.error}</p>
+	{/if}
 	{#if !whole.on && viewed.manifest}
-		<Lanes film={filmOf(viewed.manifest)} {clock} />
+		{@const film = filmOf(viewed.manifest)}
+		<Lanes {film} {clock} lights={lightsOf(viewed.manifest, film.world)} />
 	{/if}
 </EngineView>

@@ -4,9 +4,15 @@
 	import { playtime } from '../format';
 	import Icon from '../Icon.svelte';
 	import type { Clock } from './clock.svelte';
+	import type { Sounding } from './sounding.svelte';
 	import type { Whole } from './whole.svelte';
 
-	let { clock, what, whole }: { clock: Clock; what: string; whole: Whole } = $props();
+	let {
+		clock,
+		what,
+		whole,
+		sound
+	}: { clock: Clock; what: string; whole: Whole; sound?: Sounding } = $props();
 
 	function seek(second: number) {
 		clock.playing = false;
@@ -34,6 +40,16 @@
 		oninput={(e) => seek(e.currentTarget.valueAsNumber)}
 	/>
 	<span class="text-sm time">{playtime(clock.second)} / {playtime(clock.length)}</span>
+	{#if sound?.some}
+		<button
+			type="button"
+			class="control"
+			aria-label={sound.on ? 'Sound off' : 'Sound on'}
+			onclick={() => (sound.on = !sound.on)}
+		>
+			<Icon name={sound.on ? 'sound' : 'silent'} size={18} />
+		</button>
+	{/if}
 	<button
 		type="button"
 		class="control"
@@ -47,7 +63,9 @@
 <style>
 	.transport {
 		display: grid;
-		grid-template-columns: auto minmax(0, 1fr) auto auto;
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		grid-auto-flow: column;
+		grid-auto-columns: auto;
 		align-items: center;
 		gap: var(--space-3);
 	}

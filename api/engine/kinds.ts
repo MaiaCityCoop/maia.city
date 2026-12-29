@@ -1,7 +1,7 @@
 // What each kind of document must say, checked before a branch moves to it. The engine reads only
 // this; whatever else a document's data holds is kept and shown, not obeyed.
 import * as z from 'zod';
-import type { Content, DocKind, Link } from '../shared';
+import { type Content, type DocKind, type Link, SOUND_LANES } from '../shared';
 import { OpError } from '../ops/registry';
 
 const name = z.string().regex(/^[a-z][a-z0-9_]{0,40}$/, 'a name: a-z, 0-9 and _');
@@ -15,7 +15,9 @@ const dial = z.object({
 	min: z.number(),
 	max: z.number(),
 	step: z.number().positive(),
-	value: z.number()
+	value: z.number(),
+	/** A look's: the light it belongs to ("Candles"). A film's lanes show each light by itself. */
+	light: z.string().min(1).max(24).optional()
 });
 const material = z.object({ shader: link, params: params.default({}) });
 
@@ -26,6 +28,22 @@ const light = z.strictObject({
 	sky: z.strictObject({ strength: n }).optional(),
 	/** Settings of the world's look, by name. */
 	look: params.optional()
+});
+
+/** What sounds in a shot, from a second of it on; it may go on past its end, as music does. */
+const sound = z.object({
+	id: z.string(),
+	lane: z.enum(SOUND_LANES),
+	/** The BLAKE3 hash that engine.sound answered. */
+	sound: z.string().regex(/^[0-9a-f]{64}$/, 'the hash of a kept sound (engine.sound)'),
+	title: z.string().max(200),
+	at: n.min(0),
+	seconds: n.positive().max(600),
+	/** Where in the sound it begins, how loud it is, and how long it comes and goes. */
+	skip: n.min(0).optional(),
+	volume: n.min(0).max(2).optional(),
+	in: n.min(0).optional(),
+	out: n.min(0).optional()
 });
 
 const KINDS = {
@@ -126,7 +144,8 @@ const KINDS = {
 							text: z.string().max(200)
 						})
 					)
-					.default([])
+					.default([]),
+				sounds: z.array(sound).default([])
 			})
 		)
 	})

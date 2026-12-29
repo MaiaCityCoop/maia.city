@@ -5,9 +5,9 @@
 	import { playtime } from '../format';
 	import type { Clock } from './clock.svelte';
 	import { type FilmData, lengthOf, momentAt } from './film';
-	import { lanesOf, stepOf } from './lanes';
+	import { lanesOf, type Lights, stepOf } from './lanes';
 
-	let { film, clock }: { film: FilmData; clock: Clock } = $props();
+	let { film, clock, lights }: { film: FilmData; clock: Clock; lights: Lights } = $props();
 
 	/** Pixels a second: at first the whole film, or as much of it as can be read. */
 	const LEAST = 10;
@@ -18,7 +18,7 @@
 	const long = $derived(Math.max(lengthOf(film.shots), 0.1));
 	const fit = $derived(wide / long);
 	const scale = $derived(picked ?? Math.max(fit, LEAST));
-	const lanes = $derived(lanesOf(film));
+	const lanes = $derived(lanesOf(film, lights));
 	const step = $derived(stepOf(scale));
 	const marks = $derived(Array.from({ length: Math.ceil(long / step) }, (_, i) => i * step));
 	const head = $derived(Math.min(clock.second, long) * scale);
@@ -70,7 +70,7 @@
 				{/each}
 			</div>
 			{#each lanes as lane (lane.id)}
-				<div class="lane {lane.id}" role="group" aria-label={lane.name}>
+				<div class="lane {lane.kind}" role="group" aria-label={lane.name}>
 					{#each lane.clips as clip (clip.id)}
 						<button
 							type="button"
@@ -186,6 +186,9 @@
 	}
 	.subtitles .clip {
 		--tint: color-mix(in srgb, var(--voice, var(--pale)) 75%, var(--ink));
+	}
+	.sound .clip {
+		--tint: var(--ink-lift);
 	}
 	.speed .clip {
 		--tint: var(--coral);

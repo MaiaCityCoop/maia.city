@@ -3,7 +3,14 @@
 import { linkKey, type Link, type Loaded, type Manifest } from '../../../api/shared';
 import { PLACE } from './program';
 
-export type Dial = { label: string; min: number; max: number; step: number; value: number };
+export type Dial = {
+	label: string;
+	min: number;
+	max: number;
+	step: number;
+	value: number;
+	light?: string;
+};
 export type ProgramData = {
 	type: 'grow' | 'step' | 'shade' | 'gate' | 'look' | 'say';
 	params: Record<string, Dial>;
@@ -51,6 +58,15 @@ export const settings = (program: Loaded, own: Record<string, number>) =>
 			.sort(([a], [b]) => (a < b ? -1 : 1))
 			.map(([name, dial]) => [name, own[name] ?? dial.value])
 	);
+
+/** Which light each setting of a world's look belongs to, as the look says itself. */
+export function lightsOf(m: Manifest, world: Link): Record<string, string> {
+	const { look } = dataOf<WorldData>(linked(m, world));
+	const dials = look ? dataOf<ProgramData>(linked(m, look.shader)).params : {};
+	return Object.fromEntries(
+		Object.entries(dials ?? {}).flatMap(([name, { light }]) => (light ? [[name, light]] : []))
+	);
+}
 
 /** Under an asset that is looked at alone, which brings no floor of its own. */
 export const PLAIN_FLOOR = `fn surface(p: SurfaceIn, k: Params) -> SurfaceOut {
