@@ -36,6 +36,9 @@ pub struct Copy1 {
 pub struct Place {
     pub part: u32,
     pub material: u32,
+    /** It stands round everything, as a hall does: the sun shines through it, and it does not count
+     * for how far the sun looks. */
+    pub around: bool,
     pub copy: Copy1,
 }
 
@@ -49,6 +52,7 @@ pub fn places(numbers: &[f32]) -> Result<Vec<Place>, String> {
     let place = |p: &[f32]| Place {
         part: p[0] as u32,
         material: p[1] as u32,
+        around: p[11] > 0.5,
         copy: Copy1 {
             at: [p[2], p[3], p[4], p[9]],
             turn: [p[5], p[6], p[7], p[8]],
@@ -92,5 +96,12 @@ mod tests {
             [(1, 0), (2, 0), (2, 1)]
         );
         assert!(places(&[0.0; 11]).is_err());
+    }
+    #[test]
+    fn the_last_number_of_a_place_says_that_it_is_around() {
+        let mut one = [0.0; 12];
+        assert!(!places(&one).unwrap()[0].around);
+        one[11] = 1.0;
+        assert!(places(&one).unwrap()[0].around);
     }
 }

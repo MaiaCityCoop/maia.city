@@ -108,7 +108,13 @@ const KINDS = {
 		look: material.optional(),
 		floor: material,
 		assets: z.record(name, link),
-		nodes: z.array(z.object({ id: z.string(), asset: name, parts: z.array(name), place: point })),
+		nodes: z.array(
+			z.object({
+				...{ id: z.string(), asset: name, parts: z.array(name), place: point },
+				/** It stands round everything, as a hall does, and throws no shadow. */
+				around: z.boolean().optional()
+			})
+		),
 		steps: z.array(
 			z.object({
 				id: z.string(),

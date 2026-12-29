@@ -157,7 +157,9 @@ export class Stage {
 			const parts = await this.#asset(m, linkKey(link), s.linked(m, link));
 			for (const name of node.parts)
 				if (parts[name])
-					still.push(...s.standing(parts[name].part, parts[name].material, node.place));
+					still.push(
+						...s.standing(parts[name].part, parts[name].material, node.place, node.around)
+					);
 		}
 		for (const data of world.steps) {
 			const link = world.assets[data.asset];

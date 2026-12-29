@@ -40,7 +40,14 @@ export type WorldData = {
 	look?: MaterialData;
 	floor: MaterialData;
 	assets: Record<string, Link>;
-	nodes: { id: string; asset: string; parts: string[]; place: [number, number, number] }[];
+	nodes: {
+		id: string;
+		asset: string;
+		parts: string[];
+		place: [number, number, number];
+		/** It stands round everything and throws no shadow, as a hall does. */
+		around?: boolean;
+	}[];
 	steps: StepData[];
 };
 
@@ -115,12 +122,13 @@ export class Numbers {
 	}
 }
 
-/** One part as it stands, not turned. */
-export const standing = (part: number, material: number, [x, y, z]: readonly number[]) => [
-	...[part, material, x, y, z],
-	...[0, 0, 0, 1],
-	...[1, 0, 0]
-];
+/** One part as it stands, not turned; `around` is for what throws no shadow, as a hall does. */
+export const standing = (
+	part: number,
+	material: number,
+	[x, y, z]: readonly number[],
+	around = false
+) => [...[part, material, x, y, z], ...[0, 0, 0, 1], ...[1, 0, around ? 1 : 0]];
 
 type Places = Float32Array;
 /** Where in a place its size stands, and its seed. */
