@@ -22,5 +22,11 @@ fn pass_(p: At, k: Look) -> vec4f {
 	let room = sky(reflect(way, n), rough, sky_strength(), k);
 	c *= 1.0 - hidden * 0.85;
 	c += (there.rgb - room * there.a) * back * k.mirror;
-	return vec4f(max(c, vec3f(0.0)), far);
+	// The pixels of an edge belong to what stands in front, or the lens would fray it.
+	var front = far;
+	for (var j = 0; j < 4; j++) {
+		let b = f32(j) * 1.5708;
+		front = min(front, far_at(p.uv + vec2f(cos(b), sin(b)) * p.texel * 1.2));
+	}
+	return vec4f(max(c, vec3f(0.0)), front);
 }

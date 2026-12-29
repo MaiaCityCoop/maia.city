@@ -12,7 +12,8 @@ fn pass_(p: At, k: Look) -> vec4f {
 	let shape = vec2f(p.texel.x / p.texel.y, 1.0);
 	var all = here.rgb;
 	var weight = 1.0;
-	let spin = chance(vec3f(p.pixel, 5.0)) * 6.2832;
+	// Evenly spread from pixel to pixel, which the eye takes for grain.
+	let spin = fract(52.9829 * fract(dot(p.pixel, vec2f(0.0671106, 0.0058372)))) * 6.2832;
 	for (var i = 0; i < 24; i++) {
 		let r = sqrt((f32(i) + 0.5) / 24.0) * 0.012;
 		let a = f32(i) * 2.399963 + spin;
