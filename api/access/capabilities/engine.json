@@ -39,6 +39,10 @@
 		"description": "One version of an engine document: its settings and files",
 		"groups": ["admin"]
 	},
+	"engine.rename": {
+		"description": "Another title for an engine document",
+		"groups": ["admin"]
+	},
 	"engine.report": {
 		"description": "How a run of an engine document went on this device",
 		"groups": ["admin"]
