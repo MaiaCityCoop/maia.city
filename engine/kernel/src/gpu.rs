@@ -3,7 +3,7 @@ use crate::look::Look;
 use crate::shader;
 use crate::shape::{self, Copy1, Place};
 use crate::tools::*;
-use crate::world::{world, Light, World};
+use crate::world::{in_near, world, Light, World};
 use glam::Vec3;
 use std::collections::HashMap;
 
@@ -41,7 +41,8 @@ pub struct Gpu {
     bare: wgpu::BindGroupLayout,
     layouts: [wgpu::BindGroupLayout; 2],
     above: wgpu::RenderPipeline,
-    shades: wgpu::RenderPipeline,
+    /** All that the sun sees, and the piece of it that the camera is close to. */
+    shades: [wgpu::RenderPipeline; 2],
     look: Look,
     floor: Shape,
     parts: HashMap<u32, Shape>,
@@ -116,7 +117,7 @@ impl Gpu {
         let size = [config.width, config.height];
         let seen = KEPT.map(|format| picture(&device, size, format, 1));
         let look = Look::plain(&device, config.format, &world, &seen);
-        let shade = picture(&device, [SHADE_SIDE; 2], SHADE, 1);
+        let shade = picture(&device, [SHADE_SIDE * 2, SHADE_SIDE], SHADE, 1);
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             compare: Some(wgpu::CompareFunction::LessEqual),
             mag_filter: wgpu::FilterMode::Linear,
@@ -125,10 +126,10 @@ impl Gpu {
         });
         let groups = groups(&device, [&bare, &layouts[0]], &world, &shade, &sampler, &look.numbers);
         let own = shader::own(&look.light).expect("the kernel's own light");
-        let [above, shades] = own_passes(&device, &own, &bare, &layouts[0]);
+        let [above, all, near] = own_passes(&device, &own, &bare, &layouts[0]);
         Gpu {
             above,
-            shades,
+            shades: [all, near],
             many: KEPT.map(|format| picture(&device, size, format, SAMPLES)),
             depth: picture(&device, size, DEPTH, SAMPLES),
             seen,
@@ -212,7 +213,8 @@ impl Gpu {
             Ok((*id, text))
         });
         let texts = all.collect::<Result<Vec<_>, String>>()?;
-        [self.above, self.shades] = own_passes(&self.device, &own, &self.bare, &self.layouts[0]);
+        let [above, all, near] = own_passes(&self.device, &own, &self.bare, &self.layouts[0]);
+        (self.above, self.shades) = (above, [all, near]);
         for (id, text) in texts {
             let made = self.surface(&text);
             if let Some(m) = self.materials.get_mut(&id) {
@@ -265,11 +267,9 @@ impl Gpu {
         }
         let places = shape::places(numbers)?;
         self.resize(size);
-        self.queue.write_buffer(
-            &self.world,
-            0,
-            bytemuck::bytes_of(&world(camera, size, &self.light, self.reach(&places))),
-        );
+        let r = self.reach(&places);
+        let seen = world(camera, size, &self.light, r);
+        self.queue.write_buffer(&self.world, 0, bytemuck::bytes_of(&seen));
         let mut copies: Vec<Copy1> = places.iter().map(|p| p.copy).collect();
         copies.push(Copy1 {
             at: [0.0, 0.0, 0.0, 1.0],
@@ -283,7 +283,7 @@ impl Gpu {
         };
         let view = frame.texture.create_view(&Default::default());
         let mut encoder = self.device.create_command_encoder(&Default::default());
-        self.sun_pass(&mut encoder, &places, &copies);
+        self.sun_pass(&mut encoder, &places, &copies, (&seen, r));
         self.main_pass(&mut encoder, &places, &copies);
         self.look.draw(&mut encoder, &view, level);
         self.queue.submit([encoder.finish()]);
@@ -295,17 +295,40 @@ impl Gpu {
         self.queue.on_submitted_work_done(done);
     }
 
-    fn sun_pass(&self, encoder: &mut wgpu::CommandEncoder, places: &[Place], copies: &wgpu::Buffer) {
+    fn sun_pass(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        places: &[Place],
+        copies: &wgpu::Buffer,
+        (seen, r): (&World, f32),
+    ) {
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             depth_stencil_attachment: Some(cleared(&self.shade, wgpu::StoreOp::Store)),
             ..Default::default()
         });
-        pass.set_pipeline(&self.shades);
         pass.set_bind_group(0, &self.groups[0], &[]);
         pass.set_vertex_buffer(1, copies.slice(..));
-        for run in runs(places) {
-            if let Some(shape) = self.parts.get(&places[run.start].part) {
-                put(&mut pass, shape, run);
+        for (n, pipeline) in self
+            .shades
+            .iter()
+            .enumerate()
+            .take(if seen.near[2] > 0.0 { 2 } else { 1 })
+        {
+            let side = SHADE_SIDE as f32;
+            pass.set_viewport(side * n as f32, 0.0, side, side, 0.0, 1.0);
+            pass.set_pipeline(pipeline);
+            for run in runs(places) {
+                let Some(shape) = self.parts.get(&places[run.start].part) else {
+                    continue;
+                };
+                let there = |i: &usize| {
+                    let [x, y, z, size] = places[*i].copy.at;
+                    n == 0 || in_near(seen, r, Vec3::new(x, y, z), shape.reach * size)
+                };
+                // Neighbours that count are still one draw.
+                for on in run.filter(there).collect::<Vec<_>>().chunk_by(|a, b| a + 1 == *b) {
+                    put(&mut pass, shape, on[0]..on[on.len() - 1] + 1);
+                }
             }
         }
     }

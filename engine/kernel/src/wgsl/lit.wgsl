@@ -38,30 +38,47 @@ fn placed(c: Corner) -> vec3f {
 @vertex fn corner_shade(c: Corner) -> @builtin(position) vec4f {
 	return world.sun_clip * vec4f(placed(c), 1.0);
 }
+@vertex fn corner_near(c: Corner) -> @builtin(position) vec4f {
+	let at = world.sun_clip * vec4f(placed(c), 1.0);
+	return vec4f((at.xy - world.near.xy) * world.near.z, at.zw);
+}
 
-fn sunlit(at: vec3f, n: vec3f) -> f32 {
-	let c = world.sun_clip * vec4f(at + n * 0.012, 1.0);
-	let uv = c.xy * vec2f(0.5, -0.5) + 0.5;
-	if (any(uv < vec2f(0.0)) || any(uv > vec2f(1.0)) || c.z > 1.0) {
-		return 1.0;
-	}
-	// Nine looks, each at a place between four pixels where the GPU mixes them as they should weigh:
-	// soft over five pixels, and even, with no grain to hide.
-	let size = f32(textureDimensions(shade).x);
-	let on = uv * size;
+/// How much of the sun a place gets, in the left half of its picture (all) or the right (the piece).
+/// Nine looks, each at a place between four pixels where the GPU mixes them as they should weigh:
+/// soft over five pixels, and even, with no grain to hide.
+fn looked(c: vec3f, half: f32, less: f32) -> f32 {
+	let size = vec2f(textureDimensions(shade));
+	let on = clamp((c.xy * vec2f(0.5, -0.5) + 0.5) * size.y, vec2f(3.0), vec2f(size.y - 3.0));
 	let base = floor(on + 0.5);
 	let s = on + 0.5 - base;
-	let start = (base - 0.5) / size;
+	let start = base - 0.5 + vec2f(half * size.y, 0.0);
 	let weigh = array(4.0 - 3.0 * s, vec2f(7.0), 1.0 + 3.0 * s);
 	let at_ = array((3.0 - 2.0 * s) / weigh[0] - 2.0, (3.0 + s) / 7.0, s / weigh[2] + 2.0);
 	var lit = 0.0;
 	for (var y = 0; y < 3; y++) {
 		for (var x = 0; x < 3; x++) {
-			let to = start + vec2f(at_[x].x, at_[y].y) / size;
-			lit += weigh[x].x * weigh[y].y * textureSampleCompareLevel(shade, shade_at, to, c.z - 0.0012);
+			let to = (start + vec2f(at_[x].x, at_[y].y)) / size;
+			lit += weigh[x].x * weigh[y].y * textureSampleCompareLevel(shade, shade_at, to, c.z - less);
 		}
 	}
 	return lit / 144.0;
+}
+fn sunlit(at: vec3f, n: vec3f) -> f32 {
+	// The larger the picture, the less a place must step out of its own shadow.
+	let fine = max(world.near.z, 1.0);
+	let close = world.sun_clip * vec4f(at + n * (0.012 / fine), 1.0);
+	let on = (close.xy - world.near.xy) * world.near.z;
+	let out = max(abs(on.x), abs(on.y));
+	var part = 0.0;
+	var lit = 0.0;
+	if (world.near.z > 0.0 && out < 0.98) {
+		part = 1.0 - smoothstep(0.86, 0.98, out);
+		lit = looked(vec3f(on, close.z), 1.0, 0.0012 / fine) * part;
+		if (part >= 1.0) { return lit; }
+	}
+	let c = world.sun_clip * vec4f(at + n * 0.012, 1.0);
+	if (any(abs(c.xy) > vec2f(1.0)) || c.z > 1.0) { return lit + 1.0 - part; }
+	return lit + looked(c.xyz, 0.0, 0.0012) * (1.0 - part);
 }
 
 /// Light is kept squeezed below 1, so that an edge's four samples mix as an eye would mix them.

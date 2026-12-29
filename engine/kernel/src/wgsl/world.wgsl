@@ -9,4 +9,6 @@ struct World {
 	sky: vec4f,
 	/// Brightness, the picture's width and height, how far everything reaches.
 	fade: vec4f,
+	/// The piece of the sun's picture that stands beside it, larger: its middle, how many times (0: none).
+	near: vec4f,
 }

@@ -12,5 +12,4 @@ pub mod shape;
 mod tools;
 #[cfg(target_arch = "wasm32")]
 mod web;
-#[cfg(target_arch = "wasm32")]
-mod world;
+pub mod world;

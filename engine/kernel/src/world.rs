@@ -14,13 +14,35 @@ pub struct Light {
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct World {
     clip: Mat4,
-    sun_clip: Mat4,
+    pub sun_clip: Mat4,
     unclip: Mat4,
     eye: [f32; 4],
     sun: [f32; 4],
     sun_color: [f32; 4],
     sky: [f32; 4],
     fade: [f32; 4],
+    /** Of the sun's picture the piece that it draws again, larger: its middle, and how many times
+     * larger; 0 is none. */
+    pub near: [f32; 4],
+}
+/** Less than this many times larger is not worth drawing twice; more shows no more. */
+const WORTH: f32 = 1.4;
+const MOST: f32 = 12.0;
+/** The piece of the sun's picture that this camera looks at: as wide as what it sees where it is
+ * sharp, corner to corner, and a little more. */
+fn near(camera: &[f32], aspect: f32, sun_clip: &Mat4, r: f32) -> [f32; 4] {
+    let (eye, to) = (Vec3::from_slice(camera), Vec3::from_slice(&camera[3..]));
+    let half = (to - eye).length() * (camera[6].clamp(1.0, 150.0).to_radians() / 2.0).tan();
+    let larger = r / (half * aspect.hypot(1.0) * 1.15).max(0.001);
+    let at = sun_clip.project_point3(to);
+    let on = if larger < WORTH { 0.0 } else { larger.min(MOST) };
+    [at.x, at.y, on, 0.0]
+}
+/** Whether something at `at`, reaching `reach` around it, throws its shadow into that piece. */
+pub fn in_near(w: &World, r: f32, at: Vec3, reach: f32) -> bool {
+    let c = w.sun_clip.project_point3(at);
+    let far = 1.0 / w.near[2] + reach / r;
+    w.near[2] > 0.0 && (c.x - w.near[0]).abs() < far && (c.y - w.near[1]).abs() < far
 }
 /** `r`: how far everything that stands there reaches. */
 pub fn world(camera: &[f32], size: [u32; 2], l: &Light, r: f32) -> World {
@@ -51,5 +73,48 @@ pub fn world(camera: &[f32], size: [u32; 2], l: &Light, r: f32) -> World {
         sun_color: warm.extend(0.0).into(),
         sky: [l.sky, (to - eye).length(), camera[8], 0.0],
         fade: [camera[7].clamp(0.0, 1.0), width, height, r.max(4.0)],
+        near: near(camera, width / height, &sun_clip, r),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const SUN: Light = Light {
+        height: 40.0,
+        turn: 30.0,
+        strength: 3.0,
+        warmth: 0.3,
+        sky: 1.0,
+        floor: 0,
+    };
+    /** Where a place stands in the sun's larger piece: inside it from -1 to 1. */
+    fn on(w: &World, at: Vec3) -> [f32; 2] {
+        let c = w.sun_clip.project_point3(at);
+        [(c.x - w.near[0]) * w.near[2], (c.y - w.near[1]) * w.near[2]]
+    }
+    #[test]
+    fn a_close_picture_gets_its_shadows_larger() {
+        // A king's collar, half a metre away, in a hall that reaches four metres.
+        let camera = [0.4, 0.8, 0.3, 0.0, 0.7, 0.0, 30.0, 1.0, 0.0];
+        let w = world(&camera, [1920, 1080], &SUN, 4.0);
+        assert!(w.near[2] > 8.0, "{:?}", w.near);
+        let to = Vec3::new(0.0, 0.7, 0.0);
+        assert!(on(&w, to).iter().all(|c| c.abs() < 1e-3));
+        // Everything in the picture at that distance is in it, and what stands far off is not.
+        for corner in [[0.0, 0.13, 0.0], [0.14, 0.0, -0.18], [-0.14, 0.0, 0.18]] {
+            assert!(on(&w, to + Vec3::from(corner)).iter().all(|c| c.abs() < 1.0));
+        }
+        assert!(in_near(&w, 4.0, Vec3::new(0.3, 0.0, 0.0), 0.4));
+        assert!(!in_near(&w, 4.0, Vec3::new(-2.0, 0.0, 2.0), 0.4));
+        // Towards the sun it does not matter how far.
+        let sun = Vec3::new(w.sun[0], w.sun[1], w.sun[2]);
+        assert!(in_near(&w, 4.0, to + sun * 3.0, 0.1));
+    }
+    #[test]
+    fn a_picture_of_everything_draws_its_shadows_once() {
+        let w = world(&[0.0, 5.0, 8.0, 0.0, 0.0, 0.0, 50.0, 1.0, 0.0], [1920, 1080], &SUN, 4.0);
+        assert_eq!(w.near[2], 0.0);
+        assert!(!in_near(&w, 4.0, Vec3::ZERO, 1.0));
     }
 }
