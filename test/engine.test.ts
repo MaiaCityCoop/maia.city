@@ -98,6 +98,18 @@ test('two branches meet: both edits survive, a moved shot keeps its new length',
 	});
 });
 
+test('a list of ids puts the shots in another order, and none can get lost', async () => {
+	await film('film-order');
+	const order = (value: string[]) =>
+		run('engine.edit', { id: 'film-order', message: 'Recut', set: [{ path: 'shots', value }] });
+	const before = (await run('engine.read', { id: 'film-order' })).data.shots;
+	await order(['mate', 'open', 'knight']);
+	const { data } = await run('engine.read', { id: 'film-order' });
+	expect(data.shots).toEqual([before[2], before[0], before[1]]);
+	await expect(order(['mate', 'open'])).rejects.toThrow('name each of them once');
+	await expect(order(['mate', 'open', 'open'])).rejects.toThrow('name each of them once');
+});
+
 test('the same place changed on both sides is flagged, and nothing moves until someone says', async () => {
 	await film('film-c');
 	await run('engine.branch', { id: 'film-c', name: 'slow' });

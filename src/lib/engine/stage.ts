@@ -16,6 +16,8 @@ type Step = {
 	wasm: () => Promise<ArrayBuffer>;
 	data: s.StepData;
 	seen: Seen;
+	/** The ticks asked for last: a picture between two of them needs both, and so does the next. */
+	kept: { tick: number; ran: Promise<Float32Array> }[];
 };
 type Seen = { parts: (number | undefined)[]; materials: (number | undefined)[] };
 type Piece = { part: number; own: string; in: string; box: s.Box };
@@ -173,6 +175,7 @@ export class Stage {
 				doc: program.id,
 				data,
 				seen,
+				kept: [],
 				params: s.settings(program, data.params)
 			});
 		}
@@ -193,19 +196,36 @@ export class Stage {
 		return { width, height };
 	}
 
+	/** Where a program has everything at one of its ticks, sixty of which are a second. */
+	#tick(step: Built['steps'][number], tick: number, took: Record<string, number>) {
+		const { doc, key, wasm, data, params, seen, kept } = step;
+		const known = kept.find((k) => k.tick === tick);
+		if (known) return known.ran;
+		const input = { seed: 1, tick, params, text: data.text };
+		const ran = this.#programs.run(key, wasm, input).then(({ answer, ms }) => {
+			took[doc] = (took[doc] ?? 0) + ms;
+			if (!('places' in answer)) throw new Error(`${data.id} places nothing`);
+			return s.rebased(answer.places, seen.parts, seen.materials, data.place);
+		});
+		step.kept = [...kept.slice(-1), { tick, ran }];
+		return ran;
+	}
+
 	/** Where everything is at one of the world's seconds; null while there is no world. */
 	async at(second: number): Promise<Moved | null> {
 		const of = this.#built;
 		if (!of) return null;
 		const programs: Record<string, number> = {};
-		const tick = Math.max(Math.round(second * 60), 0);
+		// In slow motion a tick lasts many pictures: between two of them everything glides.
+		const now = Math.max(second * 60, 0);
+		const tick = Math.floor(now + 1e-3);
+		const part = now - tick;
 		const places = await Promise.all(
-			of.steps.map(async ({ doc, key, wasm, data, params, seen }) => {
-				const input = { seed: 1, tick, params, text: data.text };
-				const { answer, ms } = await this.#programs.run(key, wasm, input);
-				programs[doc] = (programs[doc] ?? 0) + ms;
-				if (!('places' in answer)) throw new Error(`${data.id} places nothing`);
-				return s.rebased(answer.places, seen.parts, seen.materials, data.place);
+			of.steps.map(async (step) => {
+				const all = [this.#tick(step, tick, programs)];
+				if (part > 1e-3) all.push(this.#tick(step, tick + 1, programs));
+				const [from, to] = await Promise.all(all);
+				return to ? s.between(from, to, part) : from;
 			})
 		);
 		return { of, places, programs };

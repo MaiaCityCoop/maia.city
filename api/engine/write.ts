@@ -31,10 +31,24 @@ function syncList(list: LoroMovableList, to: Obj[], at: string) {
 	if (list.length > to.length) list.delete(to.length, list.length - to.length);
 }
 
+/** The same items in another order: their ids, every one of them once. */
+function order(list: LoroMovableList, ids: string[], at: string) {
+	const now = list.toArray().map((item) => (item as LoroMap).get('id'));
+	if (ids.length !== now.length || now.some((id) => !ids.includes(id as string)))
+		throw bad(`${at.slice(0, -1)} has the items ${now.join(', ')}: name each of them once`);
+	ids.forEach((id, i) => {
+		const from = indexOf(list, id);
+		if (from !== i) list.move(from, i);
+	});
+}
+const isIds = (v: unknown): v is string[] =>
+	Array.isArray(v) && v.length > 0 && v.every((id) => typeof id === 'string');
+
 function put(map: LoroMap, key: string, value: unknown, at: string) {
 	const now = map.get(key);
 	if (isObject(value))
 		syncMap(now instanceof LoroMap ? now : map.setContainer(key, new LoroMap()), value, at);
+	else if (now instanceof LoroMovableList && isIds(value)) order(now, value, at);
 	else if (isThings(value))
 		syncList(
 			now instanceof LoroMovableList ? now : map.setContainer(key, new LoroMovableList()),
