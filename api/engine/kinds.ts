@@ -21,12 +21,25 @@ const material = z.object({ shader: link, params: params.default({}) });
 
 const KINDS = {
 	/** grow makes parts once, step places them for a moment in time, shade is a surface in WGSL, gate
-	 * says what is wrong with a run (trace.ts). */
+	 * says what is wrong with a run (trace.ts), look is the light and the passes that make the picture. */
 	program: z.object({
-		type: z.enum(['grow', 'step', 'shade', 'gate']),
+		type: z.enum(['grow', 'step', 'shade', 'gate', 'look']),
 		params: z.record(name, dial).default({}),
 		parts: z.array(name).default([]),
-		materials: z.array(name).default([])
+		materials: z.array(name).default([]),
+		/** A look's, in their order; the last is what is shown. `size`: its share of the picture's.
+		 * `level`: a device that is too slow leaves out the highest first. */
+		passes: z
+			.array(
+				z.object({
+					id: name,
+					file: z.string(),
+					size: z.number().min(0.1).max(1),
+					level: z.number().int().min(0).max(3)
+				})
+			)
+			.max(6)
+			.default([])
 	}),
 	asset: z.object({
 		program: link,
@@ -44,6 +57,8 @@ const KINDS = {
 			warmth: z.number()
 		}),
 		sky: z.object({ strength: z.number() }),
+		/** A program of type look; without one the kernel's own plain one. */
+		look: material.optional(),
 		floor: material,
 		assets: z.record(name, link),
 		nodes: z.array(z.object({ id: z.string(), asset: name, parts: z.array(name), place: point })),
@@ -87,8 +102,13 @@ export function checkKind(kind: DocKind, { data, files }: Content) {
 		throw new OpError(400, `bad_input: data.${first.path.join('.')}: ${first.message}`);
 	}
 	if (kind !== 'program') return;
-	const wants = (data as { type: string }).type === 'shade' ? 'surface.wgsl' : 'src/lib.rs';
-	if (!files[wants]) throw new OpError(400, `bad_input: a program like this has a file ${wants}`);
+	const { type, passes } = data as { type: string; passes?: { file: string }[] };
+	const own: Record<string, string> = { shade: 'surface.wgsl', look: 'light.wgsl' };
+	const wants = [own[type] ?? 'src/lib.rs', ...(passes ?? []).map((p) => p.file)];
+	const missing = wants.find((file) => !files[file]);
+	if (missing) throw new OpError(400, `bad_input: a program like this has a file ${missing}`);
+	if (type === 'look' && !passes?.length)
+		throw new OpError(400, 'bad_input: data.passes: a look has at least the pass that is shown');
 }
 
 /** Every document that this data links to. */

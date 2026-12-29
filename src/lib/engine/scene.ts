@@ -5,10 +5,11 @@ import { PLACE } from './program';
 
 export type Dial = { label: string; min: number; max: number; step: number; value: number };
 export type ProgramData = {
-	type: 'grow' | 'step' | 'shade';
+	type: 'grow' | 'step' | 'shade' | 'gate' | 'look';
 	params: Record<string, Dial>;
 	parts: string[];
 	materials: string[];
+	passes?: { file: string; size: number; level: number }[];
 };
 export type MaterialData = { shader: Link; params: Record<string, number> };
 export type AssetData = {
@@ -29,6 +30,7 @@ export type WorldData = {
 	seconds: number;
 	sun: { height: number; turn: number; strength: number; warmth: number };
 	sky: { strength: number };
+	look?: MaterialData;
 	floor: MaterialData;
 	assets: Record<string, Link>;
 	nodes: { id: string; asset: string; parts: string[]; place: [number, number, number] }[];

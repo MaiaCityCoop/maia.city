@@ -64,14 +64,15 @@ export class Reporter {
 	loaded(ms: number) {
 		this.#recorder.load = ms;
 	}
-	picture(picture: Picture) {
-		this.#recorder.picture(picture);
+	picture(picture: Picture): number {
+		const ms = this.#recorder.picture(picture);
 		// The mark follows once a second: where it was when the browser closed it.
 		if (Math.floor(picture.second) !== Math.floor(this.#second)) {
 			this.#second = picture.second;
 			this.mark();
 		}
 		if (this.#recorder.seconds >= EVERY_SECONDS) this.#send();
+		return ms;
 	}
 	still() {
 		this.#recorder.still();

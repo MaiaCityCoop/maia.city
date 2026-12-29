@@ -13,7 +13,22 @@ export type Kernel = {
 		sky: number,
 		floor: number
 	): void;
-	draw(width: number, height: number, camera: Float32Array, places: Float32Array): void;
+	/** No light: the kernel's own plain look. */
+	look(
+		light: string,
+		names: string[],
+		values: Float32Array,
+		passes: string[],
+		scales: Float32Array,
+		levels: Uint32Array
+	): void;
+	draw(
+		width: number,
+		height: number,
+		camera: Float32Array,
+		places: Float32Array,
+		level: number
+	): void;
 	/** Calls back once the GPU has done everything it was given. */
 	finished(done: () => void): void;
 	free(): void;
