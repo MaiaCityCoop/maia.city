@@ -2,8 +2,10 @@
 // artifact chip and the artifact view.
 import { op } from './data.svelte';
 
-export const blobUrl = async (hash: string) =>
-	(await op<{ url: string }>('blob.url', { hash })).url;
+/** Its address for so many seconds, and how large it is. */
+export const blobLink = (hash: string, seconds?: number) =>
+	op<{ url: string; size: number }>('blob.url', { hash, seconds });
+export const blobUrl = async (hash: string) => (await blobLink(hash)).url;
 
 export const openBlob = async (hash: string) =>
 	window.open(await blobUrl(hash), '_blank', 'noopener');

@@ -107,3 +107,26 @@ test('files: put, get back, then download via expiring URL', async () => {
 	expect(await res!.text()).toBe('hello contract');
 	if (serve) expect(await serve(new Request(url.replace(/sig=[^&]+/, 'sig=forged')))).toBeNull();
 });
+
+test('files: a large one is put in parts and read from its middle', async () => {
+	const key = `contract/${crypto.randomUUID()}.bin`;
+	const parts = [new Uint8Array(5 * 1024 * 1024).fill(1), new Uint8Array(9).fill(2)];
+	const arrive = async function* () {
+		yield* parts;
+	};
+	await adapters.files.putParts(key, arrive(), 'video/mp4');
+	const url = await adapters.files.downloadUrl(key, 60);
+	const from = parts[0].length - 1;
+	const req = new Request(url, { headers: { range: `bytes=${from}-${from + 2}` } });
+	const serve = (adapters.files as unknown as { serve?: (r: Request) => Promise<Response | null> })
+		.serve;
+	const res = (serve ? await serve(req) : await fetch(req))!;
+	expect([res.status, res.headers.get('content-type')]).toEqual([206, 'video/mp4']);
+	expect([...new Uint8Array(await res.arrayBuffer())]).toEqual([1, 2, 2]);
+	const breaks = async function* () {
+		yield parts[0];
+		throw new Error('it broke off');
+	};
+	await expect(adapters.files.putParts(`${key}-b`, breaks(), 'video/mp4')).rejects.toThrow('broke');
+	expect(await adapters.files.get(`${key}-b`)).toBeNull();
+}, 60_000);

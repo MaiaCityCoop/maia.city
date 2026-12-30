@@ -14,6 +14,10 @@ export const clipAt = (clips: readonly VideoClip[], second: number): VideoClip |
 /** The video's own second at a second of the film. */
 export const inClip = ({ at, skip }: VideoClip, second: number) => skip + second - at;
 
+/** An address that broke may only be too old, unless it is this page's own or was just asked for. */
+export const mayBeOld = (url: string, asked: number, now: number) =>
+	!url.startsWith('blob:') && now - asked > 60_000;
+
 /** How much of it is seen over the world at a second of the film, 0 to 1. */
 export function shareOf(clip: VideoClip, second: number) {
 	const into = second - clip.at;

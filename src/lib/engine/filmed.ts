@@ -1,10 +1,23 @@
 // The videos of a film's clips on this device, and one of them picture by picture for a file.
 import { inClip, type VideoClip } from './clips';
-import { bytes } from './heard';
+import { blobLink } from '../blobs';
+import { bytes, keptHere } from './heard';
 
-/** A video whole, under an address of this page's own; whoever asks gives it back (revokeObjectURL). */
+/** Up to here a video is kept whole on this device; a larger one is read while it plays. */
+export const WHOLE = 100 * 1024 * 1024;
+/** So long the address of a large one holds: longer than anybody watches one film. */
+const HOLDS = 6 * 3600;
+
+/** Where a video is read: a small one under an address of this page's own, which whoever asks gives
+ * back (revokeObjectURL), a large one in our storage, for some hours. */
 export async function videoUrl(hash: string): Promise<string> {
-	return URL.createObjectURL(new Blob([await bytes(hash)], { type: 'video/mp4' }));
+	let all = await keptHere(hash);
+	if (!all) {
+		const { url, size } = await blobLink(hash, HOLDS);
+		if (size > WHOLE) return url;
+		all = await bytes(hash);
+	}
+	return URL.createObjectURL(new Blob([all], { type: 'video/mp4' }));
 }
 
 /** Waits for one of an element's events, and throws if it breaks instead. */
@@ -37,6 +50,8 @@ export class Filmed {
 		const known = this.#all.get(hash);
 		if (known) return known.video;
 		const video = document.createElement('video');
+		// Without it a picture from our storage could not be read into the file.
+		video.crossOrigin = 'anonymous';
 		[video.muted, video.playsInline, video.preload] = [true, true, 'auto'];
 		const url = await videoUrl(hash);
 		this.#all.set(hash, { url, video });
