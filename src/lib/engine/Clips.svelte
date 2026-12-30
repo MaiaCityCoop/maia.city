@@ -16,7 +16,7 @@
 		second: number;
 		playing: boolean;
 		/** Told which clip hides the world now, if one does. */
-		covers: (clip: VideoClip | undefined) => void;
+		covers: (clip: VideoClip | undefined, video: HTMLVideoElement | undefined) => void;
 	} = $props();
 
 	let urls = $state.raw<ReadonlyMap<string, string>>(new Map());
@@ -55,12 +55,14 @@
 		};
 	});
 	$effect(() => {
-		covers(seen);
-		return () => covers(undefined);
+		covers(seen, seen && videos.get(seen.id));
+		return () => covers(undefined, undefined);
 	});
 
+	const videos = new Map<string, HTMLVideoElement>();
 	/** Before its turn it waits at its first picture. */
 	const keeps = (clip: VideoClip) => (video: HTMLVideoElement) => {
+		videos.set(clip.id, video);
 		$effect(() => {
 			const mine = now?.id === clip.id;
 			follow(video, mine ? inClip(clip, second) : clip.skip, mine && playing);

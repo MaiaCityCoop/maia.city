@@ -19,7 +19,14 @@ export type Link = { doc: string; at: string };
 export type Content = { data: Data; files: Record<string, string> };
 
 export type DocRef = { name: string; version: string; fixed: boolean; updated_at: string };
-export type DocRow = { id: string; kind: DocKind; title: string; refs: DocRef[] };
+export type DocRow = {
+	id: string;
+	kind: DocKind;
+	title: string;
+	/** The shelf of the Library it is on, if somebody put it on one. */
+	category: string | null;
+	refs: DocRef[];
+};
 
 /** One version in a document's history. */
 export type Version = {

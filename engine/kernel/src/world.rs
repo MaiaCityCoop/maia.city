@@ -1,5 +1,5 @@
 //! What every shader knows of the moment: the camera, the sun, the picture's size.
-use glam::{Mat4, Vec3};
+use glam::{Mat4, Vec3, Vec4, Vec4Swizzles};
 
 pub struct Light {
     pub height: f32,
@@ -43,6 +43,18 @@ pub fn in_near(w: &World, r: f32, at: Vec3, reach: f32) -> bool {
     let c = w.sun_clip.project_point3(at);
     let far = 1.0 / w.near[2] + reach / r;
     w.near[2] > 0.0 && (c.x - w.near[0]).abs() < far && (c.y - w.near[1]).abs() < far
+}
+/** The sides of what the camera sees, looking inwards. */
+pub struct Sight([Vec4; 5]);
+pub fn sight(w: &World) -> Sight {
+    let [x, y, z, all] = [0, 1, 2, 3].map(|n| w.clip.row(n));
+    Sight([all + x, all - x, all + y, all - y, z].map(|side| side / side.xyz().length().max(1e-9)))
+}
+impl Sight {
+    /** Whether anything of a ball may be in the picture. */
+    pub fn sees(&self, (at, reach): (Vec3, f32)) -> bool {
+        self.0.iter().all(|side| side.dot(at.extend(1.0)) >= -reach)
+    }
 }
 /** `r`: how far everything that stands there reaches. */
 pub fn world(camera: &[f32], size: [u32; 2], l: &Light, r: f32) -> World {
@@ -110,6 +122,16 @@ mod tests {
         // Towards the sun it does not matter how far.
         let sun = Vec3::new(w.sun[0], w.sun[1], w.sun[2]);
         assert!(in_near(&w, 4.0, to + sun * 3.0, 0.1));
+    }
+    #[test]
+    fn what_is_beside_or_behind_the_camera_is_not_seen() {
+        // It looks down -z, 90 degrees high and wide.
+        let w = world(&[0.0, 1.0, 0.0, 0.0, 1.0, -1.0, 90.0, 1.0, 0.0], [100, 100], &SUN, 4.0);
+        let sees = |x: f32, y: f32, z: f32, reach: f32| sight(&w).sees((Vec3::new(x, y, z), reach));
+        assert!(sees(0.0, 1.0, -5.0, 0.1) && sees(4.8, 1.0, -5.0, 0.1) && sees(0.0, 1.0, -300.0, 0.1));
+        assert!(!sees(0.0, 1.0, 5.0, 1.0) && !sees(6.0, 1.0, -5.0, 0.1) && !sees(0.0, 7.0, -5.0, 0.1));
+        // One that reaches into the picture is drawn, and one that the camera stands in.
+        assert!(sees(6.0, 1.0, -5.0, 1.0) && sees(0.0, 1.0, 5.0, 20.0));
     }
     #[test]
     fn a_picture_of_everything_draws_its_shadows_once() {

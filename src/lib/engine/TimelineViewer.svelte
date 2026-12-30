@@ -11,6 +11,7 @@
 	import type { FilmData } from './film';
 	import { hand, space } from './hand';
 	import Lanes from './Lanes.svelte';
+	import { Filling } from './native.svelte';
 	import Save from './Save.svelte';
 	import { Saving } from './saving.svelte';
 	import { dataOf, linked, type WorldData } from './scene';
@@ -27,7 +28,8 @@
 	const viewed = new Viewed();
 	const clock = new Clock();
 	runs(clock);
-	const whole = new Whole(clock);
+	const filling = new Filling(clock);
+	const whole = new Whole(clock, filling);
 	const saving = new Saving(clock);
 	const moves = hand(clock);
 	const keys = space(clock);
@@ -71,6 +73,7 @@
 
 <EngineView kind="timeline" heading="Films" {viewed} {whole}>
 	{#snippet picture(manifest, tag)}
+		{@const mine = filling.can && !viewed.beside ? filling : undefined}
 		<Viewport
 			{manifest}
 			{tag}
@@ -78,11 +81,17 @@
 			{clock}
 			hand={moves}
 			most={FULL}
+			exact={mine?.size}
+			drawn={mine && ((canvas) => mine.drawn(canvas))}
 			label={manifest.docs[manifest.root].title}
 			moment={() => momentOf(manifest)}
 		>
 			{@const cut = cuts.of(manifest)}
 			{@const cover = coverOf(manifest)}
+			{#if mine}
+				<!-- Seen only when it fills the screen: here the page shows the film itself. -->
+				<video class="filling" muted playsinline aria-hidden="true" {@attach mine.holds}></video>
+			{/if}
 			{#if cut && cover}
 				<Cover {cover} />
 			{:else if cut}
@@ -90,8 +99,11 @@
 					clips={cut.clips}
 					second={clock.second}
 					playing={clock.playing}
-					covers={(clip) =>
-						clip ? hidden.set(manifest.hash, clip.at) : hidden.delete(manifest.hash)}
+					covers={(clip, video) => {
+						if (clip) hidden.set(manifest.hash, clip.at);
+						else hidden.delete(manifest.hash);
+						mine?.covered(clip, video);
+					}}
 				/>
 				<Says
 					{manifest}
@@ -99,6 +111,7 @@
 					words={cut.words}
 					second={clock.second}
 					world={cut.at(clock.second).second}
+					tells={mine && ((says) => mine.said(says))}
 				/>
 			{/if}
 		</Viewport>
@@ -115,3 +128,14 @@
 		<Lanes {cut} {clock} />
 	{/if}
 </EngineView>
+
+<style>
+	.filling {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		opacity: 0;
+		pointer-events: none;
+	}
+</style>

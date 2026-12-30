@@ -105,7 +105,9 @@ const KINDS = {
 		program: link,
 		seed: z.number().int().min(0).default(1),
 		params: params.default({}),
-		materials: z.record(name, material)
+		materials: z.record(name, material),
+		/** A program of type look, in which the Library shows it; without one the kernel's plain one. */
+		look: material.optional()
 	}),
 	world: z.object({
 		/** How long what happens here takes; then it begins again. */

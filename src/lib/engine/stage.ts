@@ -1,12 +1,14 @@
 // One picture that moves: a manifest's world on one canvas. show() takes a version, in full or
 // changed in a setting, and does again only what differs; draw() shows one of its moments.
 import { linkKey, type Loaded, type Manifest } from '../../../api/shared';
+import { broke } from './broke';
 import type { Camera } from './cut';
 import { type Kernel, openKernel } from './kernel';
 import { type LightNow, litBy } from './light';
 import { Flight, memory, Pace, pixels, type Size } from './pace';
 import { PLACE } from './program';
 import { Programs, wasmOf } from './programs';
+import { ball, slab } from './sample';
 import * as s from './scene';
 import type { Picture } from './trace';
 
@@ -59,15 +61,15 @@ export class Stage {
 		private say: (line: string) => void
 	) {}
 
-	/** Asks the kernel. What it refuses it says as text; an Error is its own end. */
-	#ask(what: (kernel: Kernel) => void) {
+	/** Asks the kernel. What it refuses it says as text; an Error is its own end, told with `at`. */
+	#ask(what: (kernel: Kernel) => void, at = 'a picture') {
 		if (this.#broken) throw this.#broken;
 		try {
 			what(this.kernel);
 		} catch (e) {
 			if (!(e instanceof Error)) throw new Error(String(e));
-			this.#broken = e;
-			throw e;
+			this.#broken = broke(at, e);
+			throw this.#broken;
 		}
 	}
 
@@ -80,8 +82,9 @@ export class Stage {
 		const id = this.#numbers.materials.of(slot);
 		const now = JSON.stringify([text, values]);
 		if (this.#made.get(slot) === now) return id;
-		this.#ask((k) =>
-			k.material(id, text, Object.keys(values), new Float32Array(Object.values(values)))
+		this.#ask(
+			(k) => k.material(id, text, Object.keys(values), new Float32Array(Object.values(values))),
+			`material ${slot}`
 		);
 		this.#made.set(slot, now);
 		return id;
@@ -101,15 +104,17 @@ export class Stage {
 		this.#look.own = values;
 		const now = JSON.stringify([light, values, passes, texts]);
 		if (this.#made.get('look') === now) return;
-		this.#ask((k) =>
-			k.look(
-				light,
-				Object.keys(values),
-				new Float32Array(Object.values(values)),
-				texts,
-				new Float32Array(passes.map((p) => p.size)),
-				new Uint32Array(passes.map((p) => p.level))
-			)
+		this.#ask(
+			(k) =>
+				k.look(
+					light,
+					Object.keys(values),
+					new Float32Array(Object.values(values)),
+					texts,
+					new Float32Array(passes.map((p) => p.size)),
+					new Uint32Array(passes.map((p) => p.level))
+				),
+			'the look'
 		);
 		this.#made.set('look', now);
 		this.#look.sent = JSON.stringify(values);
@@ -133,7 +138,9 @@ export class Stage {
 			if (!('parts' in answer)) throw new Error(`${program.title} grows nothing`);
 			const boxes = answer.parts.map((p) => {
 				const part = this.#numbers.parts.of(`${at} ${parts[p.name]}`);
-				this.#ask((k) => k.part(part, p.corners, p.faces));
+				const bytes = p.corners.byteLength + p.faces.byteLength;
+				const which = `part ${parts[p.name]} of ${program.id}, ${bytes} bytes`;
+				this.#ask((k) => k.part(part, p.corners, p.faces), which);
 				this.#triangles.set(part, p.faces.length / 3);
 				return { part, own: parts[p.name], in: materials[p.material], box: s.boxOf(p.corners) };
 			});
@@ -190,16 +197,35 @@ export class Stage {
 		this.#built = { still: new Float32Array(still), steps, lit: { sun, sky, floor } };
 	}
 
-	/** One asset alone: the parts named, side by side; answers how wide and high they stand. */
-	async lay(m: Manifest, asset: Loaded, names: readonly string[]) {
+	/** One surface alone, on a ball and a slab; answers how wide and high they stand. */
+	surface(m: Manifest, shader: Loaded) {
 		this.#looks(m);
-		const parts = await this.#asset(m, asset.id, asset);
-		const chosen = names.map((name) => parts[name]).filter((p) => p !== undefined);
-		const { places, width, height } = s.row(chosen.map((p) => p.box));
-		const still = chosen.flatMap((p, i) => s.standing(p.part, p.material, places[i]));
+		const material = this.#surface(m, 'sample', { shader: s.linkOf(m, shader), params: {} });
+		const parts = { ball: ball(), slab: slab() };
+		const still = Object.entries(parts).flatMap(([name, { corners, faces }], i) => {
+			const part = this.#numbers.parts.of(`sample ${name}`);
+			this.#ask((k) => k.part(part, corners, faces));
+			this.#triangles.set(part, faces.length / 3);
+			return s.standing(part, material, [i ? 0.75 : -0.75, i ? 0 : 0.5, 0]);
+		});
 		const floor = this.#material('floor', s.PLAIN_FLOOR);
 		this.#built = { still: new Float32Array(still), steps: [], lit: { ...s.STUDIO, floor } };
-		return { width, height };
+		return { width: 3.2, height: 1, large: false };
+	}
+
+	/** One asset alone: the parts named, side by side; answers how wide and high they stand. */
+	async lay(m: Manifest, asset: Loaded, names: readonly string[], most: number) {
+		this.#looks(m, s.dataOf<s.AssetData>(asset).look);
+		const parts = await this.#asset(m, asset.id, asset);
+		let chosen = names.map((name) => parts[name]).filter((p) => p !== undefined);
+		// Of small things only the first few, of a large one all of it.
+		if (!s.row(chosen.map((p) => p.box)).large || chosen.length === 1)
+			chosen = chosen.slice(0, most);
+		const { places, width, height, large } = s.row(chosen.map((p) => p.box));
+		const still = chosen.flatMap((p, i) => s.standing(p.part, p.material, places[i], large));
+		const floor = this.#material('floor', s.PLAIN_FLOOR);
+		this.#built = { still: new Float32Array(still), steps: [], lit: { ...s.STUDIO, floor } };
+		return { width, height, large };
 	}
 
 	/** Where a program has everything at one of its ticks, sixty of which are a second. */

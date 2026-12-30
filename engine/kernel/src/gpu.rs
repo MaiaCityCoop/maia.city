@@ -2,10 +2,10 @@
 use crate::look::Look;
 use crate::shader;
 use crate::shape::{self, runs, Copy1, Place};
-use crate::solid::{floor, put, shape, Shape, FLOOR};
+use crate::solid::{floor, put, put_seen, shape, Shape, FLOOR};
 use crate::time::Clock;
 use crate::tools::*;
-use crate::world::{in_near, world, Light, World};
+use crate::world::{in_near, sight, world, Light, Sight, World};
 use glam::Vec3;
 use std::collections::HashMap;
 
@@ -145,7 +145,9 @@ impl Gpu {
     }
 
     pub fn part(&mut self, id: u32, corners: &[f32], faces: &[u32]) -> Result<(), String> {
-        self.parts.insert(id, shape(&self.device, corners, faces)?);
+        if let Some(before) = self.parts.insert(id, shape(&self.device, corners, faces)?) {
+            before.end();
+        }
         Ok(())
     }
 
@@ -267,18 +269,20 @@ impl Gpu {
             turn: [0.0, 0.0, 0.0, 1.0],
             seed: 0.0,
         });
-        let copies = buffer(&self.device, bytemuck::cast_slice(&copies), wgpu::BufferUsages::VERTEX);
+        let given = buffer(&self.device, bytemuck::cast_slice(&copies), wgpu::BufferUsages::VERTEX);
         let frame = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(t) | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
             _ => return Ok(()),
         };
         let view = frame.texture.create_view(&Default::default());
         let mut encoder = self.device.create_command_encoder(&Default::default());
-        self.sun_pass(&mut encoder, &places, &copies, (&seen, r));
-        self.main_pass(&mut encoder, &places, &copies);
+        self.sun_pass(&mut encoder, &places, &given, (&seen, r));
+        self.main_pass(&mut encoder, &places, (&given, &copies), &sight(&seen));
         self.look.draw(&mut encoder, &view, level, &self.clock);
         self.clock.end(&mut encoder);
         self.queue.submit([encoder.finish()]);
+        // A browser frees what is dropped only when it likes, and that is too late at 60 a second.
+        given.destroy();
         self.clock.ask();
         self.queue.present(frame);
         Ok(())
@@ -331,7 +335,13 @@ impl Gpu {
         }
     }
 
-    fn main_pass(&self, encoder: &mut wgpu::CommandEncoder, places: &[Place], copies: &wgpu::Buffer) {
+    fn main_pass(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        places: &[Place],
+        (given, copies): (&wgpu::Buffer, &[Copy1]),
+        sight: &Sight,
+    ) {
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             color_attachments: &[0, 1].map(|i| {
                 Some(wgpu::RenderPassColorAttachment {
@@ -349,7 +359,7 @@ impl Gpu {
             ..Default::default()
         });
         pass.set_bind_group(0, &self.groups[1], &[]);
-        pass.set_vertex_buffer(1, copies.slice(..));
+        pass.set_vertex_buffer(1, given.slice(..));
         for run in runs(places) {
             let first = &places[run.start];
             if let (Some(shape), Some(m)) = (self.parts.get(&first.part), self.materials.get(&first.material)) {
@@ -361,7 +371,7 @@ impl Gpu {
                 } else {
                     shape.count
                 };
-                put(&mut pass, shape, count, run);
+                put_seen(&mut pass, shape, count, (run.start as u32, &copies[run]), sight);
             }
         }
         if let Some(m) = self.materials.get(&self.light.floor) {

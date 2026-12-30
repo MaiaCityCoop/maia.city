@@ -26,6 +26,12 @@ const branch = z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/, 'a branch: a-z, 0-9
 const at = z.string().max(80).default(MAIN).describe('A branch, a fixed name or a version');
 const message = z.string().trim().min(1).max(500).describe('What changed and why, in one line');
 const path = z.string().regex(/^[\w-]+(\/[\w-]+)*\.\w+$/, 'a path such as src/lib.rs');
+const category = z
+	.string()
+	.trim()
+	.min(1)
+	.max(40)
+	.describe('The shelf of the Library it is on, such as Grounds: one that is there, or a new one');
 const files = z.record(path, z.string().max(400_000).nullable());
 const data = z.record(z.string(), z.unknown());
 
@@ -43,7 +49,7 @@ export const engineOps = [
 		}),
 		run: (ctx, { kind, archived, limit, cursor }) =>
 			ctx.db.query<DocRow>(
-				`SELECT d.id, d.kind, d.title, (
+				`SELECT d.id, d.kind, d.title, d.category, (
 				   SELECT json_agg(json_build_object('name', r.name, 'version', r.version,
 				     'fixed', r.fixed, 'updated_at', r.updated_at)
 				     ORDER BY r.name = 'main' DESC, r.updated_at DESC, r.name)
@@ -71,11 +77,12 @@ export const engineOps = [
 		name: 'engine.create',
 		kind: 'mutation',
 		description:
-			'A new document with its first version on the branch main. A program has data.type grow, step, gate, shade or look; shade has surface.wgsl, a look (a world names one as look) has light.wgsl and a file for each of data.passes, the others src/lib.rs. A key in a shot of a timeline may have light, { sun, sky, look }, which goes from key to key as the camera does; look has settings of the look its world names. Read one of the same kind first and copy its shape.',
+			'A new document with its first version on the branch main. A program has data.type grow, step, gate, shade or look; shade has surface.wgsl, a look (a world names one as look) has light.wgsl and a file for each of data.passes, the others src/lib.rs. A key in a shot of a timeline may have light, { sun, sky, look }, which goes from key to key as the camera does; look has settings of the look its world names. An asset may name a look too, in which the Library shows it. Read one of the same kind first and copy its shape.',
 		input: z.object({
 			id,
 			kind: z.enum(DOC_KINDS),
 			title: title(120),
+			category: category.optional(),
 			message: message.default('First version'),
 			data,
 			files: files.default({})
@@ -83,9 +90,10 @@ export const engineOps = [
 		run: (ctx, input) =>
 			tx(ctx, async (q) => {
 				const [row] = await q(
-					`INSERT INTO engine_doc (id, kind, title, created_by) VALUES ($1, $2, $3, $4)
+					`INSERT INTO engine_doc (id, kind, title, created_by, category)
+					 VALUES ($1, $2, $3, $4, $5)
 					 ON CONFLICT DO NOTHING RETURNING id`,
-					[input.id, input.kind, input.title, ctx.user.id]
+					[input.id, input.kind, input.title, ctx.user.id, input.category ?? null]
 				);
 				if (!row) throw new OpError(400, `bad_input: there is a ${input.id} already`);
 				const doc = await docOf(q, input.id);
@@ -214,11 +222,17 @@ export const engineOps = [
 		name: 'engine.rename',
 		kind: 'mutation',
 		description:
-			'Another title for a document. Its id, its versions and what links to it stay as they are.',
-		input: z.object({ id, title: title(120) }),
+			'Another title for a document, another category (null: none), or both. Its id, its versions and what links to it stay as they are.',
+		input: z
+			.object({ id, title: title(120).optional(), category: category.nullable().optional() })
+			.refine((i) => i.title !== undefined || i.category !== undefined, 'a title or a category'),
 		run: (ctx, input) =>
 			change(ctx, input.id, async (q) => {
-				await q('UPDATE engine_doc SET title = $2 WHERE id = $1', [input.id, input.title]);
+				await q(
+					`UPDATE engine_doc SET title = COALESCE($2, title),
+					 category = CASE WHEN $3 THEN $4 ELSE category END WHERE id = $1`,
+					[input.id, input.title ?? null, input.category !== undefined, input.category ?? null]
+				);
 				return { id: input.id };
 			})
 	}),
