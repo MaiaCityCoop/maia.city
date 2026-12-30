@@ -9,6 +9,8 @@ export type Picture = {
 	programs: Record<string, number>;
 	work: Trace['work'];
 	level?: number;
+	/** The longest from one of the browser's beats to the next since the last picture. */
+	beat?: number;
 };
 /** What the page knows and the clock does not. */
 export type About = Pick<Trace, 'docs' | 'device' | 'size' | 'sound'>;
@@ -39,7 +41,7 @@ const average = (all: readonly number[]) => all.reduce((n, v) => n + v, 0) / all
 
 export class Recorder {
 	#last: number | null = null;
-	#frames: { second: number; ms: number }[] = [];
+	#frames: { second: number; ms: number; beat?: number }[] = [];
 	#moved = 0;
 	#gpu: number[] = [];
 	#programs = new Map<string, number[]>();
@@ -53,11 +55,11 @@ export class Recorder {
 		return this.#moved / 1000;
 	}
 	/** Answers how long it is since the last one, 0 when nothing moved before it. */
-	picture({ now, second, programs, work, level }: Picture): number {
+	picture({ now, second, programs, work, level, beat }: Picture): number {
 		const ms = this.#last === null ? 0 : now - this.#last;
 		this.#last = now;
 		if (ms > 0 && ms < PAUSE_MS) {
-			this.#frames.push({ second, ms });
+			this.#frames.push({ second, ms, beat });
 			this.#moved += ms;
 		}
 		// Added to and not copied: measuring must not cost more the longer it goes on.
@@ -105,7 +107,10 @@ export class Recorder {
 			worst: this.#frames
 				.toSorted((a, b) => b.ms - a.ms)
 				.slice(0, WORST)
-				.map(({ second, ms }) => ({ second: round(second), ms: round(ms) }))
+				.map(({ second, ms, beat }) => ({
+					...{ second: round(second), ms: round(ms) },
+					...(beat === undefined ? {} : { beat: round(beat) })
+				}))
 		};
 		this.#frames = [];
 		this.#moved = 0;

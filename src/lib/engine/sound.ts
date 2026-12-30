@@ -28,6 +28,17 @@ const STALL = 10;
 /** Milliseconds a picture stands for a sound that is about to begin. */
 const HOLD = 1_500;
 
+/** Seconds of the film whose sounds come first, and next; then all the others. */
+const STAGES = [10, 45];
+/** Milliseconds in which the first of them arrive where the others will not take long either. */
+const QUICK = 2_000;
+/** How far into the film each of its tracks reaches, one after the other. Mixing beside a film that
+ * plays makes a phone drop pictures: so it is one track, there before the film begins, and only
+ * where the sounds are slow to arrive (the first took `ms`) is the film not held up for all. */
+export function reaches(seconds: number, ms: number): number[] {
+	return ms < QUICK ? [seconds] : [...STAGES.filter((s) => s < seconds), seconds];
+}
+
 /** Two decks: while one is heard, a longer track gets going on the other and then takes over. */
 export class Player {
 	#decks: [Deck, Deck];

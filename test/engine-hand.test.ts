@@ -1,6 +1,6 @@
 // A hand on the picture of a film: a click plays and pauses, a drag or a sideways scroll moves it.
 import { expect, test } from 'bun:test';
-import { hand } from '../src/lib/engine/hand';
+import { hand, space } from '../src/lib/engine/hand';
 
 function picture(playing = true) {
 	const clock = {
@@ -62,4 +62,41 @@ test('a sideways scroll moves it too, and scrolling the page stays what it is', 
 	expect([clock.playing, clock.second]).toEqual([false, 26]);
 	await new Promise((done) => setTimeout(done, 350));
 	expect(clock.playing).toBe(true);
+});
+
+test('the space bar plays and pauses, and leaves alone what needs it itself', () => {
+	const { clock } = picture();
+	const keys = space(clock);
+	/** An element of one kind, as a selector of the page finds it. */
+	const element = (kind: string) => {
+		const target = { closest: (all: string) => (all.split(', ').includes(kind) ? target : null) };
+		return target;
+	};
+	const press = (target: object = element('body'), more: object = {}) => {
+		let kept = false;
+		keys.onkeydown({ key: ' ', target, preventDefault: () => (kept = true), ...more } as never);
+		return [kept, clock.playing];
+	};
+	expect([press(), press()]).toEqual([
+		[true, false],
+		[true, true]
+	]);
+	// Held down it does not flicker, and the page does not scroll either.
+	expect(press(element('body'), { repeat: true })).toEqual([true, true]);
+	for (const more of [
+		{ key: 'a' },
+		{ metaKey: true },
+		{ ctrlKey: true },
+		{ defaultPrevented: true }
+	])
+		expect(press(element('body'), more)).toEqual([false, true]);
+	expect(press(element('textarea'))).toEqual([false, true]);
+	// A button that was clicked has the focus, and still it is the film that is meant.
+	const button = element('button');
+	expect(press(button)).toEqual([false, true]);
+	keys.onpointerdown({ target: button } as never);
+	expect(press(button)).toEqual([true, false]);
+	expect(press(element('button'))).toEqual([false, false]);
+	press(button, { key: 'Tab' });
+	expect(press(button)).toEqual([false, false]);
 });

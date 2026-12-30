@@ -38,10 +38,11 @@ export const TRACE = z.object({
 			here: z.number().int().min(0).max(1_000),
 			starts: z.number().int().min(0).max(1_000_000),
 			peak: z.number().min(0).max(100),
-			deaf: z.boolean()
+			deaf: z.boolean(),
+			held: z.number().min(0).max(1_000_000).optional()
 		})
 		.optional(),
-	worst: z.array(z.object({ second: z.number(), ms })).max(5)
+	worst: z.array(z.object({ second: z.number(), ms, beat: ms.optional() })).max(5)
 }) satisfies z.ZodType<Trace>;
 
 /** A trace's numbers by name; what was not measured is -1. */

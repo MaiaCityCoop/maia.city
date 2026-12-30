@@ -11,6 +11,32 @@ const RESTS = 250;
 
 type Moves = Pick<Clock, 'second' | 'playing' | 'go'>;
 
+/** What the space bar already does something in: text, and a control. */
+const TEXT = 'textarea, select, [contenteditable], input:not([type=range])';
+const CONTROL = 'button, a, summary';
+const near = (e: Event, all: string) => (e.target as Element | null)?.closest?.(all) ?? null;
+
+/** The space bar plays and pauses, wherever on the page the focus is. A control that was clicked
+ * keeps the focus, and there it is still the film that is meant; one that was reached by keyboard
+ * is pressed. The browser does not say which: once a key is down it calls both the second. */
+export function space(clock: Pick<Clock, 'playing'>) {
+	let clicked: Element | null = null;
+	return {
+		onpointerdown(e: Event) {
+			clicked = near(e, CONTROL);
+		},
+		onkeydown(e: KeyboardEvent) {
+			if (e.key === 'Tab') clicked = null;
+			if (e.key !== ' ' || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+			const control = near(e, CONTROL);
+			if (near(e, TEXT) || (control && control !== clicked)) return;
+			// It would scroll the page, or press what was clicked.
+			e.preventDefault();
+			if (!e.repeat) clock.playing = !clock.playing;
+		}
+	};
+}
+
 export const hand = (clock: Moves) => (node: HTMLElement) => {
 	let held: { x: number; second: number } | null = null;
 	/** While it is moved the film stands; this is whether it goes on after. */

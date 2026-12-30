@@ -9,6 +9,8 @@ export class Clock {
 	length = $state(30);
 	/** What sounds with it. */
 	sound: (Pick<Player, 'playing' | 'follow' | 'begins'> & { went(): Trace['sound'] }) | null = null;
+	/** Seconds it stood for its sound although it should have run. */
+	stood = 0;
 	#last = 0;
 	#waited = new Set<object>();
 
@@ -19,6 +21,7 @@ export class Clock {
 		const moving = this.playing && !this.#waited.size;
 		const next = stepped(this.second, passed, moving, this.sound);
 		if (!moving) return;
+		if (next === this.second) this.stood += passed;
 		this.second = next >= this.length ? 0 : next;
 	}
 	/** A picture that is not there yet holds the clock: it would only miss its beginning. */

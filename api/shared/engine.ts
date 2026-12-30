@@ -96,7 +96,7 @@ export type Trace = {
 	level?: number;
 	/** A film's sound, if it has any: what the browser says of it, whether it is switched on, how many
 	 * sounds there are and are here, how often it began, the loudest moment of its mix (1 is full), and
-	 * whether its clock stood although it should have run. */
+	 * whether its clock stood although it should have run; `held`: seconds the picture stood for it. */
 	sound?: {
 		state: string;
 		on: boolean;
@@ -105,7 +105,9 @@ export type Trace = {
 		starts: number;
 		peak: number;
 		deaf: boolean;
+		held?: number;
 	};
-	/** The slowest pictures and the second of the world or film they were at. */
-	worst: { second: number; ms: number }[];
+	/** The slowest pictures and the second of the world or film they were at; `beat`: the longest the
+	 * browser itself let the page wait meanwhile. */
+	worst: { second: number; ms: number; beat?: number }[];
 };

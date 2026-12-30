@@ -1,19 +1,17 @@
 // The sound of the film in view: streamed in the order it is needed, mixed here into one track, and
-// played with the film's clock. The beginning is there first and the film goes; the rest joins it
-// while it plays. A film without sounds opens nothing.
+// played with the film's clock. All of it is there before the film goes; where the sounds are slow to
+// arrive only the beginning is, and the rest joins it. A film without sounds opens nothing.
 import { untrack } from 'svelte';
 import type { Trace } from '../../../api/shared';
 import { action } from '../data.svelte';
 import type { Clock } from './clock.svelte';
 import { gathered } from './heard';
 import { head, mixed } from './mix';
-import { type Cue, Player } from './sound';
+import { type Cue, Player, reaches } from './sound';
 
 const TOUCHES = ['pointerup', 'click', 'keydown'] as const;
 /** Milliseconds a film waits for its first sounds; then it begins, and they join it. */
 const PATIENCE = 12_000;
-/** Seconds of the film whose sounds come first, and next; then all the others. */
-const FIRST = [10, 45];
 
 /** `key` changes when the film does. */
 type Shown = { key: string | undefined; cues: Cue[]; seconds: number };
@@ -71,7 +69,8 @@ export class Sounding {
 		const state = player.blocked ? 'blocked' : player.playing ? 'playing' : 'stands';
 		const all = new Set(this.#cues.map((c) => c.sound)).size;
 		const { starts, deaf } = player;
-		return { state, on: this.on, all, here: this.#arrived, starts, peak: this.#peak, deaf };
+		const held = Math.round(this.#clock.stood * 100) / 100;
+		return { state, on: this.on, all, here: this.#arrived, starts, peak: this.#peak, deaf, held };
 	}
 
 	constructor(clock: Clock, film: () => Shown) {
@@ -118,8 +117,14 @@ export class Sounding {
 		this.#clock.wait(this, true);
 		const late = setTimeout(() => this.#clock.wait(this, false), PATIENCE);
 		try {
-			for (const reach of [...FIRST.filter((s) => s < seconds), seconds]) {
-				const now = this.#cues.filter((c) => c.at < reach);
+			const until = (reach: number) => this.#cues.filter((c) => c.at < reach);
+			const began = performance.now();
+			// Asked as if they were slow, to see whether they are.
+			const [first] = reaches(seconds, Number.POSITIVE_INFINITY);
+			await this.#fetching.run(until(first).map((c) => c.sound));
+			for (const reach of reaches(seconds, performance.now() - began)) {
+				if (old()) return;
+				const now = until(reach);
 				await this.#fetching.run(now.map((c) => c.sound));
 				if (old()) return;
 				this.#arrived = this.#here.size;
