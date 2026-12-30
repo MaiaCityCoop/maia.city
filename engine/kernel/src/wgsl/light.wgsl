@@ -2,6 +2,8 @@
 // above, and what the sky shows towards `d`, softer the rougher the surface that asks:
 //   fn sky(d: vec3f, rough: f32, strength: f32, k: Look) -> vec3f
 //   fn light(s: Lit, k: Look) -> vec3f
+// It may also say what the sun never reaches, with `sun_light` still 0. No shadow is looked up there:
+//   fn takes_sun(s: Lit, k: Look) -> bool
 struct Lit {
 	color: vec3f,
 	rough: f32,
