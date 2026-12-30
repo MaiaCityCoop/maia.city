@@ -118,13 +118,13 @@ test('a clip fills its place, and what is too much of it is cut off at both side
 });
 
 test('a video is asked for its picture once, however often a drawing has it', () => {
-	const made: { size: string; all: string[] }[] = [];
+	const made: { size: string; all: string[]; canvas: { width: number } }[] = [];
 	const copies = new Copies((width, height) => {
 		const { all, pen } = noted();
-		made.push({ size: `${width}x${height}`, all });
+		const canvas = { width, height, toString: () => 'copy' };
+		made.push({ size: `${width}x${height}`, all, canvas });
 		return new Proxy(pen, {
-			get: (of, name, me) =>
-				name === 'canvas' ? { width, height, toString: () => 'copy' } : Reflect.get(of, name, me)
+			get: (of, name, me) => (name === 'canvas' ? canvas : Reflect.get(of, name, me))
 		});
 	});
 	const video = { toString: () => 'video' } as unknown as CanvasImageSource;
@@ -147,6 +147,8 @@ test('a video is asked for its picture once, however often a drawing has it', ()
 	expect(made.map((m) => m.size)).toEqual(['1080x1920', '288x512', '288x512']);
 	const asked = made.flatMap((m) => m.all.filter((s) => s.includes('video')));
 	expect(asked).toEqual(Array(2).fill('drawImage video 0 0 1080 1920'));
+	copies.close();
+	expect(made.map((m) => m.canvas.width)).toEqual([0, 0, 0]);
 });
 
 test('draw programs read the film and what its cut says of it', () => {

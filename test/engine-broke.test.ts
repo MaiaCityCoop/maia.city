@@ -1,7 +1,7 @@
 // A length that does not fit is a RangeError with the same words wherever it happens, in a program's
 // answer or in what the kernel hands to the GPU: a run's report has to say which it was.
 import { expect, test } from 'bun:test';
-import { broke } from '../src/lib/engine/broke';
+import { broke, leave } from '../src/lib/engine/broke';
 import { open } from '../src/lib/engine/program';
 import { answering } from './helpers/program';
 
@@ -20,4 +20,15 @@ test('what broke in the kernel is told with what it was asked, and keeps its cau
 		'The kernel broke (part grass, 48000000 bytes): Length out of range of buffer'
 	);
 	expect(told.cause).toBe(cause);
+});
+
+test('a kernel that is left gives back its GPU, and one that broke does so too', () => {
+	const freed: string[] = [];
+	const gpu = { free: () => freed.push('gpu') };
+	const kernel = { free: () => freed.push('kernel') };
+	leave(kernel, gpu, null);
+	expect(freed).toEqual(['kernel', 'gpu']);
+	// What broke answers no more and cannot be freed: its GPU is not in it.
+	leave(kernel, gpu, new Error('broke'));
+	expect(freed).toEqual(['kernel', 'gpu', 'gpu']);
 });

@@ -5,6 +5,16 @@ use wasm_bindgen::prelude::*;
 #[wasm_bindgen]
 pub struct Kernel(gpu::Gpu);
 
+/** What a kernel has on the GPU. In a browser wgpu gives nothing back when it is dropped: the pictures
+ * of every film that was left stayed there until the browser tidied up, or closed the page. */
+#[wasm_bindgen]
+pub struct Held(wgpu::Device);
+impl Drop for Held {
+    fn drop(&mut self) {
+        self.0.destroy();
+    }
+}
+
 #[wasm_bindgen]
 impl Kernel {
     /** On a canvas; fails where the browser has no WebGPU. */
@@ -68,6 +78,10 @@ impl Kernel {
     /** The milliseconds of each pass of a picture not long ago; empty where the browser does not say. */
     pub fn times(&self) -> Vec<f32> {
         self.0.times()
+    }
+    /** To give back all it has on the GPU, also after it broke. */
+    pub fn gpu(&self) -> Held {
+        Held(self.0.device.clone())
     }
     /** Why the browser took the GPU away, once it has: nothing is drawn after that. */
     pub fn lost(&self) -> Option<String> {

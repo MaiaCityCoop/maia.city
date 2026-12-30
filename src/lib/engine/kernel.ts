@@ -3,6 +3,8 @@
 import { resolve } from '$app/paths';
 import { kernelFiles } from './files';
 
+/** All that a kernel has on the GPU: free() gives it back at once. */
+export type Gpu = { free(): void };
 export type Kernel = {
 	part(id: number, corners: Float32Array, faces: Uint32Array): void;
 	material(id: number, wgsl: string, names: string[], values: Float32Array): void;
@@ -42,6 +44,8 @@ export type Kernel = {
 	/** The milliseconds of each pass of a picture not long ago: the sun's, the scene's, the look's. Empty
 	 * where the browser does not tell; 0 for a pass left out. */
 	times(): Float32Array;
+	/** Asked for once, at the start: a kernel that broke answers nothing any more. */
+	gpu(): Gpu;
 	free(): void;
 };
 type Module = {

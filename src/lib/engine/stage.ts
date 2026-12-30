@@ -1,9 +1,9 @@
 // One picture that moves: a manifest's world on one canvas. show() takes a version, in full or
 // changed in a setting, and does again only what differs; draw() shows one of its moments.
 import { linkKey, type Loaded, type Manifest } from '../../../api/shared';
-import { broke } from './broke';
+import { broke, leave } from './broke';
 import type { Shown } from './cut';
-import { type Kernel, openKernel } from './kernel';
+import { type Gpu, type Kernel, openKernel } from './kernel';
 import { type LightNow, litBy } from './light';
 import { Flight, memory, Pace, type Size, sized } from './pace';
 import { PLACE } from './program';
@@ -77,6 +77,7 @@ export class Stage implements Screen<Moved> {
 	private constructor(
 		private canvas: HTMLCanvasElement,
 		private kernel: Kernel,
+		private gpu: Gpu,
 		private say: (line: string) => void
 	) {}
 
@@ -95,7 +96,8 @@ export class Stage implements Screen<Moved> {
 	}
 
 	static async open(canvas: HTMLCanvasElement, say: (line: string) => void) {
-		return new Stage(canvas, await openKernel(canvas), say);
+		const kernel = await openKernel(canvas);
+		return new Stage(canvas, kernel, kernel.gpu(), say);
 	}
 
 	/** A material in its slot: the same slot has the same number, whatever is in it now. */
@@ -380,6 +382,6 @@ export class Stage implements Screen<Moved> {
 	close() {
 		this.#built = null;
 		this.#programs.close();
-		if (!this.#broken) this.kernel.free();
+		leave(this.kernel, this.gpu, this.#broken);
 	}
 }

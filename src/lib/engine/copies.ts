@@ -30,6 +30,12 @@ export class Copies {
 		return pen;
 	}
 
+	/** The browser frees canvases late unless it is told. */
+	close() {
+		for (const { canvas } of this.#pens.values()) canvas.width = 0;
+		this.#pens.clear();
+	}
+
 	/** The clip for one picture in which it is drawn so many times. */
 	of(clip: Clip, times: number): Clip {
 		if (times < 2) return clip;
