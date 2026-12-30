@@ -3,6 +3,7 @@
 	// that is not here yet, or cannot be shown, leaves the world in view.
 	import { untrack } from 'svelte';
 	import { action } from '../data.svelte';
+	import { Arriving } from './arriving';
 	import {
 		ahead,
 		clipAt,
@@ -23,7 +24,8 @@
 		watch,
 		under = false,
 		covers,
-		moved
+		moved,
+		waits
 	}: {
 		clips: VideoClip[];
 		second: number;
@@ -33,6 +35,8 @@
 		under?: boolean;
 		/** A video that stands shows another picture. */
 		moved?: () => void;
+		/** The film stands until this video is where the film is. */
+		waits: (video: HTMLVideoElement, is: boolean) => void;
 		/** Told which clip hides the world now, if one does. */
 		covers: (clip: VideoClip | undefined, video: HTMLVideoElement | undefined) => void;
 	} = $props();
@@ -81,14 +85,23 @@
 	/** Before its turn it waits where it will start. */
 	const keeps = (clip: VideoClip) => (video: HTMLVideoElement) => {
 		videos.set(clip.id, video);
+		const arriving = new Arriving((is) => waits(video, is));
+		const there = () => arriving.end();
+		video.addEventListener('seeked', there);
 		$effect(() => {
 			const mine = turnOf(clip, second);
 			const inView = mine && second >= clip.at;
 			const to = mine ? inClip(clip, second) : clip.skip - ahead(clip);
 			follow(video, to, mine && playing, inView);
+			arriving.on(playing && inView && video.seeking);
 			if (playing) watch.kept(video, inView);
 		});
-		return watched(video, () => playing && turnOf(clip, second) && second >= clip.at);
+		const unwatch = watched(video, () => playing && turnOf(clip, second) && second >= clip.at);
+		return () => {
+			unwatch?.();
+			video.removeEventListener('seeked', there);
+			arriving.end();
+		};
 	};
 	/** Tells of each picture the browser puts there, where it says so. */
 	function watched(video: HTMLVideoElement, inView: () => boolean) {

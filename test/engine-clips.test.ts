@@ -1,5 +1,6 @@
 // Clips: what was filmed or made elsewhere, shown over the world for a while of the film. They
 // follow the film's clock, whoever moves it, and never push it.
+import { Arriving } from '../src/lib/engine/arriving';
 import { expect, test } from 'bun:test';
 import { blobHash } from '../api/ops/blob-store';
 import { useNetwork } from '../api/services/transport';
@@ -252,6 +253,28 @@ test('before anybody sees it, it catches up fast, so that it is on time and even
 	v.currentTime = 1.4;
 	follow(v, 1.5, true, true);
 	expect(v.playbackRate).toBeCloseTo(1.05);
+});
+
+test('a film stands until the video in view is where the film is, but not for ever', async () => {
+	const said: boolean[] = [];
+	const arriving = new Arriving((is) => said.push(is), 5);
+	arriving.on(false);
+	expect(said).toEqual([]);
+	// The film began again: its video goes back to its beginning.
+	arriving.on(true);
+	arriving.on(true);
+	expect(said).toEqual([true]);
+	arriving.end();
+	expect(said).toEqual([true, false]);
+	// One that does not get there holds the film up once, and not again on every picture.
+	arriving.on(true);
+	await new Promise((done) => setTimeout(done, 15));
+	arriving.on(true);
+	expect(said).toEqual([true, false, true, false]);
+	arriving.on(false);
+	arriving.on(true);
+	expect(said.at(-1)).toBe(true);
+	arriving.end();
 });
 
 test('a run tells how evenly its clips were seen', () => {
