@@ -18,6 +18,7 @@ import {
 	readDoc,
 	versionAt
 } from './engine-store';
+import { replaced, textsOf } from './engine-texts';
 import { tx } from './tx';
 
 const id = z.string().regex(/^[a-z][a-z0-9-]{1,62}$/, 'an id: a-z, 0-9 and -');
@@ -97,13 +98,14 @@ export const engineOps = [
 		name: 'engine.edit',
 		kind: 'mutation',
 		description:
-			'A new version on a branch. files: whole new texts by path (null removes one); set: single settings by path, an item of a list by its id ("shots.knight.seconds"; no value removes it; a list of ids puts the items in that order); data: all settings at once. Only what differs is written. Say with `on` which version you read: if the branch has moved on, your edit is merged, and where both changed the same place nothing is written and you get the conflicts.',
+			'A new version on a branch. files: whole new texts by path (null removes one); texts: small changes instead, in order, each { file, old, new } with an old that stands in the file once; set: single settings by path, an item of a list by its id ("shots.knight.seconds"; no value removes it; a list of ids puts the items in that order); data: all settings at once. Only what differs is written. Say with `on` which version you read: if the branch has moved on, your edit is merged, and where both changed the same place nothing is written and you get the conflicts.',
 		input: z.object({
 			id,
 			branch: branch.default(MAIN),
 			on: z.string().max(80).optional(),
 			message,
 			files: files.optional(),
+			texts: textsOf(path).optional(),
 			data: data.optional(),
 			set: z
 				.array(z.object({ path: z.string().min(1).max(200), value: z.unknown().optional() }))
@@ -114,7 +116,9 @@ export const engineOps = [
 			change(ctx, input.id, async (q, doc) => {
 				const head = branchOf(doc, input.branch);
 				const on = input.on ? versionAt(doc, input.on) : head;
-				const made = v.edit(doc.graph, on, input.message, input as v.Edit);
+				const small = input.texts && replaced(v.contentAt(doc.graph, on).files, input.texts);
+				const edit = { ...input, files: { ...small, ...input.files } } as v.Edit;
+				const made = v.edit(doc.graph, on, input.message, edit);
 				if (!made) return { version: head, conflicts: [], changed: false };
 				if (on === head || v.holds(doc.graph, on, head))
 					return {
