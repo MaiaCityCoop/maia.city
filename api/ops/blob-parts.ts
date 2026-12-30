@@ -36,10 +36,15 @@ async function asked(url: string, from: number, a: Asked): Promise<Got> {
 async function* cut(body: ReadableStream<Uint8Array>, piece: number, most: number) {
 	let [left, all]: [Uint8Array[], number] = [[], 0];
 	let held = 0;
-	for await (const chunk of body as unknown as AsyncIterable<Uint8Array>) {
+	const reader = body.getReader();
+	for (let got = await reader.read(); !got.done; got = await reader.read()) {
+		const chunk = got.value;
 		left.push(chunk);
 		[held, all] = [held + chunk.length, all + chunk.length];
-		if (all > most) throw new OpError(400, 'too_large');
+		if (all > most) {
+			await reader.cancel();
+			throw new OpError(400, 'too_large');
+		}
 		if (held < piece) continue;
 		const bytes = new Uint8Array(Buffer.concat(left));
 		let from = 0;

@@ -1,9 +1,8 @@
 // Files in a folder; downloads through HMAC-signed, expiring URLs, whole or a range of them.
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
-import { mkdir, open, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, open, readFile, rename, rm, writeFile, type FileHandle } from 'node:fs/promises';
 import { dirname, join, normalize } from 'node:path';
-import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { FileStore } from './types';
 
@@ -16,6 +15,24 @@ function rangeOf(header: string | null, size: number): [number, number] | null |
 	return first <= last ? [first, last] : null;
 }
 
+const CHUNK = 256 * 1024;
+/** From one byte to another; the file is closed when it is read or no longer wanted. */
+const streamed = (file: FileHandle, start: number, end: number) => {
+	let at = start;
+	return new ReadableStream<Uint8Array>({
+		async pull(c) {
+			const chunk = new Uint8Array(Math.min(CHUNK, end + 1 - at));
+			const { bytesRead } = await file.read(chunk, 0, chunk.length, at);
+			at += bytesRead;
+			if (bytesRead) c.enqueue(chunk.subarray(0, bytesRead));
+			if (bytesRead && at <= end) return;
+			await file.close();
+			c.close();
+		},
+		cancel: () => file.close()
+	});
+};
+
 /** A file, or the range asked for, read only as fast as it is taken. */
 async function answer(path: string, type: string, range: string | null): Promise<Response> {
 	const file = await open(path);
@@ -27,7 +44,7 @@ async function answer(path: string, type: string, range: string | null): Promise
 		return new Response(null, { status: size ? 416 : 200, headers });
 	}
 	const [start, end] = asked ?? [0, size - 1];
-	const body = Readable.toWeb(file.createReadStream({ start, end })) as unknown as BodyInit;
+	const body = streamed(file, start, end);
 	const headers: Record<string, string> = {
 		...{ 'content-type': type, 'accept-ranges': 'bytes' },
 		'content-length': String(end - start + 1)
