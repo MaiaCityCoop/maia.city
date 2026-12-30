@@ -90,5 +90,6 @@ export class Paper implements Screen<Drawn> {
 	close() {
 		this.#film = null;
 		this.#programs.close();
+		this.#copies.close();
 	}
 }

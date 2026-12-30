@@ -20,7 +20,7 @@ struct Material {
     group: wgpu::BindGroup,
 }
 pub struct Gpu {
-    device: wgpu::Device,
+    pub device: wgpu::Device,
     queue: wgpu::Queue,
     surface: wgpu::Surface<'static>,
     config: wgpu::SurfaceConfiguration,
