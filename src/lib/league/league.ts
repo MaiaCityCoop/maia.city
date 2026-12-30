@@ -108,6 +108,15 @@ export function ranked(founders: Founder[]) {
 	return all.map((entry, i) => ({ ...entry, place: i + 1, share: entry.votes / most }));
 }
 
+/** How many shorts stand side by side, always. */
+export const SHORTS = 4;
+/** The shorts to watch next, most likes first, without the one on the page. */
+export const shorts = (founders: Founder[], not?: string) =>
+	ranked(founders)
+		.map((e) => e.founder)
+		.filter((f) => f.id !== not)
+		.slice(0, SHORTS);
+
 /** Checks a category, or takes it off again; a fourth is not taken. */
 export function picked(chosen: Category[], one: Category): Category[] {
 	if (chosen.includes(one)) return chosen.filter((c) => c !== one);

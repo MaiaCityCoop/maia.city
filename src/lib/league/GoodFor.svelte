@@ -19,14 +19,13 @@
 	const all = Object.entries(CATEGORIES) as [Category, string][];
 </script>
 
-<h1 class="text-display">What is it good for?</h1>
-<p class="text-lg">Up to {MOST}.</p>
+<h1 class="text-2xl">What is it good for? Up to {MOST}.</h1>
 <div class="picks">
 	{#each all as [id, name] (id)}
 		{@const on = chosen.includes(id)}
 		<button
 			type="button"
-			class="pick edged text-lg"
+			class="pick edged text-md"
 			aria-pressed={on}
 			disabled={!on && chosen.length === MOST}
 			onclick={() => (chosen = picked(chosen, id))}
@@ -51,7 +50,8 @@
 	.picks {
 		display: flex;
 		flex-wrap: wrap;
-		gap: var(--space-3);
+		justify-content: center;
+		gap: var(--space-2) var(--space-3);
 	}
 	.pick {
 		padding: var(--space-2) var(--space-4);
@@ -59,6 +59,14 @@
 		background: color-mix(in srgb, var(--paper) 55%, transparent);
 		font-weight: 600;
 		--edge: var(--paper);
+	}
+	@media (max-width: 600px) {
+		.picks {
+			column-gap: var(--space-2);
+		}
+		.pick {
+			padding: var(--space-1) var(--space-3);
+		}
 	}
 	.pick[aria-pressed='true'] {
 		background: var(--ink);

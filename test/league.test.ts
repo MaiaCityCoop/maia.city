@@ -7,7 +7,9 @@ import {
 	MOST,
 	picked,
 	PLATFORMS,
-	ranked
+	ranked,
+	SHORTS,
+	shorts
 } from '../src/lib/league/league';
 
 test('the board: most likes of all platforms first, each with its share of the first', () => {
@@ -38,4 +40,14 @@ test('every founder has a page, likes for each platform and up to three categori
 		for (const c of f.categories) expect(CATEGORIES[c]).toBeTruthy();
 	}
 	expect(founderOf('nobody')).toBeUndefined();
+});
+
+test('the shorts to watch next: at most four, the most liked first, never the one on the page', () => {
+	const many = [...FOUNDERS, ...FOUNDERS.map((f) => ({ ...f, id: `${f.id}-2`, likes: [1] }))];
+	expect(SHORTS).toBe(4);
+	expect(shorts(many)).toHaveLength(4);
+	expect(shorts(many).map((f) => f.id)).toEqual(ranked(FOUNDERS).map((e) => e.founder.id));
+	expect(shorts(many, 'air')).toHaveLength(4);
+	expect(shorts(many, 'air').map((f) => f.id)).not.toContain('air');
+	expect(shorts(FOUNDERS, 'air')).toHaveLength(3);
 });

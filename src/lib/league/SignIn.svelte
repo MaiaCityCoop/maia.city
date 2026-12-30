@@ -10,7 +10,7 @@
 </script>
 
 <Header />
-<Stage face picture={PICTURES.garden}
+<Stage low picture={PICTURES.garden}
 	><div class="glass"><Auth {onSignedIn} /></div></Stage
 >
 <LegalLinks />

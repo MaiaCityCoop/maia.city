@@ -48,7 +48,7 @@
 		onnext();
 	}}
 >
-	<h1 class="text-display"><label for="answer">{label}</label></h1>
+	<h1 class="text-2xl"><label for="answer">{label}</label></h1>
 	{#if hint}
 		<p class="text-lg">{hint}</p>
 	{/if}
@@ -56,7 +56,7 @@
 		<textarea
 			id="answer"
 			class="text-xl"
-			rows="3"
+			rows="2"
 			placeholder={field.placeholder}
 			maxlength={field.maxlength}
 			bind:value
@@ -98,6 +98,7 @@
 	.ways {
 		display: flex;
 		flex-wrap: wrap;
+		justify-content: center;
 		gap: var(--space-3);
 	}
 </style>

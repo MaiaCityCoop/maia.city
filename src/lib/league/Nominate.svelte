@@ -85,7 +85,7 @@
 </script>
 
 <Header />
-<Stage picture={PICTURES.garden} face>
+<Stage picture={PICTURES.garden} low>
 	<div class="glass">
 		{#if at !== 'sent'}
 			<ProgressBar value={done / PARTS} label="How far you are" />
@@ -148,7 +148,7 @@
 		{:else if at === 'good'}
 			<GoodFor {...ask} bind:chosen onsubmit={submit} onback={() => show(QUESTIONS.length - 1)} />
 		{:else}
-			<h1 class="text-display">Thank you, {me?.name}!</h1>
+			<h1 class="text-2xl">Thank you, {me?.name}!</h1>
 			<p class="text-lg">
 				{answers.startup} is nominated. Maia reads every one, and each month some become a short
 				film.
@@ -166,11 +166,12 @@
 
 <style>
 	.glass {
-		width: min(34rem, 100%);
+		width: min(44rem, 100%);
 		box-sizing: border-box;
 		display: grid;
-		gap: var(--space-5);
-		padding: clamp(var(--space-5), 4vw, 2.5rem);
+		gap: var(--space-4);
+		padding: var(--space-5);
+		text-align: center;
 		--progress-height: 5px;
 	}
 	p a {
@@ -183,6 +184,7 @@
 	.ways {
 		display: flex;
 		flex-wrap: wrap;
+		justify-content: center;
 		gap: var(--space-3);
 	}
 </style>
