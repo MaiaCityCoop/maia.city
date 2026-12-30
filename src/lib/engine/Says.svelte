@@ -43,7 +43,7 @@
 		covered: high ? covered / high : 0
 	});
 
-	const opening = action((m: Manifest, film: FilmData) => opened(m, film));
+	const opening = action((m: Manifest, film: FilmData) => opened(m, film.says));
 	const asking = action((open: Open[], now: Asked) => said(programs, open, now));
 	let open = $state.raw<Open[]>([]);
 	/** What failed is not asked again: the next moment would only fail again. */

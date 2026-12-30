@@ -21,11 +21,14 @@ export type Said = {
 };
 /** What a cut program adds to a film's timetable. */
 export type CutAnswer = { rows: string; names: string[]; track: Float32Array };
+/** Strokes, each its number and then its own numbers, and the texts they name (drawing.ts). */
+export type Drawing = { strokes: Float32Array; texts: string[] };
 export type Answer =
 	| { parts: Part[] }
 	| { places: Float32Array }
 	| { says: Said[] }
-	| { cut: CutAnswer };
+	| { cut: CutAnswer }
+	| { drawing: Drawing };
 
 /** How many numbers a place has, for the kernel and the program alike. */
 export const PLACE = 12;
@@ -35,6 +38,8 @@ const MOST_BYTES = 512 * 1024 * 1024;
 const SAID = 15;
 const MOST_SAID = 64;
 const MOST_LETTERS = 500;
+/** The most numbers one picture may be drawn with. */
+const MOST_STROKES = 4_000_000;
 
 const inputText = (i: Input) =>
 	[`seed ${i.seed}`, `tick ${i.tick}`, ...Object.entries(i.params).map(([k, v]) => `${k} ${v}`)]
@@ -127,6 +132,15 @@ function cutIn(p: Door, head: number): CutAnswer {
 	};
 }
 
+function drawingIn(p: Door, head: number): Drawing {
+	const [, long, first, texts, textsLong] = words(p, head, 5);
+	if (long > MOST_STROKES) throw new Error(`A picture has at most ${MOST_STROKES} numbers`);
+	const strokes = new Float32Array(p.memory.buffer, first, long).slice();
+	if (!strokes.every(Number.isFinite))
+		throw new Error('A stroke has a number that is not a number');
+	return { strokes, texts: textAt(p, texts, textsLong).split('\n') };
+}
+
 function read(p: Door, head: number): Answer {
 	if (p.memory.buffer.byteLength > MOST_BYTES) throw new Error('A program may use at most 512 MB');
 	const wrong = said(p, head);
@@ -136,6 +150,7 @@ function read(p: Door, head: number): Answer {
 	if (kind === 1) return { places: new Float32Array(p.memory.buffer, first, n * PLACE).slice() };
 	if (kind === 4) return { says: saysIn(p, head, n, first) };
 	if (kind === 5) return { cut: cutIn(p, head) };
+	if (kind === 6) return { drawing: drawingIn(p, head) };
 	const all = words(p, head + 8, n * 6);
 	const parts = Array.from({ length: n }, (_, i): Part => {
 		const [name, material, corners, cornersN, faces, facesN] = all.subarray(i * 6, i * 6 + 6);

@@ -40,7 +40,7 @@ export const engineOps = [
 		name: 'engine.docs',
 		kind: 'query',
 		description:
-			"The engine's documents with their branches: program (Rust or WGSL), asset (a program with its settings and materials), world, timeline (shots of a world). archived: true lists those put away instead." +
+			"The engine's documents with their branches: program (Rust or WGSL), asset (a program with its settings and materials), world, timeline (shots of a world, or drawn). archived: true lists those put away instead." +
 			PAGING(200),
 		input: z.object({
 			kind: z.enum(DOC_KINDS).optional(),
@@ -77,7 +77,7 @@ export const engineOps = [
 		name: 'engine.create',
 		kind: 'mutation',
 		description:
-			'A new document with its first version on the branch main. A program has data.type grow, step, gate, shade or look; shade has surface.wgsl, a look (a world names one as look) has light.wgsl and a file for each of data.passes, the others src/lib.rs. A key in a shot of a timeline may have light, { sun, sky, look }, which goes from key to key as the camera does; look has settings of the look its world names. An asset may name a look too, in which the Library shows it. Read one of the same kind first and copy its shape.',
+			'A new document with its first version on the branch main. A program has data.type grow, step, gate, shade or look; shade has surface.wgsl, a look (a world names one as look) has light.wgsl and a file for each of data.passes, the others src/lib.rs. Rust that several share is a program of type code; whoever uses it names it in data.uses ([{ id: kit, program }]) and says mod kit;. A timeline without a world is drawn: its draws name programs of type draw, and each of its shots a scene. A key in a shot of a timeline may have light, { sun, sky, look }, which goes from key to key as the camera does; look has settings of the look its world names. An asset may name a look too, in which the Library shows it. Read one of the same kind first and copy its shape.',
 		input: z.object({
 			id,
 			kind: z.enum(DOC_KINDS),

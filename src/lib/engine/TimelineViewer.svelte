@@ -8,17 +8,19 @@
 	import { Halves } from './cover';
 	import { Cuts } from './cuts.svelte';
 	import EngineView from './EngineView.svelte';
-	import type { FilmData } from './film';
+	import { type FilmData, momentAt } from './film';
 	import { hand, space } from './hand';
 	import Lanes from './Lanes.svelte';
+	import type { VideoClip } from './clips';
 	import { Filling } from './native.svelte';
+	import { clipOf, Paper } from './paper';
 	import Save from './Save.svelte';
 	import { Saving } from './saving.svelte';
-	import { dataOf, linked, type WorldData } from './scene';
+	import { dataOf } from './scene';
 	import Says from './Says.svelte';
 	import { Sounding } from './sounding.svelte';
 	import { inShape } from './shape';
-	import type { Stage } from './stage';
+	import { opensFor, put, type Shows } from './shows';
 	import Transport from './Transport.svelte';
 	import Viewport from './Viewport.svelte';
 	import { Viewed } from './viewed.svelte';
@@ -58,22 +60,35 @@
 	const hidden = new Map<string, number>();
 	const covers = { here: new Halves<HTMLCanvasElement>(), there: new Halves<HTMLCanvasElement>() };
 	const halvesOf = (m: Manifest) => (m === viewed.beside ? covers.there : covers.here);
+	/** What a drawn film is on, and how often a video that lies in it changed while it stood. */
+	const papers = new Map<string, Paper>();
+	let again = 0;
+	/** A video over the world hides it; in a drawn film it is a part of the drawing. */
+	const covered = (m: Manifest, clip?: VideoClip, video?: HTMLVideoElement) => {
+		const paper = papers.get(m.hash);
+		if (paper) paper.clip = video ? () => clipOf(video) : null;
+		else if (clip) hidden.set(m.hash, clip.at);
+		else hidden.delete(m.hash);
+		return !paper;
+	};
 	const momentOf = (m: Manifest) => {
 		const cut = cuts.of(m);
 		const cover = coverOf(m);
-		return cut && cover
+		if (!cut) return null;
+		return cover
 			? halvesOf(m).next(cover, m.hash)
-			: (cut?.at(hidden.get(m.hash) ?? clock.second) ?? null);
+			: { ...momentAt(filmOf(m), cut, hidden.get(m.hash) ?? clock.second), again };
 	};
-	const prepare = async (stage: Stage, m: Manifest) => {
+	const prepare = async (on: Shows, m: Manifest) => {
 		if (filmOf(m).cover && met !== m.root) {
 			clock.playing = false;
 			// It has run a picture or two before anything was here.
 			clock.go(0);
 		}
 		met = m.root;
-		const world = dataOf<WorldData>(linked(m, filmOf(m).world));
-		await Promise.all([cuts.take(m), stage.show(m, world)]);
+		const cut = cuts.take(m);
+		await put(on, m, filmOf(m), cut);
+		if (on instanceof Paper) papers.set(m.hash, on);
 		halvesOf(m).forget();
 	};
 </script>
@@ -92,6 +107,7 @@
 		<Viewport
 			{manifest}
 			{tag}
+			opens={opensFor(filmOf(manifest))}
 			{prepare}
 			{clock}
 			hand={moves}
@@ -111,16 +127,18 @@
 				<video class="filling" muted playsinline aria-hidden="true" {@attach mine.holds}></video>
 			{/if}
 			{#if cut && cover}
-				<Cover {cover} halves={halvesOf(manifest)} />
+				{#if !cover.scene}
+					<Cover {cover} halves={halvesOf(manifest)} />
+				{/if}
 			{:else if cut}
 				<Clips
 					clips={cut.clips}
 					second={clock.second}
 					playing={clock.playing}
+					under={!filmOf(manifest).world}
+					moved={() => again++}
 					covers={(clip, video) => {
-						if (clip) hidden.set(manifest.hash, clip.at);
-						else hidden.delete(manifest.hash);
-						mine?.covered(clip, video);
+						if (covered(manifest, clip, video)) mine?.covered(clip, video);
 					}}
 				/>
 				<Says

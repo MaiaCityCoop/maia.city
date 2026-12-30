@@ -10,6 +10,16 @@ import type { Cue } from './sound';
 /** What the kernel takes: eye, look, field of view, brightness. */
 export type Camera = number[];
 export type Moment = { shot: string | null; second: number; camera: Camera; light: LightNow };
+/** What a picture shows: the world's second, from where, and in what light if not the world's own. */
+export type Shown = {
+	second: number;
+	camera: Camera;
+	light?: LightNow;
+	/** A drawn film shows its cover, which is no second of it. */
+	cover?: boolean;
+	/** Counts what else changed in the picture while the film stands: a video's own picture. */
+	again?: number;
+};
 /** How many moments a second the programs answer for. */
 const RATE = 60;
 const EYES = ['eye_x', 'eye_y', 'eye_z', 'look_x', 'look_y', 'look_z', 'fov', 'bright'];
@@ -91,11 +101,14 @@ export class Timetable {
 	readonly clips: VideoClip[];
 	/** What the say programs read. */
 	readonly words: string;
+	/** The film and all that its programs said of it: what the draw programs read. */
+	readonly rows: string;
 	#shots: string[];
 	#tracks: Map<string, Track>;
 
 	/** `rows` is what all of its programs said, one after the other. */
-	constructor(rows: string, answers: readonly CutAnswer[]) {
+	constructor(rows: string, answers: readonly CutAnswer[], film: readonly string[] = []) {
+		this.rows = [...film, rows].join('\n');
 		const cut = Table.read(rows).at('cut');
 		this.seconds = Math.max(cut.num('seconds'), 0);
 		this.#shots = [...cut.at('shots').all.keys()];
@@ -166,5 +179,5 @@ export async function cutBy(
 		answers.push(answer);
 		text += `\n${answer.rows.trimEnd()}`;
 	}
-	return new Timetable(answers.map((a) => a.rows).join('\n'), answers);
+	return new Timetable(answers.map((a) => a.rows).join('\n'), answers, film);
 }

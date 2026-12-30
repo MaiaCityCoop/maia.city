@@ -67,6 +67,25 @@ interface types {
 		names: list<string>,
 		track: list<f32>,
 	}
+
+	/// What a draw program draws, as a canvas's own calls. A stroke is its number and then its own
+	/// numbers, all in one list:
+	///   0 save   1 restore   2 translate x y   3 scale x y   4 rotate angle   5 begin a path
+	///   6 move to x y   7 line to x y   8 close the path   9 curve, two points and its end
+	///   10 curve, one point and its end   11 arc x y r from to back
+	///   12 ellipse x y rx ry turned from to back   13 arc to x1 y1 x2 y2 r   14 rectangle x y w h
+	///   15 fill   16 line round it   17 clip to it   18 filled rectangle x y w h
+	///   19 colour to fill r g b   20 colour of lines r g b (0 to 1)   21 how much is seen
+	///   22 width of lines   23 1: their ends and corners are round   24 dashes: on off begins
+	///   25 text, 26 its outline: which text, x y, size, weight, 1: x is its left and not its middle
+	///   27 transform a b c d e f
+	///   28 a layer: at this height over the picture lies all that comes until the next one
+	///   29 the film's clip of this moment, cut to fill x y w h
+	record drawing {
+		strokes: list<f32>,
+		/// Each one line; a stroke names it by where it stands here, from 0.
+		texts: list<string>,
+	}
 }
 
 world grower {
@@ -109,6 +128,17 @@ world sayer {
 world cutter {
 	use types.{input, timetable};
 	export run: func(i: input) -> result<timetable, string>;
+}
+
+/// Draws a film that has no world, or what lies over any film. Asked for each picture; `tick` is the
+/// film's time. The text is the rows a cutter reads and all that the cutters answered. A film names
+/// several (`draws`): each draws the scenes it knows (`shots <shot> scene`) and leaves the others
+/// out; the layers of all lie over each other by their height. A picture is 1920 by 1080, or 1080
+/// by 1920 where the film's shape is 9:16. With a row `cover shown true` it is the film's cover that
+/// is asked for: the scene that `cover scene` names, and no words over it.
+world drawer {
+	use types.{input, drawing};
+	export run: func(i: input) -> result<drawing, string>;
 }
 
 /// A gate gets a run's numbers as params beside its own (run_late, run_frame_p99; -1: not

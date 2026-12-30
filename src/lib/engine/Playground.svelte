@@ -5,7 +5,7 @@
 	import { Clock, Orbit, runs } from './clock.svelte';
 	import EngineView from './EngineView.svelte';
 	import { dataOf, type WorldData } from './scene';
-	import type { Stage } from './stage';
+	import { Stage } from './stage';
 	import Transport from './Transport.svelte';
 	import Viewport from './Viewport.svelte';
 	import { Viewed } from './viewed.svelte';
@@ -31,6 +31,7 @@
 		<Viewport
 			{manifest}
 			{tag}
+			opens={Stage.open}
 			{prepare}
 			{orbit}
 			{clock}

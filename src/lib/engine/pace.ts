@@ -134,3 +134,15 @@ export function pixels(shown: Size, ratio: number, most?: Size, fine = false): [
 	const of = (n: number) => Math.max(Math.round((n * fits) / 2), 1) * 2;
 	return [of(shown[0]), of(shown[1])];
 }
+/** Gives a canvas as many pixels as its next picture gets, and says how many. */
+export function sized(
+	canvas: HTMLCanvasElement,
+	{ exact, pace }: { exact: Size | null; pace: Pace },
+	most?: Size
+): [number, number] {
+	const { width, height } = canvas.getBoundingClientRect();
+	const [w, h] = exact ?? pixels([width, height], devicePixelRatio, most, pace.fine);
+	if (canvas.width !== w) canvas.width = w;
+	if (canvas.height !== h) canvas.height = h;
+	return [w, h];
+}

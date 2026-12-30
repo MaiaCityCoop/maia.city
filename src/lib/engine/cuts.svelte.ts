@@ -15,8 +15,9 @@ export class Cuts {
 
 	of = (m: Manifest | null) => (m ? this.#all.get(m.hash) : undefined);
 
-	async take(m: Manifest) {
-		if (this.of(m)) return;
+	async take(m: Manifest): Promise<Timetable> {
+		const known = this.of(m);
+		if (known) return known;
 		const film = dataOf<FilmData>(m.docs[m.root]);
 		const { title } = m.docs[m.root];
 		if (!film.cuts?.length) throw new Error(`${title} names no programs that cut it (data.cuts)`);
@@ -32,9 +33,11 @@ export class Cuts {
 				};
 			})
 		);
-		const rows = [...rowsOf(film), ...rowsOf(dialsOf(m, film.world), ['settings'])];
+		const dials = film.world ? rowsOf(dialsOf(m, film.world), ['settings']) : [];
+		const rows = [...rowsOf(film), ...dials];
 		const cut = await cutBy(rows, programs);
 		this.#all = new Map([...this.#all, [m.hash, cut] as const].slice(-KEPT));
+		return cut;
 	}
 
 	close = () => this.#programs.close();

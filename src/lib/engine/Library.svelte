@@ -8,7 +8,7 @@
 	import EngineView from './EngineView.svelte';
 	import { type AssetData, dataOf, linked, type ProgramData, type WorldData } from './scene';
 	import { type Shelf, shelvesOf } from './shelves';
-	import type { Stage } from './stage';
+	import { Stage } from './stage';
 	import Viewport from './Viewport.svelte';
 	import { docsOf, Viewed } from './viewed.svelte';
 
@@ -103,6 +103,7 @@
 					<Viewport
 						{manifest}
 						{tag}
+						opens={Stage.open}
 						{prepare}
 						{orbit}
 						label={manifest.docs[manifest.root].title}

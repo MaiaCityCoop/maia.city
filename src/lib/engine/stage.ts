@@ -2,10 +2,10 @@
 // changed in a setting, and does again only what differs; draw() shows one of its moments.
 import { linkKey, type Loaded, type Manifest } from '../../../api/shared';
 import { broke } from './broke';
-import type { Camera } from './cut';
+import type { Shown } from './cut';
 import { type Kernel, openKernel } from './kernel';
 import { type LightNow, litBy } from './light';
-import { Flight, memory, Pace, pixels, type Size } from './pace';
+import { Flight, memory, Pace, type Size, sized } from './pace';
 import { PLACE } from './program';
 import { Programs, wasmOf } from './programs';
 import { ball, slab } from './sample';
@@ -33,10 +33,24 @@ type Built = {
 
 /** Where everything is at one second, and what working that out took. */
 export type Moved = { of: Built; places: Float32Array[]; programs: Record<string, number> };
-/** What a picture shows: the world's second, from where, and in what light if not the world's own. */
-export type Shown = { second: number; camera: Camera; light?: LightNow };
 
-export class Stage {
+/** What shows a film or a thing moment by moment on a canvas, whatever it is made of. */
+export interface Screen<Moment = unknown> {
+	exact: Size | null;
+	readonly pace: Pace;
+	/** Whether it can take another picture. */
+	readonly free: boolean;
+	at(second: number, cover?: boolean): Promise<Moment | null>;
+	draw(
+		moment: Moment,
+		shown: Shown,
+		most?: Size
+	): (Pick<Picture, 'programs' | 'work'> & { gpu: Promise<number> }) | null;
+	passes(): Record<string, number>;
+	close(): void;
+}
+
+export class Stage implements Screen<Moved> {
 	#triangles = new Map<number, number>();
 	#flight = new Flight();
 	/** Which of the look's passes this device draws. */
@@ -268,11 +282,7 @@ export class Stage {
 	}
 	/** Draws it at once, so that it is on time whatever the programs took; gpu once the GPU is done.
 	 * Null when another world has been put up since. */
-	draw(
-		{ of, places, programs }: Moved,
-		shown: Shown,
-		most?: Size
-	): (Pick<Picture, 'programs' | 'work'> & { gpu: Promise<number> }) | null {
+	draw({ of, places, programs }: Moved, shown: Shown, most?: Size): ReturnType<Screen['draw']> {
 		if (of !== this.#built) return null;
 		this.#light(of.lit, shown.light);
 		const work = this.#picture(of.still, places, shown, most);
@@ -314,11 +324,7 @@ export class Stage {
 			at += p.length;
 		}
 		if (all.length % PLACE) throw new Error('A place is not whole');
-		const box = this.canvas.getBoundingClientRect();
-		const [w, h] =
-			this.exact ?? pixels([box.width, box.height], devicePixelRatio, most, this.pace.fine);
-		if (this.canvas.width !== w) this.canvas.width = w;
-		if (this.canvas.height !== h) this.canvas.height = h;
+		const [w, h] = sized(this.canvas, this, most);
 		this.#ask((k) => k.draw(w, h, new Float32Array([...camera, second]), all, this.pace.level));
 		let triangles = 0;
 		for (let i = 0; i < all.length; i += PLACE) triangles += this.#triangles.get(all[i]) ?? 0;

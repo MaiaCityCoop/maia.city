@@ -81,7 +81,11 @@ const clip = z.object({
 const part = n.min(0).max(1);
 /** A still moment of a film's world with words over it. */
 const still = {
-	...{ from: n.min(0), eye: point, look: point, fov: n, light: light.optional() },
+	...{ from: n.min(0), light: light.optional() },
+	/** Where it is seen from: always in a world, never in a film that is drawn. */
+	...{ eye: point.optional(), look: point.optional(), fov: n.optional() },
+	/** A drawn film's: a scene with its words in it, instead of a second of the film. */
+	scene: z.string().max(60).optional(),
 	/** Line by line, each word or two as large as it says: hundredths of the picture's width. */
 	lines: z.array(
 		z.array(
@@ -96,9 +100,15 @@ const still = {
 const KINDS = {
 	/** grow makes parts once, step places them for a moment in time, shade is a surface in WGSL, gate
 	 * says what is wrong with a run (trace.ts), look is the light and the passes that make the picture,
-	 * say the words over a film, cut works out what a film shows and when. */
+	 * say the words over a film, cut works out what a film shows and when, draw draws a film's scenes
+	 * or what lies over them, code is no program by itself but Rust that others share. */
 	program: z.object({
-		type: z.enum(['grow', 'step', 'shade', 'gate', 'look', 'say', 'cut']),
+		type: z.enum(['grow', 'step', 'shade', 'gate', 'look', 'say', 'cut', 'draw', 'code']),
+		/** Documents of type code that it is compiled with, each a module by its id: `mod kit;`. */
+		uses: z
+			.array(z.object({ id: name, program: link }))
+			.max(8)
+			.default([]),
 		params: z.record(name, dial).default({}),
 		parts: z.array(name).default([]),
 		materials: z.array(name).default([]),
@@ -157,7 +167,8 @@ const KINDS = {
 		)
 	}),
 	timeline: z.object({
-		world: link,
+		/** Without one the film is drawn: see `draws`. */
+		world: link.optional(),
 		/** Which shelf of Timelines it is on, and the shape of its picture: longform and 16:9 if it
 		 * does not say. */
 		form: z.enum(['longform', 'short']).optional(),
@@ -182,6 +193,11 @@ const KINDS = {
 			.default([]),
 		/** Programs of type say: what stands over the picture. */
 		says: z
+			.array(z.object({ id: z.string(), program: link, params: params.default({}) }))
+			.max(8)
+			.default([]),
+		/** Programs of type draw: the film's scenes, and what lies over them. Each draws what it knows. */
+		draws: z
 			.array(z.object({ id: z.string(), program: link, params: params.default({}) }))
 			.max(8)
 			.default([]),
@@ -210,7 +226,9 @@ const KINDS = {
 							light: light.optional()
 						})
 					)
-					.min(1),
+					.default([]),
+				/** A drawn film's: which of the draw programs' scenes it is, by name. */
+				scene: z.string().max(60).optional(),
 				/** What is said or thought, from a second of the shot on; a say program shows it. */
 				lines: z
 					.array(
@@ -228,8 +246,14 @@ const KINDS = {
 	})
 } as const satisfies Record<DocKind, z.ZodType>;
 
-/** Every line has a voice. */
-function checkFilm({ voices, shots, lines }: z.infer<typeof KINDS.timeline>) {
+/** Every line has a voice, and every shot something to see. */
+function checkFilm({ world, cover, voices, shots, lines }: z.infer<typeof KINDS.timeline>) {
+	const nowhere = [cover, cover?.beside].some((c) => c && !(c.eye && c.look && c.fov));
+	if (world && nowhere)
+		throw new OpError(400, 'bad_input: data.cover: eye, look and fov say where it is seen from');
+	const blind = shots.find((s) => (world ? !s.keys.length : !s.scene));
+	const wants = world ? 'at least one key: where it is seen from' : 'a scene, as the film is drawn';
+	if (blind) throw new OpError(400, `bad_input: shot ${blind.id} needs ${wants}`);
 	const said = [...shots.flatMap((s) => s.lines), ...lines];
 	const nobody = said.find((l) => !Object.hasOwn(voices, l.voice));
 	if (nobody) throw new OpError(400, `bad_input: line ${nobody.id}: no voice ${nobody.voice}`);

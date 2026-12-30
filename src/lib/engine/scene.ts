@@ -12,7 +12,7 @@ export type Dial = {
 	light?: string;
 };
 export type ProgramData = {
-	type: 'grow' | 'step' | 'shade' | 'gate' | 'look' | 'say' | 'cut';
+	type: 'grow' | 'step' | 'shade' | 'gate' | 'look' | 'say' | 'cut' | 'draw' | 'code';
 	params: Record<string, Dial>;
 	parts: string[];
 	materials: string[];

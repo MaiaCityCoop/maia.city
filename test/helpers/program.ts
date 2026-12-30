@@ -3,9 +3,9 @@ const name = (s: string) => [s.length, ...new TextEncoder().encode(s)];
 const long = (n: number) => [(n & 127) | 128, n >> 7];
 const section = (id: number, bytes: number[]) => [id, ...long(bytes.length), ...bytes];
 
-/** `head` lies at 0 of its 64 KB, as 32-bit numbers. */
-export function answering(head: number[]) {
-	const data = [...new Uint8Array(new Uint32Array(head).buffer)];
+/** `head` lies at 0 of its 64 KB, as 32-bit numbers, and `after` right behind it. */
+export function answering(head: number[], after: Uint8Array = new Uint8Array()) {
+	const data = [...new Uint8Array(new Uint32Array(head).buffer), ...after];
 	return new Uint8Array([
 		...[0, 0x61, 0x73, 0x6d, 1, 0, 0, 0],
 		...section(1, [2, 0x60, 1, 0x7f, 1, 0x7f, 0x60, 0, 1, 0x7f]), // (i32) -> i32, () -> i32

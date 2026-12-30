@@ -4,7 +4,7 @@ import type { Manifest } from '../../../api/shared';
 import { action } from '../data.svelte';
 import type { Clock } from './clock.svelte';
 import type { Timetable } from './cut';
-import type { FilmData } from './film';
+import { type FilmData, momentAt } from './film';
 import { clipAt, shareOf } from './clips';
 import { Filmed } from './filmed';
 import { gathered } from './heard';
@@ -13,9 +13,11 @@ import { Programs } from './programs';
 import { type Form, formOf, recorder } from './recorder';
 import { lit, pictures, remains, saved, RATE as PICTURES } from './save';
 import { opened, said } from './sayings';
-import { dataOf, linked, type WorldData } from './scene';
+import { dataOf } from './scene';
+import { opensFor, put } from './shows';
+import type { Screen } from './stage';
 import { Pace } from './pace';
-import { Stage } from './stage';
+import { Paper } from './paper';
 import { fontOf, write } from './written';
 
 async function soundOf({ cues, seconds }: Timetable): Promise<AudioBuffer | null> {
@@ -36,7 +38,8 @@ async function drawing(m: Manifest, cut: Timetable, paper: HTMLCanvasElement) {
 	const film = dataOf<FilmData>(m.docs[m.root]);
 	const size = [paper.width, paper.height] as const;
 	const canvas = document.createElement('canvas');
-	const stage = await Stage.open(canvas, () => {});
+	const stage = await opensFor(film)(canvas, () => {});
+	const screen: Screen = stage;
 	const programs = new Programs();
 	const filmed = new Filmed();
 	const close = () => {
@@ -46,18 +49,19 @@ async function drawing(m: Manifest, cut: Timetable, paper: HTMLCanvasElement) {
 	};
 	try {
 		stage.exact = size;
-		await stage.show(m, dataOf<WorldData>(linked(m, film.world)));
+		await put(stage, m, film, Promise.resolve(cut));
 		stage.pace = Pace.whole();
-		const open = await opened(m, film);
+		const open = await opened(m, film.says);
 		const family = getComputedStyle(document.body).fontFamily;
 		const small = new OffscreenCanvas(16, 9).getContext('2d', { willReadFrequently: true });
 		const looks = lit(PICTURES);
 		let first = PICTURES;
 		const draw = async (second: number) => {
-			const now = cut.at(second);
+			const now = momentAt(film, cut, second);
 			const asked = { second, world: now.second, words: cut.words, size, covered: 0 };
 			const clip = clipAt(cut.clips, second);
-			const share = clip ? shareOf(clip, second) : 0;
+			// In a drawn film a clip hides nothing: it is a part of the drawing.
+			const share = clip && film.world ? shareOf(clip, second) : 0;
 			const [moved, says, over] = await Promise.all([
 				share < 1 ? stage.at(now.second) : null,
 				said(programs, open, asked),
@@ -65,16 +69,18 @@ async function drawing(m: Manifest, cut: Timetable, paper: HTMLCanvasElement) {
 			]);
 			await Promise.all(says.map((s) => document.fonts.load(fontOf(s, size[1], family), s.text)));
 			return async () => {
-				const drawn = moved && stage.draw(moved, now);
+				if (stage instanceof Paper)
+					stage.clip = !over ? null : () => ({ picture: over, size: [over.width, over.height] });
+				const drawn = moved && screen.draw(moved, now);
 				if (!drawn && share < 1) throw new Error('The film was changed');
 				// At once: what is on that canvas is only there until the browser shows it.
 				if (drawn) pen.drawImage(canvas, 0, 0, ...size);
-				if (over) {
+				if (over && film.world) {
 					pen.globalAlpha = share;
 					pen.drawImage(over, 0, 0, ...size);
 					pen.globalAlpha = 1;
-					over.close();
 				}
+				over?.close();
 				if (small && first-- > 0) {
 					small.drawImage(paper, 0, 0, 16, 9);
 					looks(small.getImageData(0, 0, 16, 9).data);
