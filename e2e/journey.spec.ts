@@ -35,7 +35,10 @@ test('no address leads a fresh traveler to a checkout', async ({ browser }) => {
 
 test('a visitor sees the board and the legal pages without an account', async ({ page }) => {
 	await page.goto(LIVE);
-	await expect(page.getByRole('heading', { name: 'Founder of the Month' })).toBeVisible();
+	// This is a build for live: it names the first nominees, and shows no sample places or likes.
+	await expect(page.getByRole('heading', { name: 'First nominees' })).toBeVisible();
+	await expect(page.getByText('Sample numbers')).toHaveCount(0);
+	await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible();
 	const legal = page.getByRole('navigation', { name: 'Legal' });
 	await expect(legal.getByRole('link', { name: 'Site notice' })).toBeVisible();
 	await expect(legal.getByRole('link', { name: 'Privacy' })).toBeVisible();

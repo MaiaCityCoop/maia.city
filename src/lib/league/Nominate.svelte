@@ -13,6 +13,7 @@
 	import Header from './Header.svelte';
 	import { type Category, PICTURES } from './league';
 	import { type Answers, nomination, QUESTIONS, standing, taken } from './questions';
+	import { OPEN } from './open';
 	import Stage from './Stage.svelte';
 
 	let { me, onSignedIn }: { me: Me | null; onSignedIn: () => Promise<void> } = $props();
@@ -154,7 +155,9 @@
 				film.
 			</p>
 			<div class="ways">
-				<Button variant="primary" href={`${resolve('league/')}#board`}>See who leads</Button>
+				<Button variant="primary" href={`${resolve('league/')}#board`}
+					>{OPEN ? 'See who leads' : 'Meet the nominees'}</Button
+				>
 				<Button onclick={again}>Nominate another</Button>
 			</div>
 		{/if}

@@ -106,6 +106,9 @@ export const FOUNDERS: Founder[] = [
 export const founderOf = (id: string) => FOUNDERS.find((f) => f.id === id);
 export const votesOf = ({ likes }: Pick<Founder, 'likes'>) => likes.reduce((a, b) => a + b, 0);
 
+/** Live is read by strangers: no sample numbers there, so no places either, until likes are real. */
+export const votesIn = (env: string) => env !== 'live';
+
 /** Most likes first. `share`: of what the first has. */
 export function ranked(founders: Founder[]) {
 	const all = founders.map((founder) => ({ founder, votes: votesOf(founder) }));
