@@ -95,6 +95,35 @@ test('it stands where the film stands, and runs where it runs', () => {
 	expect(v.currentTime).toBeLessThan(5);
 });
 
+test('it runs evenly: its speed is touched seldom, and small slips are never jumps', () => {
+	const v = { ...video(0, true), sets: 0, jumps: 0 };
+	let [now, rate] = [0, 1];
+	Object.defineProperty(v, 'currentTime', {
+		get: () => now,
+		set(to) {
+			v.jumps++;
+			now = to;
+		}
+	});
+	Object.defineProperty(v, 'playbackRate', {
+		get: () => rate,
+		set(to) {
+			v.sets++;
+			rate = to;
+		}
+	});
+	// Ten seconds of a film whose clock trembles a little; the video begins a good while late.
+	v.duration = 20;
+	for (let i = 0; i < 600; i++) {
+		if (i > 24) now += rate / 60;
+		follow(v, i / 60 + (i % 3) * 0.008, true);
+	}
+	expect(v.jumps).toBe(0);
+	expect(v.sets).toBeLessThan(5);
+	expect(rate).toBe(1);
+	expect(Math.abs(now - 10)).toBeLessThan(0.07);
+});
+
 test('what a picture still waits for is said large, over all of it', async () => {
 	const page = await Bun.file('src/lib/engine/Viewport.svelte').text();
 	expect(page).toContain('<p class="busy" role="status">{said}</p>');
