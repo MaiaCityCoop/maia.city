@@ -61,7 +61,11 @@ pub fn pipeline(device: &wgpu::Device, p: Pass) -> wgpu::RenderPipeline {
             compilation_options: Default::default(),
             buffers: if p.shapes { &[Some(CORNER), Some(COPY)] } else { &[] },
         },
-        primitive: Default::default(),
+        // The far side of what is closed is never seen; what is open has its faces both ways.
+        primitive: wgpu::PrimitiveState {
+            cull_mode: p.shapes.then_some(wgpu::Face::Back),
+            ..Default::default()
+        },
         depth_stencil: p.deep.then(|| wgpu::DepthStencilState {
             format: if p.fragment.is_none() { SHADE } else { DEPTH },
             depth_write_enabled: Some(p.shapes),
