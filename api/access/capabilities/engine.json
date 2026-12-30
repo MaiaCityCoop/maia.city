@@ -39,6 +39,10 @@
 		"description": "Bring one branch of an engine document into another",
 		"groups": ["admin"]
 	},
+	"engine.pack": {
+		"description": "Write a finished engine document down with all it needs, for another environment",
+		"groups": ["admin"]
+	},
 	"engine.read": {
 		"description": "One version of an engine document: its settings and files",
 		"groups": ["admin"]
@@ -61,6 +65,10 @@
 	},
 	"engine.sound": {
 		"description": "Keep a sound that was made for a film",
+		"groups": ["admin"]
+	},
+	"engine.unpack": {
+		"description": "Put up what another environment packed",
 		"groups": ["admin"]
 	}
 }

@@ -4,6 +4,7 @@
 // call time, so a key set later (a test, a rotated secret) is seen on the next call. CI
 // scripts and mods read theirs from the job's environment, and may name only the secrets they own.
 // A gate holds both.
+import { NEXT_FILES_HOST } from '../urls';
 
 export type Secret = {
 	/** The environment variable that carries it. */
@@ -198,6 +199,13 @@ export const SERVICES = {
 		attempts: 3,
 		description:
 			'Its models (api/fal.ts), and what they made, fetched once by its public link and kept in our own storage.'
+	},
+	next: {
+		hosts: [NEXT_FILES_HOST],
+		timeoutMs: 30_000,
+		attempts: 3,
+		description:
+			"Next's own file storage: a finished film goes to live from there, by signed links."
 	},
 	web: {
 		hosts: 'public',

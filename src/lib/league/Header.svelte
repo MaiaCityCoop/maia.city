@@ -13,7 +13,7 @@
 	<nav aria-label="League">
 		<a class="board text-md" href={`${resolve('league/')}#board`}>Leaderboard</a>
 		{#if !known}
-			<a class="text-md" href={`${resolve('/')}?v=signin`}>Sign in</a>
+			<Button small href={`${resolve('/')}?v=signin`}>Sign in</Button>
 		{/if}
 		<Button small variant="primary" href={`${resolve('/')}?v=nominate`}>Nominate</Button>
 	</nav>
@@ -55,6 +55,9 @@
 		font-weight: 600;
 	}
 	@media (max-width: 600px) {
+		nav {
+			gap: var(--space-2);
+		}
 		.board {
 			display: none;
 		}

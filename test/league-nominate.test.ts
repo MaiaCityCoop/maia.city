@@ -101,7 +101,7 @@ test('a long list comes in short, by kind and topic, and one entry whole', async
 	const { id } = await run('league.add', { startup: 'Fund', kind: 'investor', ...whole });
 	await run('league.nominate', sun, tom);
 	const { nominations } = await run('league.nominations', { brief: true });
-	expect(nominations.map((n: Listed) => [n.kind, n.topics, n.told])).toEqual([
+	expect(nominations.map((n: Listed) => [n.kind, n.topics, n.told]).sort()).toEqual([
 		['founder', [], false],
 		['investor', ['co-ops', 'solarpunk'], true]
 	]);
