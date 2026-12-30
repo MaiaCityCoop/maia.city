@@ -86,6 +86,10 @@ function browser({ allowed = true } = {}) {
 				if (muted && !to && is.strict && !touched && !this.paused) this.pause();
 				muted = to;
 			},
+			/** It is suddenly elsewhere by so much, without anybody asking. */
+			slips(by: number) {
+				from -= by * 1000;
+			},
 			touch() {
 				touched = true;
 			},
@@ -111,11 +115,12 @@ function browser({ allowed = true } = {}) {
 		},
 		() => is.now
 	);
+	let was = -1;
 	/** Plays so many seconds from there, a picture every 20 ms; answers where the film is then. */
 	const film = async (second: number, seconds: number) => {
 		for (let t = 0; t < seconds; t += 0.02) {
 			is.now += 20;
-			second = stepped(second, 0.02, true, player);
+			second = was = stepped(second, 0.02, true, player, second !== was);
 			await Promise.resolve();
 		}
 		return second;
@@ -240,6 +245,40 @@ test('the picture leans towards the sound, too little to be seen, and keeps up w
 	// Without sound a film goes on where it was held up.
 	expect(stepped(1, 0.6, true, null)).toBeCloseTo(1.1, 9);
 	expect(stepped(1, 0.6, false, null)).toBe(1);
+});
+
+test('a sound that is heard is never cut to fit the picture: the picture keeps up with it', async () => {
+	const { is, made, player, film } = browser();
+	player.take('a', 60);
+	let second = await film(0, 1);
+	// Every second the browser is late with it, or tells another time than a moment ago.
+	for (const off of [-0.4, 0.5, -0.6, 0.3, -0.3]) {
+		const [{ seeks }] = made;
+		made[0].slips(off);
+		const from = second;
+		for (let t = 0; t < 2; t += 0.02) {
+			is.now += 20;
+			const next = stepped(second, 0.02, true, player);
+			expect(next).toBeGreaterThanOrEqual(second);
+			second = next;
+		}
+		expect(second).toBeGreaterThan(from + 1);
+		expect(made[0].seeks).toBe(seeks);
+		expect(Math.abs(made[0].currentTime - second)).toBeLessThan(0.1);
+	}
+	expect([player.jumps, player.starts, made[0].plays]).toEqual([0, 1, 1]);
+	// Far ahead of a picture that was held up, it is not waited for.
+	made[0].slips(5);
+	is.now += 20;
+	expect(stepped(second, 0.02, true, player)).toBeGreaterThan(second + 4.9);
+});
+
+test('a film does not stand at its end for a sound that is over', async () => {
+	const { player, film } = browser();
+	player.take('a', 2);
+	const near = await film(0, 1.94);
+	expect(near).toBeGreaterThan(1.9);
+	expect(await film(near, 0.2)).toBeGreaterThan(2);
 });
 
 test('a film is mixed in pieces that fit together, as one file', async () => {

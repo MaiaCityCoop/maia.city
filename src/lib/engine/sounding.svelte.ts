@@ -49,11 +49,11 @@ export class Sounding {
 	get begins() {
 		return this.some && (page?.player.begins ?? false);
 	}
-	follow(second: number, moving: boolean) {
+	follow(second: number, moving: boolean, went = false) {
 		if (!this.some) return 0;
 		const { player } = opened();
 		const heard = moving && this.on && !document.hidden;
-		const ahead = player.follow(second, heard);
+		const ahead = player.follow(second, heard, went);
 		if (heard) {
 			this.late = !player.has(second) && this.#fetching.busy;
 			// A film never runs on in silence. A browser that wants a touch first gets it with Play, and

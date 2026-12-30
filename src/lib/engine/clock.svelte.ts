@@ -4,6 +4,9 @@ import type { Trace } from '../../../api/shared';
 import { ClipWatch } from './clip-watch';
 import { type Player, stepped } from './sound';
 
+/** Seconds that a film that is about to begin stands for its clips at the most. */
+const PATIENCE = 1.5;
+
 export class Clock {
 	second = $state(0);
 	playing = $state(true);
@@ -14,18 +17,42 @@ export class Clock {
 	readonly clips = new ClipWatch();
 	/** Seconds it stood for its sound although it should have run. */
 	stood = 0;
+	/** Whether it goes just now: it may be to play and still stand, until its sound begins. */
+	goes = $state(false);
 	#last = 0;
 	#waited = new Set<object>();
+	#late = new Set<object>();
+	/** Seconds that it stood for them. */
+	#held = 0;
+	/** The second it came to by itself. Another one, and somebody went there. */
+	#own = 0;
 
 	/** Call for every picture with the browser's own time. */
 	step(now: number) {
 		const passed = (now - this.#last) / 1000;
 		this.#last = now;
-		const moving = this.playing && !this.#waited.size;
-		const next = stepped(this.second, passed, moving, this.sound);
-		if (!moving) return;
-		if (next === this.second) this.stood += passed;
-		this.second = next >= this.length ? 0 : next;
+		const went = this.second !== this.#own;
+		if (went) this.goes = false;
+		// Before it goes there is nothing to hear yet: only then does it wait for a clip.
+		const holds = !this.goes && this.#late.size > 0 && this.#held < PATIENCE;
+		if (this.playing && holds) this.#held += Math.min(passed, 0.1);
+		if (this.goes) this.#held = 0;
+		const moving = this.playing && !this.#waited.size && !holds;
+		const next = stepped(this.second, passed, moving, this.sound, went);
+		const over = next >= this.length;
+		this.goes = moving && !this.sound?.begins && !over;
+		if (moving) {
+			// A page that nobody sees draws nothing: that is no standing.
+			if (next === this.second) this.stood += Math.min(passed, 0.1);
+			this.second = over ? 0 : next;
+		}
+		this.#own = over ? -1 : this.second;
+	}
+	/** A clip in view is on its way to where the film is. It holds only a film that is about to
+	 * begin; one that runs goes on, or its sound would be cut. */
+	late(clip: object, is: boolean) {
+		if (is) this.#late.add(clip);
+		else this.#late.delete(clip);
 	}
 	/** A picture that is not there yet holds the clock: it would only miss its beginning. */
 	wait(who: object, is: boolean) {

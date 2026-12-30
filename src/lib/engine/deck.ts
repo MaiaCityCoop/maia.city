@@ -1,8 +1,14 @@
 // One media element that plays a finished track beside the picture, as a browser plays any film: it
 // goes on through a change of headphones or a sleep, where a page's own sound may fall silent.
 
-/** Seconds. Further apart than FAR the track goes to the picture's second at once. */
+/** Seconds. A track nobody hears yet goes to the film's second at once when further off. */
 const FAR = 0.25;
+/** Seconds within which somebody who went elsewhere in the film is still where they were. */
+const HERE = 0.04;
+/** Seconds. The picture stands for a sound that falls behind: one so far back began anew by itself. */
+const LOST = 2;
+/** Seconds. So close before its end a track is over. */
+const END = 0.05;
 /** Milliseconds in which time must pass in a track that plays; then it is opened anew. */
 const STANDS = 1_500;
 /** Milliseconds between two tries to begin. */
@@ -23,7 +29,7 @@ export class Deck {
 	/** It says it plays and no time passes: it was opened anew for that. */
 	deaf = false;
 	starts = 0;
-	/** How often it was sent to another second while it was heard: each time is a gap. */
+	/** How often it was sent to another second while it was heard: each time is a gap in the sound. */
 	jumps = 0;
 	#plays = false;
 	#asked = Number.NEGATIVE_INFINITY;
@@ -37,6 +43,10 @@ export class Deck {
 	}
 	set muted(is: boolean) {
 		this.#el.muted = is;
+	}
+	/** Whether it has something for this second. */
+	has(second: number) {
+		return second < this.reach - END;
 	}
 	/** Time passes in it, or did a moment ago. */
 	get sounds() {
@@ -62,14 +72,22 @@ export class Deck {
 		return this.sounds && this.#el.paused && !this.#el.ended;
 	}
 
-	/** Call for every picture. Seconds that it is ahead of the film, null while it is not heard. */
-	keep(second: number): number | null {
+	/** Call for every picture. Seconds that it is ahead of the film, null while it is not heard. One
+	 * that is heard is sent elsewhere only when somebody `went` there in the film: each time cuts the
+	 * sound, and a browser that is late once is late again after it. What drifts, the picture makes up
+	 * for. One that nobody hears yet, `unheard`, is brought to the film. */
+	keep(second: number, went = false, unheard = false): number | null {
 		const el = this.#el;
-		if (this.blocked || second >= this.reach - 0.05) {
+		if (this.blocked || !this.has(second)) {
 			this.stop();
 			return null;
 		}
 		if (!this.#plays || el.paused) return this.#begin(second);
+		if (went && Math.abs((this.#sent ?? el.currentTime) - second) > HERE) {
+			if (this.sounds) this.jumps++;
+			this.#send(second);
+			return null;
+		}
 		const { currentTime: time } = el;
 		const now = this.#now();
 		if (time !== this.#moved.time) {
@@ -81,8 +99,8 @@ export class Deck {
 			}
 		} else if (now - this.#moved.at > STANDS) return this.#anew(second);
 		if (this.#sent !== null) return null;
-		if (Math.abs(time - second) <= FAR) return time - second;
-		this.jumps++;
+		if (second - time > LOST) this.jumps++;
+		else if (!unheard || Math.abs(time - second) <= FAR) return time - second;
 		this.#send(second);
 		return null;
 	}
