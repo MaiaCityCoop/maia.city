@@ -5,7 +5,7 @@ import { broke } from './broke';
 import type { Camera } from './cut';
 import { type Kernel, openKernel } from './kernel';
 import { type LightNow, litBy } from './light';
-import { Flight, memory, Pace, pixels, shrunk, type Size } from './pace';
+import { Flight, memory, Pace, pixels, type Size } from './pace';
 import { PLACE } from './program';
 import { Programs, wasmOf } from './programs';
 import { ball, slab } from './sample';
@@ -315,10 +315,8 @@ export class Stage {
 		}
 		if (all.length % PLACE) throw new Error('A place is not whole');
 		const box = this.canvas.getBoundingClientRect();
-		const { fine, share } = this.pace;
-		const [w, h] = this.exact
-			? shrunk(this.exact, share)
-			: pixels([box.width, box.height], devicePixelRatio, most, fine, share);
+		const [w, h] =
+			this.exact ?? pixels([box.width, box.height], devicePixelRatio, most, this.pace.fine);
 		if (this.canvas.width !== w) this.canvas.width = w;
 		if (this.canvas.height !== h) this.canvas.height = h;
 		this.#ask((k) => k.draw(w, h, new Float32Array([...camera, second]), all, this.pace.level));
