@@ -33,6 +33,8 @@ export type Kernel = {
 		places: Float32Array,
 		level: number
 	): void;
+	/** Why the browser took the GPU away, once it has: nothing is drawn after that. */
+	lost(): string | undefined;
 	/** Calls back once the GPU has done everything it was given. */
 	finished(done: () => void): void;
 	/** The milliseconds of each pass of a picture not long ago: the sun's, the scene's, the look's. Empty

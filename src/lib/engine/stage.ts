@@ -42,6 +42,8 @@ export interface Screen<Moment = unknown> {
 	readonly loading?: Record<string, number>;
 	/** Whether it can take another picture. */
 	readonly free: boolean;
+	/** Why it can show nothing any more, if so: only a new one can. */
+	readonly gone?: string | null;
 	at(second: number, cover?: boolean): Promise<Moment | null>;
 	draw(
 		moment: Moment,
@@ -308,6 +310,11 @@ export class Stage implements Screen<Moved> {
 		return { of, places, programs };
 	}
 
+	get gone() {
+		if (this.#broken) return this.#broken.message;
+		const why = this.kernel.lost();
+		return why === undefined ? null : `The GPU went away (${why})`;
+	}
 	/** Whether the GPU can take another picture. */
 	get free() {
 		return !this.#flight.full;

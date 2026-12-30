@@ -6,6 +6,8 @@
 mod gpu;
 pub mod grain;
 #[cfg(target_arch = "wasm32")]
+mod lasting;
+#[cfg(target_arch = "wasm32")]
 mod look;
 pub mod shader;
 pub mod shape;

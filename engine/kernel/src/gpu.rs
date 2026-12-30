@@ -1,4 +1,5 @@
 //! What the sun sees, then the world, then the look's own passes (look.rs) on wgpu.
+use crate::lasting::{Copies, Lost};
 use crate::look::Look;
 use crate::shader;
 use crate::shape::{self, runs, Copy1, Place};
@@ -38,6 +39,8 @@ pub struct Gpu {
     shades: [wgpu::RenderPipeline; 2],
     look: Look,
     clock: Clock,
+    copies: Copies,
+    pub lost: Lost,
     floor: Shape,
     parts: HashMap<u32, Shape>,
     materials: HashMap<u32, Material>,
@@ -121,6 +124,8 @@ impl Gpu {
             seen,
             look,
             clock: Clock::new(&device, &queue),
+            copies: Copies::new(&device),
+            lost: Lost::of(&device),
             bare,
             floor: floor(&device),
             parts: HashMap::new(),
@@ -266,7 +271,8 @@ impl Gpu {
             turn: [0.0, 0.0, 0.0, 1.0],
             seed: 0.0,
         });
-        let given = buffer(&self.device, bytemuck::cast_slice(&copies), wgpu::BufferUsages::VERTEX);
+        let bytes = bytemuck::cast_slice(&copies);
+        let given = self.copies.put(&self.device, &self.queue, bytes);
         let frame = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(t) | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
             _ => return Ok(()),
@@ -278,8 +284,6 @@ impl Gpu {
         self.look.draw(&mut encoder, &view, level, &self.clock);
         self.clock.end(&mut encoder);
         self.queue.submit([encoder.finish()]);
-        // A browser frees what is dropped only when it likes, and that is too late at 60 a second.
-        given.destroy();
         self.clock.ask();
         self.queue.present(frame);
         Ok(())
