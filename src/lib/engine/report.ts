@@ -40,6 +40,7 @@ export class Reporter {
 	#id: string;
 	#about: About;
 	#second = 0;
+	#failed = new Set<string>();
 
 	/** `went`: how it goes with sound and clips by now, if the view has any. */
 	constructor(
@@ -93,7 +94,10 @@ export class Reporter {
 	passes(took: Record<string, number>) {
 		this.#recorder.passes(took);
 	}
+	/** Once for each: what is broken says so with every picture. */
 	failed(error: string) {
+		if (this.#failed.has(error)) return;
+		this.#failed.add(error);
 		this.#send('error', error);
 	}
 	/** The view is closed or hidden: what a browser does to a hidden page is not our crash. */

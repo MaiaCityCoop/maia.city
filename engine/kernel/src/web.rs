@@ -66,6 +66,10 @@ impl Kernel {
     pub fn times(&self) -> Vec<f32> {
         self.0.times()
     }
+    /** Why the browser took the GPU away, once it has: nothing is drawn after that. */
+    pub fn lost(&self) -> Option<String> {
+        self.0.lost.why()
+    }
     /** Calls back once the GPU has done everything it was given. */
     pub fn finished(&self, done: js_sys::Function) {
         // wgpu wants a callback that could go to another thread, which a page's function cannot.

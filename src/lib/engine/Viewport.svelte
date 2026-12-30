@@ -5,7 +5,9 @@
 	import type { Snippet } from 'svelte';
 	import type { Attachment } from 'svelte/attachments';
 	import type { Manifest } from '../../../api/shared';
+	import { untrack } from 'svelte';
 	import { action } from '../data.svelte';
+	import { Again } from './again';
 	import type { Clock, Orbit } from './clock.svelte';
 	import type { Size } from './pace';
 	import { Reporter } from './report';
@@ -82,9 +84,28 @@
 		if (did && canvas) drawn?.(canvas, now);
 		return did;
 	});
-	const error = $derived(opening.error ?? showing.error ?? working.error ?? drawing.error);
+	const again = new Again();
+	/** How often it was put up anew, and whether it is just now: until then its last words are old. */
+	let turn = $state(0);
+	let anew = $state(false);
+	let ended = $state<string | null>(null);
+	const old = $derived(anew ? null : (working.error ?? drawing.error));
+	const error = $derived(ended ?? opening.error ?? showing.error ?? old);
+	/** A browser may take the GPU away at any moment: all is put up anew, and goes on where it was. */
+	function revive(on: Screen | null) {
+		if (!on?.gone || on !== stage) return false;
+		reporter?.failed(on.gone);
+		if (!again.may(performance.now())) {
+			ended = on.gone;
+			return false;
+		}
+		clock?.wait(me, true);
+		[said, anew, stage] = ['Starting…', true, null];
+		turn++;
+		return true;
+	}
 	$effect(() => {
-		if (!error) return;
+		if (!error || untrack(() => revive(stage))) return;
 		reporter?.failed(error);
 		clock?.wait(me, false);
 	});
@@ -101,7 +122,7 @@
 	});
 
 	$effect(() => {
-		if (!canvas) return;
+		if (!canvas || turn < 0) return;
 		let gone = false;
 		let mine: S | undefined;
 		void opening.run(canvas).then((s) => {
@@ -139,6 +160,7 @@
 		// Handed to the GPU before anything is awaited, in the display's own beat.
 		const did = await drawing.run(on, moved, now);
 		if (!did) return;
+		anew = false;
 		const { gpu, ...what } = did;
 		const ms = reporter?.picture({ now: at, second: now.second, level, beat, ...what });
 		if (ms) on.pace.tell('picture', ms);
@@ -157,6 +179,7 @@
 		let next: Next | null = null;
 		let [last, longest] = [Number.POSITIVE_INFINITY, 0];
 		let frame = requestAnimationFrame(function beat(at) {
+			if (on.gone) return void revive(on);
 			frame = requestAnimationFrame(beat);
 			[last, longest] = [at, Math.max(longest, at - last)];
 			if (next && on.free) {
