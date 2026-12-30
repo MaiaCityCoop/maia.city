@@ -3,6 +3,7 @@
 import { expect, test } from 'bun:test';
 import { blobHash } from '../api/ops/blob-store';
 import { useNetwork } from '../api/services/transport';
+import { ClipWatch } from '../src/lib/engine/clip-watch';
 import { ahead, clipAt, follow, inClip, mayBeOld, shareOf, turnOf } from '../src/lib/engine/clips';
 import { cutBy } from '../src/lib/engine/cut';
 import { useLocal } from './helpers/local';
@@ -224,10 +225,11 @@ test('what a picture still waits for is said large, over all of it', async () =>
 
 test('a video runs already when it comes into view, as far as it has something before that', () => {
 	const clip = { id: 'a', video: 'x', at: 10, seconds: 4, skip: 0.8, in: 0, out: 0 };
-	expect(ahead(clip)).toBe(0.5);
+	expect(ahead(clip)).toBe(0.8);
+	expect(ahead({ ...clip, skip: 3 })).toBe(1);
 	expect(ahead({ ...clip, skip: 0.2 })).toBe(0.2);
 	expect(ahead({ ...clip, skip: 0 })).toBe(0);
-	expect([9.4, 9.6, 10, 13.9, 14].map((s) => turnOf(clip, s))).toEqual([
+	expect([9.1, 9.3, 10, 13.9, 14].map((s) => turnOf(clip, s))).toEqual([
 		false,
 		true,
 		true,
@@ -237,4 +239,34 @@ test('a video runs already when it comes into view, as far as it has something b
 	// It goes on without a jump from before its turn into it.
 	expect(inClip(clip, 9.5)).toBeCloseTo(0.3);
 	expect(clipAt([clip], 9.6)).toBeUndefined();
+});
+
+test('before anybody sees it, it catches up fast, so that it is on time and even once it is seen', () => {
+	const v = video(1, false);
+	follow(v, 1.3, true, false);
+	expect(v.playbackRate).toBe(2);
+	v.currentTime = 1.5;
+	follow(v, 1.505, true, false);
+	expect(v.playbackRate).toBe(1);
+	// Seen, the same slip is made up for so slowly that nobody notices.
+	v.currentTime = 1.4;
+	follow(v, 1.5, true, true);
+	expect(v.playbackRate).toBeCloseTo(1.05);
+});
+
+test('a run tells how evenly its clips were seen', () => {
+	const watch = new ClipWatch();
+	expect(watch.went()).toBeUndefined();
+	const v = video(0, false);
+	// What comes before it is seen does not count, nor the time between two clips.
+	watch.picture(0, false);
+	for (const now of [1000, 1042, 1083, 1250]) watch.picture(now, true);
+	watch.picture(1300, false);
+	watch.picture(9000, true);
+	watch.kept(v, true);
+	watch.kept({ ...v, playbackRate: 1.05 }, true);
+	watch.kept({ ...v, playbackRate: 2 }, false);
+	for (const seeking of [true, true, false, true]) watch.kept({ ...v, seeking }, true);
+	const gap = { p50: 42, p95: 167, p99: 167, max: 167 };
+	expect(watch.went()).toEqual({ pictures: 5, gap, sent: 2, sped: 0.17 });
 });

@@ -145,6 +145,7 @@
 					clips={cut.clips}
 					second={clock.second}
 					playing={clock.playing}
+					watch={clock.clips}
 					under={!filmOf(manifest).world}
 					moved={() => again++}
 					covers={(clip, video) => {

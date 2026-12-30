@@ -13,12 +13,14 @@
 		turnOf,
 		type VideoClip
 	} from './clips';
+	import type { ClipWatch } from './clip-watch';
 	import { videoUrl } from './filmed';
 
 	let {
 		clips,
 		second,
 		playing,
+		watch,
 		under = false,
 		covers,
 		moved
@@ -26,6 +28,7 @@
 		clips: VideoClip[];
 		second: number;
 		playing: boolean;
+		watch: ClipWatch;
 		/** Never seen itself: the film draws its picture where it wants it. */
 		under?: boolean;
 		/** A video that stands shows another picture. */
@@ -80,9 +83,23 @@
 		videos.set(clip.id, video);
 		$effect(() => {
 			const mine = turnOf(clip, second);
-			follow(video, mine ? inClip(clip, second) : clip.skip - ahead(clip), mine && playing);
+			const inView = mine && second >= clip.at;
+			const to = mine ? inClip(clip, second) : clip.skip - ahead(clip);
+			follow(video, to, mine && playing, inView);
+			if (playing) watch.kept(video, inView);
 		});
+		return watched(video, () => playing && turnOf(clip, second) && second >= clip.at);
 	};
+	/** Tells of each picture the browser puts there, where it says so. */
+	function watched(video: HTMLVideoElement, inView: () => boolean) {
+		if (!('requestVideoFrameCallback' in video)) return;
+		const next = (now: number) => {
+			watch.picture(now, untrack(inView));
+			call = video.requestVideoFrameCallback(next);
+		};
+		let call = video.requestVideoFrameCallback(next);
+		return () => video.cancelVideoFrameCallback(call);
+	}
 	const here = (id: string) => () => (ready = new Set([...ready, id]));
 </script>
 

@@ -1,6 +1,7 @@
 // The one clock of a view: its second, whether it runs, and where it ends. Two pictures beside
 // each other are drawn from the same one, so they show the same moment.
 import type { Trace } from '../../../api/shared';
+import { ClipWatch } from './clip-watch';
 import { type Player, stepped } from './sound';
 
 export class Clock {
@@ -9,6 +10,8 @@ export class Clock {
 	length = $state(30);
 	/** What sounds with it. */
 	sound: (Pick<Player, 'playing' | 'follow' | 'begins'> & { went(): Trace['sound'] }) | null = null;
+	/** How its clips are seen. */
+	readonly clips = new ClipWatch();
 	/** Seconds it stood for its sound although it should have run. */
 	stood = 0;
 	#last = 0;

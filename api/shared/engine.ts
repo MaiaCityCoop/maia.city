@@ -120,6 +120,10 @@ export type Trace = {
 		held?: number;
 		jumps?: number;
 	};
+	/** The clips a film showed: how many pictures of them came, the milliseconds from one to the next,
+	 * how often one was sent to another second while it was seen, and in which share of the film's
+	 * pictures it ran at another speed to catch up. */
+	clips?: { pictures: number; gap: Spread | null; sent: number; sped: number };
 	/** The slowest pictures and the second of the world or film they were at; `beat`: the longest the
 	 * browser itself let the page wait meanwhile. */
 	worst: { second: number; ms: number; beat?: number }[];
