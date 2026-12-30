@@ -2,7 +2,8 @@
 // stands where a Stage stands, so the page shows, measures and saves both kinds the same way.
 import type { Manifest } from '../../../api/shared';
 import type { FilmData } from './film';
-import { asksFor, type Beside, type Layer, layered, play, seenBy } from './drawing';
+import { Copies } from './copies';
+import { asksFor, type Beside, clipsIn, type Layer, layered, play, seenBy } from './drawing';
 import { Pace, type Size, sized } from './pace';
 import { Programs } from './programs';
 import { opened, type Open } from './sayings';
@@ -27,6 +28,7 @@ export class Paper implements Screen<Drawn> {
 	#programs = new Programs();
 	#film: { open: Open[]; text: string; units: Size } | null = null;
 	#pen: CanvasRenderingContext2D;
+	#copies = new Copies();
 
 	static open = async (canvas: HTMLCanvasElement) => new Paper(canvas, false);
 	/** Paper one can see through, to lie over a world. */
@@ -73,7 +75,9 @@ export class Paper implements Screen<Drawn> {
 		this.#pen.setTransform(w / units[0], 0, 0, h / units[1], 0, 0);
 		// Over a world the camera is the world's, and what lies there does not move with it.
 		const view = this.clear ? null : seenBy(camera, units);
-		play(this.#pen, layers, { font: this.#font, view, clip: this.clip?.() });
+		const clip = this.clip?.();
+		const seen = clip && this.#copies.of(clip, clipsIn(layers));
+		play(this.#pen, layers, { font: this.#font, view, clip: seen });
 		const strokes = layers.reduce((n, l) => n + l.strokes.length, 0);
 		const took = performance.now() - began;
 		return {

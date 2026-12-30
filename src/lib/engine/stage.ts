@@ -68,7 +68,7 @@ export class Stage implements Screen<Moved> {
 	#made = new Map<string, string>();
 	#built: Built | null = null;
 	/** The look's settings as the world has them, and as the kernel has them. */
-	#look = { own: {} as Record<string, number>, sent: '' };
+	#look = { own: {} as Record<string, number>, sent: '', apart: '' };
 	#passes: string[] = [];
 	loading = { grown: 0, kernel: 0, first: 0 };
 	/** Why the kernel broke. After that it answers nothing sensible, so this is said instead. */
@@ -119,11 +119,11 @@ export class Stage implements Screen<Moved> {
 	#looks(m: Manifest, data?: s.MaterialData) {
 		const program = data && s.linked(m, data.shader);
 		const values = data && program ? s.settings(program, data.params) : {};
-		const { passes = [] } = program ? s.dataOf<s.ProgramData>(program) : {};
+		const { passes = [], apart = '' } = program ? s.dataOf<s.ProgramData>(program) : {};
 		const texts = passes.map((p) => program?.files[p.file] ?? '');
 		const light = program?.files['light.wgsl'] ?? '';
 		this.#look.own = values;
-		const now = JSON.stringify([light, values, passes, texts]);
+		const now = JSON.stringify([light, values, passes, texts, apart]);
 		if (this.#made.get('look') === now) return;
 		this.#ask(
 			(k) =>
@@ -133,12 +133,14 @@ export class Stage implements Screen<Moved> {
 					new Float32Array(Object.values(values)),
 					texts,
 					new Float32Array(passes.map((p) => p.size)),
-					new Uint32Array(passes.map((p) => p.level))
+					new Uint32Array(passes.map((p) => p.level)),
+					apart
 				),
 			'the look'
 		);
 		this.#made.set('look', now);
 		this.#look.sent = JSON.stringify(values);
+		this.#look.apart = apart;
 		this.#passes = passes.map((p) => p.file.replace(/\.wgsl$/, ''));
 		this.pace = new Pace(memory);
 	}
@@ -238,9 +240,14 @@ export class Stage implements Screen<Moved> {
 	 * says that it is loading. Without it a film stops where something comes in for the first time. */
 	async #first(lit: Lit, places: number[]) {
 		const began = performance.now();
-		this.#light(lit);
 		const camera = new Float32Array([...[0, 170, 190], ...[0, 0, 0], ...[90, 1, 0]]);
-		this.#ask((k) => k.draw(320, 180, camera, new Float32Array(places), 0));
+		// Once with each of the shaders that the look's own numbers may call for, and last as it is.
+		const { apart } = this.#look;
+		const ends = apart ? [0, 1].map((n) => ({ [`look.${apart}`]: n })) : [];
+		for (const now of [...ends, {}]) {
+			this.#light(lit, now);
+			this.#ask((k) => k.draw(320, 180, camera, new Float32Array(places), 0));
+		}
 		await this.#finished();
 		this.loading.first = performance.now() - began;
 	}

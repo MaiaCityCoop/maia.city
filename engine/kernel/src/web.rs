@@ -34,7 +34,8 @@ impl Kernel {
     }
     /** How light falls and what is made of the picture (wgsl/light.wgsl, wgsl/at.wgsl). Each pass has a
      * size (its share of the picture's) and the level from which it is drawn. No light: the
-     * kernel's own plain look. */
+     * kernel's own plain look. apart: a setting that mostly stands at 0 or 1, or empty. */
+    #[allow(clippy::too_many_arguments)]
     pub fn look(
         &mut self,
         light: &str,
@@ -43,6 +44,7 @@ impl Kernel {
         passes: Vec<String>,
         scales: &[f32],
         levels: &[u32],
+        apart: String,
     ) -> Result<(), String> {
         self.0.look(crate::look::Given {
             light: light.to_string(),
@@ -51,6 +53,7 @@ impl Kernel {
             passes,
             scales: scales.to_vec(),
             levels: levels.to_vec(),
+            apart,
         })
     }
     /** The same look with other settings, in the order of their names: cheap enough for each picture. */

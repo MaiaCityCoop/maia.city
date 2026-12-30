@@ -1,5 +1,6 @@
 //! What gpu.rs and look.rs make on the device: pipelines, pictures, buffers, layouts.
 use crate::grain;
+use crate::lit::{self, Light};
 use crate::shader;
 use crate::shape::Copy1;
 use wgpu::util::DeviceExt;
@@ -247,27 +248,38 @@ pub const UNIFORM: wgpu::BindingType = wgpu::BindingType::Buffer {
 };
 pub const IS_UNIFORM: wgpu::BufferUsages = wgpu::BufferUsages::UNIFORM.union(wgpu::BufferUsages::COPY_DST);
 
-/** The sky, what the sun sees, and a piece of that, larger. */
-pub fn own_passes(
-    device: &wgpu::Device,
-    text: &str,
-    bare: &wgpu::BindGroupLayout,
-    world: &wgpu::BindGroupLayout,
-) -> [wgpu::RenderPipeline; 3] {
-    let pass = |vertex, fragment, shapes, groups| Pass {
-        text,
-        vertex,
-        fragment,
-        shapes,
-        deep: true,
-        groups,
-        turn: Turn::Only,
-    };
-    [
-        pipeline(device, pass("whole", Some(("above", &KEPT[..])), false, &[Some(world)])),
-        pipeline(device, pass("corner_shade", None, true, &[Some(bare)])),
-        pipeline(device, pass("corner_near", None, true, &[Some(bare)])),
-    ]
+/** The sky in each of a look's lights; and what the sun sees, and a piece of that, larger. */
+pub struct Own {
+    pub skies: Vec<wgpu::RenderPipeline>,
+    pub shades: [wgpu::RenderPipeline; 2],
+}
+impl Own {
+    pub fn new(
+        device: &wgpu::Device,
+        lights: &[Light],
+        bare: &wgpu::BindGroupLayout,
+        world: &wgpu::BindGroupLayout,
+    ) -> Result<Own, String> {
+        let texts = lights.iter().map(lit::own).collect::<Result<Vec<_>, _>>()?;
+        let of = |text, vertex, fragment, shapes, layout| {
+            let pass = Pass {
+                text,
+                vertex,
+                fragment,
+                shapes,
+                deep: true,
+                groups: &[Some(layout)],
+                turn: Turn::Only,
+            };
+            pipeline(device, pass)
+        };
+        let sky = |text| of(text, "whole", Some(("above", &KEPT[..])), false, world);
+        let shade = |vertex| of(&texts[0], vertex, None, true, bare);
+        Ok(Own {
+            skies: texts.iter().map(|text| sky(text)).collect(),
+            shades: [shade("corner_shade"), shade("corner_near")],
+        })
+    }
 }
 pub fn cleared(view: &wgpu::TextureView, store: wgpu::StoreOp) -> wgpu::RenderPassDepthStencilAttachment<'_> {
     wgpu::RenderPassDepthStencilAttachment {

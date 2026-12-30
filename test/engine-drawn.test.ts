@@ -4,7 +4,8 @@ import { expect, test } from 'bun:test';
 import { crateOf } from '../api/engine';
 import { covering } from '../src/lib/engine/cover';
 import { rowsOf, Timetable } from '../src/lib/engine/cut';
-import { asksFor, filling, layered, play, seenBy } from '../src/lib/engine/drawing';
+import { Copies } from '../src/lib/engine/copies';
+import { asksFor, clipsIn, filling, layered, play, seenBy } from '../src/lib/engine/drawing';
 import { open } from '../src/lib/engine/program';
 import { momentAt, openedBy } from '../src/lib/engine/film';
 import { useLocal } from './helpers/local';
@@ -114,6 +115,38 @@ test('a stroke nobody knows, or one cut off, is said', () => {
 test('a clip fills its place, and what is too much of it is cut off at both sides', () => {
 	expect(filling([1920, 1080], [540, 960])).toEqual([656.25, 0, 607.5, 1080]);
 	expect(filling([1080, 1920], [1080, 1920])).toEqual([0, 0, 1080, 1920]);
+});
+
+test('a video is asked for its picture once, however often a drawing has it', () => {
+	const made: { size: string; all: string[] }[] = [];
+	const copies = new Copies((width, height) => {
+		const { all, pen } = noted();
+		made.push({ size: `${width}x${height}`, all });
+		return new Proxy(pen, {
+			get: (of, name, me) =>
+				name === 'canvas' ? { width, height, toString: () => 'copy' } : Reflect.get(of, name, me)
+		});
+	});
+	const video = { toString: () => 'video' } as unknown as CanvasImageSource;
+	const clip = { picture: video, size: [1080, 1920] as const };
+	const at = [0, 0, 1080, 1920];
+	const plain = layered([{ strokes: new Float32Array([28, 0, 29, ...at]), texts: [] }]);
+	expect(copies.of(clip, clipsIn(plain))).toBe(clip);
+	const soft = [30, ...at, 28];
+	const glass = layered([
+		{ strokes: new Float32Array([28, 0, 29, ...at, ...soft, ...soft]), texts: [] }
+	]);
+	for (let picture = 0; picture < 2; picture++) {
+		const { all, pen } = noted();
+		play(pen, glass, { ...FONT, clip: copies.of(clip, clipsIn(glass)) });
+		expect(all.filter((s) => s.startsWith('drawImage'))).toEqual([
+			'drawImage copy 0 0 1080 1920 0 0 1080 1920',
+			...Array(2).fill('drawImage copy 0 0 288 512 0 0 1080 1920')
+		]);
+	}
+	expect(made.map((m) => m.size)).toEqual(['1080x1920', '288x512', '288x512']);
+	const asked = made.flatMap((m) => m.all.filter((s) => s.includes('video')));
+	expect(asked).toEqual(Array(2).fill('drawImage video 0 0 1080 1920'));
 });
 
 test('draw programs read the film and what its cut says of it', () => {

@@ -21,7 +21,9 @@ export type Kernel = {
 		values: Float32Array,
 		passes: string[],
 		scales: Float32Array,
-		levels: Uint32Array
+		levels: Uint32Array,
+		/** A setting for whose 0 and 1 there are shaders of their own; empty: none. */
+		apart: string
 	): void;
 	/** The same look with other settings, in the order of their names. */
 	tune(values: Float32Array): void;

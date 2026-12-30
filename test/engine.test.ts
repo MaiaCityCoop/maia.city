@@ -259,13 +259,18 @@ test('what a kind must say is checked before its branch moves', async () => {
 	expect((await run('engine.history', { id: 'film-d' })).length).toBe(1);
 	await expect(film('film-d')).rejects.toThrow('film-d already');
 	const pass = { id: 'shown', file: 'finish.wgsl', size: 1, level: 0 };
-	const look = (passes: object[], files: object) =>
+	const day = { label: 'Day', min: 0, max: 1, step: 0.1, value: 0 };
+	const look = (passes: object[], files: object, apart = 'day') =>
 		run('engine.create', {
 			...{ id: 'dusk', kind: 'program', title: 'Dusk' },
-			...{ data: { type: 'look', passes }, files: { 'light.wgsl': '//', ...files } }
+			...{
+				data: { type: 'look', passes, apart, params: { day } },
+				files: { 'light.wgsl': '//', ...files }
+			}
 		});
 	await expect(look([pass], {})).rejects.toThrow('finish.wgsl');
 	await expect(look([], {})).rejects.toThrow('the pass that is shown');
+	await expect(look([pass], { 'finish.wgsl': '//' }, 'night')).rejects.toThrow('night');
 	await look([pass], { 'finish.wgsl': '//' });
 	await expect(run('engine.read', { id: 'film-d', at: 'gone' })).rejects.toThrow('gone');
 });
