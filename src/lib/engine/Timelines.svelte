@@ -2,6 +2,7 @@
 	// Timelines: every film there is, the long ones and the shorts, each a card in its own shape that
 	// opens its timeline.
 	import { type DocRow, MAIN, type Content } from '../../../api/shared';
+	import { blobUrl } from '../blobs';
 	import Card from '../brand/Card.svelte';
 	import { op, query } from '../data.svelte';
 	import type { FilmData } from './film';
@@ -31,6 +32,14 @@
 	});
 	const shelves = $derived(films.value && filmShelves(films.value));
 	const error = $derived(docs.error ?? films.error);
+
+	const pictures = new Map<string, Promise<string | null>>();
+	/** Without its picture a card says its words. */
+	const pictureOf = (hash: string) => {
+		const known = pictures.get(hash) ?? blobUrl(hash).catch(() => null);
+		pictures.set(hash, known);
+		return known;
+	};
 
 	let open = $state<{ id: string; title: string } | null>(null);
 	const words = ({ cover }: FilmData) => [...(cover?.lines ?? []), ...(cover?.beside?.lines ?? [])];
@@ -62,6 +71,13 @@
 							{:else}
 								<span>{film.title}</span>
 							{/each}
+							{#if film.thumbnail}
+								{#await pictureOf(film.thumbnail) then src}
+									{#if src}
+										<img {src} crossorigin="anonymous" alt="" />
+									{/if}
+								{/await}
+							{/if}
 						</span>
 						<span class="title text-lg">{film.title}</span>
 					</Card>
@@ -102,6 +118,7 @@
 	/* What its cover says, in the film's shape: a live picture for every card would hold as many
 	   worlds as there are films. */
 	.poster {
+		position: relative;
 		container-type: inline-size;
 		display: grid;
 		align-content: center;
@@ -110,6 +127,13 @@
 		overflow: hidden;
 		color: var(--paper);
 		background: var(--ink);
+	}
+	.poster img {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
 	}
 	.tall {
 		aspect-ratio: 9 / 16;

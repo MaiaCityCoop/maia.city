@@ -2,17 +2,15 @@
 // for a file alike.
 import type { Manifest } from '../../../api/shared';
 import type { Timetable } from './cut';
-import type { FilmData } from './film';
+import { type FilmData, openedBy } from './film';
 import { Paper } from './paper';
 import { linked, type WorldData, dataOf } from './scene';
 import { Stage } from './stage';
 
 export type Shows = Stage | Paper;
 
-export const opensFor =
-	({ world }: FilmData) =>
-	(on: HTMLCanvasElement, say: (line: string) => void): Promise<Shows> =>
-		world ? Stage.open(on, say) : Paper.open(on);
+type Open = (on: HTMLCanvasElement, say: (line: string) => void) => Promise<Shows>;
+export const opensFor = openedBy<Open>((on, say) => Stage.open(on, say), Paper.open);
 
 export async function put(on: Shows, m: Manifest, film: FilmData, cut: Promise<Timetable>) {
 	if (on instanceof Paper) return on.show(m, film, (await cut).rows);

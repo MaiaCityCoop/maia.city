@@ -79,6 +79,9 @@ const clip = z.object({
 });
 
 const part = n.min(0).max(1);
+const picture = z
+	.string()
+	.regex(/^[0-9a-f]{64}$/, 'the hash of a kept picture (engine.picture_add)');
 /** A still moment of a film's world with words over it. */
 const still = {
 	...{ from: n.min(0), light: light.optional() },
@@ -173,6 +176,8 @@ const KINDS = {
 		 * does not say. */
 		form: z.enum(['longform', 'short']).optional(),
 		shape: z.enum(['16:9', '9:16']).optional(),
+		/** Its card in Timelines. Without one the card says the cover's words. */
+		thumbnail: picture.optional(),
 		/** What it shows while it stands at its beginning: a still moment of its world, and words. */
 		cover: z
 			.object({
@@ -181,9 +186,7 @@ const KINDS = {
 				 * and how high they are, shares of the cover's width and height. */
 				cutout: z
 					.object({
-						picture: z
-							.string()
-							.regex(/^[0-9a-f]{64}$/, 'the hash of a kept picture (engine.picture)'),
+						picture,
 						title: z.string().min(1).max(200),
 						...{ at: part.default(0.5), high: n.min(0.1).max(1) }
 					})

@@ -53,11 +53,11 @@ export const engineSoundOps = [
 		run: (ctx, { url }) => small(ctx, url, SOUND)
 	}),
 	defineOp({
-		name: 'engine.picture',
+		name: 'engine.picture_add',
 		capability: 'engine.sound',
 		kind: 'mutation',
 		description:
-			"Keeps a picture for a film's cover, from its public link on fal.media (PNG, WebP or JPEG, at most 5 MB). Answers `picture`, its hash: name it as the film's `cover.cutout` ({ picture, title, at: its middle, a share of the width, high: a share of the height }). It stands at the foot of the cover, before all else, so what is round it is transparent.",
+			"Keeps a picture for a film, from its public link on fal.media (PNG, WebP or JPEG, at most 5 MB). Answers `picture`, its hash: name it as the film's `thumbnail`, its card in Timelines, or in its `cover.cutout` ({ picture, title, at: its middle, a share of the width, high: a share of the height }). The cut-out stands at the foot of the cover, before all else, so what is round it is transparent.",
 		input,
 		run: (ctx, { url }) => small(ctx, url, PICTURE)
 	}),

@@ -6,7 +6,7 @@ import { covering } from '../src/lib/engine/cover';
 import { rowsOf, Timetable } from '../src/lib/engine/cut';
 import { asksFor, filling, layered, play } from '../src/lib/engine/drawing';
 import { open } from '../src/lib/engine/program';
-import { momentAt } from '../src/lib/engine/film';
+import { momentAt, openedBy } from '../src/lib/engine/film';
 import { useLocal } from './helpers/local';
 import { answering } from './helpers/program';
 
@@ -148,4 +148,17 @@ test('the cover of a drawn film may be a scene of its own, which no shot shows',
 		data: wrong
 	});
 	await expect(put).rejects.toThrow('cover.scene');
+});
+
+test('a film read anew without a change stays on what it is shown on', () => {
+	// The page asks every few seconds and gets a new answer each time. It opens another stage for
+	// another way to open one, so for films of one kind that is always the very same.
+	const opens = openedBy(
+		() => 'stage',
+		() => 'paper'
+	);
+	const world = link('yard');
+	expect(opens({ world })).toBe(opens({ world: { ...world } }));
+	expect(opens({})).toBe(opens({ draws: [] }));
+	expect([opens({ world })(), opens({})()]).toEqual(['stage', 'paper']);
 });
