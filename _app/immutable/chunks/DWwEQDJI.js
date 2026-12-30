@@ -1,0 +1,9 @@
+import{n as e}from"./BLXQ4ufn.js";import{er as t}from"./BEgaXznR.js";import{n,o as r,t as i}from"./BYYeYiAU.js";import{a,r as o}from"./186aBU4u.js";var s=e({faces:()=>f,wall:()=>u}),c=`void bricks(float u, float v)`,l=`${c} {
+	float row = floor(v / uBrick.y);
+	float shift = mod(row, 2.0) * uBrick.z * uBrick.x;
+	float mortar = max(bars(v, uBrick.y, uJoint.x, fPx.y), bars(u + shift, uBrick.x, uJoint.y, fPx.x));
+	float fine = 1.0 - smoothstep(0.03, 0.09, max(fPx.x, fPx.y));
+	vec3 d = dice(floor((u + shift) / uBrick.x + 0.5), floor(v / uBrick.y + 0.5), 17.0);
+	fTone *= uTint.rgb * (1.0 + (d.x - 0.5) * uBrick.w * fine);
+	fTone = mix(fTone, uMortar.rgb, mortar * 0.8);
+}`,u={name:`facades.wall`,version:1,says:"In: sizes in metres and linear colours. Out: joints and tones on every wall of the style brick. The colour of a house comes from the map; `tint` changes all of them alike.",own:{brick:{long:.25,high:.078,lap:.5,joints:[.012,.01],mortar:[.42,.39,.35],tint:[1,1,1],spread:.5}},limits:{long:[.1,1],high:[.03,.5],lap:[0,.5],joints:{list:[0,.05],least:2,most:2},mortar:{list:[0,1],least:3,most:3},tint:{list:[.2,2],least:3,most:3},spread:[0,1]}};function d(){let[e,t]=[i(),r()];return{plaster:e,shops:t,dispose(){for(let n of[e,t])n.dispose()}}}async function f(e){let{long:r,high:i,lap:s,spread:f,joints:p,mortar:m,tint:h}=e.use(u,`brick`),{plaster:g,shops:_}=await e.make(d),v=([e,n,r])=>({value:new t(e,n,r,1)}),y={uBrick:{value:new t(r,i,s,f)},uJoint:{value:new t(p[0]/2,p[1]/2)},uMortar:v(m),uTint:v(h)},b={uGrain:{value:g},uSigns:{value:_},uHour:{value:12},uBloom:{value:1}},x=`uniform vec4 ${Object.keys(y).join(`, `)};\n${l}`,S=o(n(b),e=>{Object.assign(e.uniforms,y),e.fragmentShader=a(e.fragmentShader,c,x)},x);return{material:S,uniforms:b,dispose:()=>S.dispose()}}export{s as n,f as t};

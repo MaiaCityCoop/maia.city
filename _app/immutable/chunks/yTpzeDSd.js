@@ -1,0 +1,1 @@
+var e=async e=>{let t=e(),n=t.next();for(;!n.done;)n=t.next();return n.value};function t(e,t){for(let n of e)n.object.visible?n.update(t):n.away?.(t)}export{t as n,e as t};

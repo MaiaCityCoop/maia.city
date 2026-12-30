@@ -1,0 +1,674 @@
+(() => {
+  var { city, play } = globalThis;
+
+  var game = {
+    mode: "idle",
+    ...{ since: 0, over: 24, clock: 0, still: 0, starts: -1 },
+    ...{ own: null, last: null, you: null },
+    ...{ call: 0, power: 0, charging: false, ball: null }
+  };
+
+  var [X, Z, NET, BOARDS] = [4.75, 6.62, 4.2, 1.1];
+  var GOAL = { z: 5.5, wide: 1.2, high: 1.6, post: 0.045 };
+  var [R, DRAG, BEND, G] = [0.11, 0.013, 0.0058, 9.81];
+  var [LONG, FIRST, RUN] = [300, 3, 4.3];
+  var [OURS, THEIRS] = [-1, 1];
+  var START = [
+    { side: OURS, x: -2.6, z: 2.6, looks: 120, legs: "#30353c", shirt: "#d8a21c" },
+    { side: OURS, x: 2.4, z: 4.4, looks: 7, legs: "#3b4654", shirt: "#e0b53a" },
+    { side: THEIRS, x: 0, z: -4.4, looks: 221, legs: "#24282e", shirt: "#2c5d8f" },
+    { side: THEIRS, x: -2.4, z: -2.2, looks: 28, legs: "#33383f", shirt: "#3b74a8" },
+    { side: THEIRS, x: 2.6, z: -2, looks: 40, legs: "#5a5348", shirt: "#24507c" }
+  ];
+  var b = {
+    ...{ x: 0, y: R, z: 0, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, yaw: 0, pitch: 0 },
+    ...{ scored: 0, out: false }
+  };
+  var score = [0, 0];
+  var friends = [];
+  var all = [];
+  var here = (...more) => all.splice(0, all.length, ...more, ...friends);
+  var clamp = (v, low, high) => Math.min(Math.max(v, low), high);
+  var far = (a, c) => Math.hypot(a.x - c.x, a.z - c.z);
+  var dice = (spread) => (city.chance() - 0.5) * 2 * spread;
+  var lately = {};
+  function hear(name, loud, pitch = 1, { x, y = 1, z } = b) {
+    if (city.time < (lately[name] ?? 0))
+      return;
+    lately[name] = city.time + 0.09;
+    city.sound(name, { x, y: Math.max(y, -21), z, loud: clamp(loud, 0, 1), pitch });
+  }
+  var ease = (from, to, most) => from + clamp(to - from, -most, most);
+  var round = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  function becomes(what) {
+    [game.mode, game.since] = [what, 0];
+  }
+  function hit(nx, ny, nz, deep, back, grip) {
+    b.x += nx * deep;
+    b.y += ny * deep;
+    b.z += nz * deep;
+    const into = b.vx * nx + b.vy * ny + b.vz * nz;
+    if (into >= 0)
+      return 0;
+    const push = -(1 + (into < -0.5 ? back : 0)) * into;
+    b.vx += nx * push;
+    b.vy += ny * push;
+    b.vz += nz * push;
+    const out = b.vx * nx + b.vy * ny + b.vz * nz;
+    const sx = b.vx - nx * out - R * (b.wy * nz - b.wz * ny);
+    const sy = b.vy - ny * out - R * (b.wz * nx - b.wx * nz);
+    const sz = b.vz - nz * out - R * (b.wx * ny - b.wy * nx);
+    const slip = Math.hypot(sx, sy, sz);
+    if (slip < 0.000001)
+      return -into;
+    const k = Math.min(grip * push, slip * 0.4) / slip;
+    b.vx -= sx * k;
+    b.vy -= sy * k;
+    b.vz -= sz * k;
+    const turn = 1.5 * k / R;
+    b.wx += turn * (ny * sz - nz * sy);
+    b.wy += turn * (nz * sx - nx * sz);
+    b.wz += turn * (nx * sy - ny * sx);
+    return -into;
+  }
+  function fly(dt) {
+    const drag = DRAG * Math.hypot(b.vx, b.vy, b.vz);
+    const { vx, vy, vz, wx, wy, wz } = b;
+    b.vx += (-drag * vx + BEND * (wy * vz - wz * vy)) * dt;
+    b.vy += (-G - drag * vy + BEND * (wz * vx - wx * vz)) * dt;
+    b.vz += (-drag * vz + BEND * (wx * vy - wy * vx)) * dt;
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+    b.z += b.vz * dt;
+  }
+  function lands(floor, back, grip, slows, dt) {
+    if (b.y >= floor + R)
+      return;
+    const hard = hit(0, 1, 0, floor + R - b.y, back, grip);
+    if (hard > 0.9)
+      hear("bounce", hard * 0.09, 1.15 - Math.min(hard, 12) * 0.02);
+    const v = Math.hypot(b.vx, b.vz);
+    const k = v > 0 ? Math.max(v - slows * dt, 0) / v : 0;
+    b.vx *= k;
+    b.vz *= k;
+  }
+  function frame(s) {
+    for (const x of [-GOAL.wide, GOAL.wide]) {
+      const [dx, dz] = [b.x - x, b.z - s * GOAL.z];
+      const d = Math.hypot(dx, dz);
+      if (b.y < GOAL.high && d < R + GOAL.post && d > 0)
+        rings(hit(dx / d, 0, dz / d, R + GOAL.post - d, 0.62, 0.3));
+    }
+    const [dy, dz] = [b.y - GOAL.high, b.z - s * GOAL.z];
+    const d = Math.hypot(dy, dz);
+    if (Math.abs(b.x) < GOAL.wide && d < R + GOAL.post && d > 0)
+      rings(hit(0, dy / d, dz / d, R + GOAL.post - d, 0.62, 0.3));
+  }
+  var rings = (hard) => hard > 0.6 && hear("metal", hard * 0.09, 0.7);
+  function court(dt, wasX, wasY) {
+    const wall = (n, at, limit) => {
+      if (at < limit - R)
+        return;
+      const soft = b.y > BOARDS;
+      const hard = hit(...n, at - limit + R, soft ? 0.16 : 0.55, 0.3);
+      if (hard > 1)
+        hear(soft ? "net" : "wood", hard * 0.09, 0.8);
+    };
+    if (b.y > NET)
+      b.out = Math.abs(b.x) > X || Math.abs(b.z) > Z;
+    else {
+      wall([-Math.sign(b.x), 0, 0], Math.abs(b.x), X);
+      wall([0, 0, -Math.sign(b.z)], Math.abs(b.z), Z);
+    }
+    const s = Math.sign(b.z) || 1;
+    frame(s);
+    const behind = Math.abs(b.z) > GOAL.z + 0.02;
+    if (behind && wasY < GOAL.high && b.y < GOAL.high + R) {
+      const inside = Math.abs(wasX) < GOAL.wide;
+      const off = Math.abs(b.x) - GOAL.wide;
+      if (inside && off > -R)
+        hit(-Math.sign(b.x), 0, 0, off + R, 0.1, 0.4);
+      else if (!inside && off < R)
+        hit(Math.sign(b.x), 0, 0, R - off, 0.1, 0.4);
+      if (inside && b.y > GOAL.high - R)
+        hit(0, -1, 0, b.y - GOAL.high + R, 0.1, 0.4);
+      if (inside && Math.abs(b.z) > GOAL.z + R)
+        b.scored = s;
+    } else if (behind && Math.abs(b.x) < GOAL.wide && b.y < GOAL.high + R)
+      hit(0, 0.94, -0.34 * s, GOAL.high + R - b.y, 0.2, 0.3);
+    const above = b.y > GOAL.high && b.y < GOAL.high + 0.3 && Math.abs(b.z) > GOAL.z - 0.1;
+    if (above && Math.abs(b.x) < GOAL.wide + 0.1)
+      b.vz -= s * 5 * dt;
+    lands(0, 0.7, 0.55, 0.7, dt);
+  }
+  function street(dt, wasX, wasZ) {
+    const [dx, dz] = [4.95 + R - Math.abs(b.x), 6.8 + R - Math.abs(b.z)];
+    if (dx > 0 && dz > 0 && b.y < NET) {
+      if (dx < dz)
+        hit(Math.sign(b.x), 0, 0, dx, 0.4, 0.3);
+      else
+        hit(0, 0, Math.sign(b.z), dz, 0.4, 0.3);
+    }
+    const floor = b.z < -6.6 && b.z > -10.2 ? 0 : city.floor(b.x, b.z);
+    const stands = (x, z) => city.solid(x, z) > Math.max(b.y - floor, 0.3);
+    if (b.y < -14 && stands(b.x, b.z) && !stands(wasX, wasZ)) {
+      if (stands(b.x, wasZ))
+        [b.x, b.vx] = [wasX, -0.5 * b.vx];
+      if (stands(wasX, b.z))
+        [b.z, b.vz] = [wasZ, -0.5 * b.vz];
+    }
+    if (Math.abs(b.x) > 20 || b.z > 24)
+      [b.vx, b.vz] = [b.vx * 0.9, b.vz * 0.9];
+    lands(floor, 0.62, 0.5, 1.1, dt);
+  }
+  function bodies(by) {
+    let met = null;
+    for (const o of all) {
+      if (o === by || o === game.last && o.cool > 0.3 || b.y > 1.7)
+        continue;
+      if (b.vy > 4)
+        continue;
+      const [dx, dz] = [b.x - o.x, b.z - o.z];
+      const d = Math.hypot(dx, dz);
+      const wide = R + (Math.abs(o.z + o.side * GOAL.z) < 2.4 ? 0.46 : 0.24);
+      if (d > wide || d < 0.001)
+        continue;
+      const hard = hit(dx / d, 0, dz / d, wide - d, 0.32, 0.3);
+      if (hard > 2)
+        hear("thud", hard * 0.06);
+      met = o;
+      if (!by)
+        game.last = o;
+    }
+    return met;
+  }
+
+  var ahead = (o) => [Math.sin(o.yaw), -Math.cos(o.yaw)];
+  function led(own) {
+    const [fx, fz] = ahead(own);
+    const pace = Math.hypot(own.vx, own.vz);
+    const touch = 0.1 * pace * 0.25 * (1 + Math.sin(city.time * 8));
+    const reach = (own.you ? 1.65 : 0.48) + touch;
+    const [tx, tz] = [own.x + fx * reach, own.z + fz * reach];
+    const [dx, dz] = [clamp(tx, -X, X) - b.x, clamp(tz, -Z, Z) - b.z];
+    const k = Math.min(11, 9 / Math.max(Math.hypot(dx, dz), 0.01));
+    [b.vx, b.vz] = [own.vx * 0.4 + dx * k, own.vz * 0.4 + dz * k];
+    if (b.y < R + 0.05)
+      [b.wx, b.wz] = [b.vz / R, -b.vx / R];
+    const foot = foes(own).find((f) => f.cool <= 0 && far(f, b) < 0.52);
+    if (foot && city.chance() < 0.3) {
+      own.cool = 0.6;
+      [game.own, game.last, foot.held] = [foot, foot, 0];
+      hear("kick", 0.35);
+    } else if (Math.hypot(dx, dz) > (own.you ? 2.1 : 1.5))
+      game.own = null;
+  }
+  function rolls(dt) {
+    const [wasX, wasY, wasZ] = [b.x, b.y, b.z];
+    if (game.own)
+      led(game.own);
+    fly(dt);
+    if (b.out)
+      street(dt, wasX, wasZ);
+    else {
+      court(dt, wasX, wasY);
+      const { own } = game;
+      const met = bodies(own);
+      if (own && met)
+        [game.own, game.last, own.cool] = [null, met, 0.3];
+      const d = own ? far(own, b) : 1;
+      if (own && d < 0.3 && d > 0.001)
+        [b.x, b.z] = [0, 1].map((i) => (i ? own.z : own.x) + (i ? b.z - own.z : b.x - own.x) / d * 0.3);
+    }
+  }
+  function kicks(o, dx, dz, speed, up, curl = 0) {
+    const long = Math.hypot(dx, dz) || 1;
+    const flat = Math.sqrt(Math.max(speed * speed - up * up, 1));
+    [b.vx, b.vy, b.vz] = [dx / long * flat, up, dz / long * flat];
+    const back = Math.min(up * 3, 12);
+    [b.wx, b.wy, b.wz] = [-dz / long * back, curl, dx / long * back];
+    [game.own, game.last, o.cool, o.plan] = [null, o, 0.45, null];
+    if (o.you)
+      fed = city.time;
+    hear("kick", 0.25 + speed * 0.045, 1.1 - speed * 0.015);
+  }
+  function plans(o, plan) {
+    const pace = 1.7;
+    o.plan = { ...plan, at: city.time + city.when.kick / pace };
+    o.p.act("kick", pace);
+  }
+  var jam = { x: 0, z: 0, since: 0 };
+  function frees(dt) {
+    jam.since += dt;
+    if (far(jam, b) > 0.6)
+      Object.assign(jam, { x: b.x, z: b.z, since: 0 });
+    if (jam.since < 4)
+      return;
+    jam.since = 0;
+    const by = nearest(friends, b);
+    if (by && far(by, b) < 1.5)
+      kicks(by, -b.x + dice(1), -b.z, 8.8, 6.4);
+  }
+  var mates = (o) => all.filter((m) => m !== o && m.side === o.side);
+  var foes = (o) => all.filter((m) => m.side !== o.side);
+  var nearest = (list, at) => list.reduce((a, c) => a && far(a, at) <= far(c, at) ? a : c, null);
+  function lane(o, x, z) {
+    const [dx, dz] = [x - o.x, z - o.z];
+    const long = Math.hypot(dx, dz) || 1;
+    let room = 9;
+    for (const f of foes(o)) {
+      const u = clamp(((f.x - o.x) * dx + (f.z - o.z) * dz) / long, 0, long);
+      if (u > 0.3)
+        room = Math.min(room, Math.hypot(f.x - o.x - dx * u / long, f.z - o.z - dz * u / long));
+    }
+    return room;
+  }
+  function passes(o, m) {
+    const lead = 0.35;
+    const [x, z] = [m.x + m.vx * lead, m.z + m.vz * lead];
+    const long = Math.hypot(x - o.x, z - o.z);
+    plans(o, {
+      dx: x - o.x + dice(0.25),
+      dz: z - o.z + dice(0.25),
+      speed: 4.4 + long * 0.7,
+      up: 0.4
+    });
+  }
+  var leading = (side) => game.mode === "play" ? (score[1] - score[0]) * side : 0;
+  var fed = 0;
+  function leads(o) {
+    o.held += 1;
+    const gate = o.side * GOAL.z;
+    const long = Math.hypot(o.x, gate - o.z);
+    const foe = nearest(foes(o), o);
+    const pressed = foe && far(foe, o) < 1.25;
+    const corner = (o.x > 0 ? -1 : 1) * (0.45 + city.chance() * 0.5);
+    const open = lane(o, corner, gate);
+    if (game.call > 0 && o.side === OURS && game.you)
+      return passes(o, game.you);
+    const eager = (open > 0.45 ? 0.3 : 0.05) * clamp((7.5 - long) / 3.5, 0, 1.4);
+    const calm = leading(o.side) > 0;
+    const tries = 2.6 + 0.4 * Math.max(-leading(o.side), 0);
+    const ours = city.time - fed < 12 ? 0.45 : 0.08;
+    const mood = !game.you ? 1 : o.side === OURS ? ours : tries;
+    if (o.held > 2 && city.chance() < eager * mood * (calm ? 0.55 : 1)) {
+      const speed = 8.5 + city.chance() * 4;
+      const aim = { dx: corner - o.x + dice(0.12 * long), dz: gate - o.z };
+      return plans(o, { ...aim, speed, up: 0.6 + city.chance() * 2.6, curl: dice(18) });
+    }
+    const best = mates(o).map((m) => ({ m, good: lane(o, m.x, m.z) + (m.z - o.z) * o.side * 0.16 - far(m, o) * 0.05 })).sort((a, c) => c.good - a.good)[0];
+    if (best?.good > 0.5 && (pressed ? city.chance() < 0.34 : o.held > 14 && city.chance() < 0.2))
+      return passes(o, best.m);
+    const away = pressed ? clamp(o.x - foe.x, -1, 1) * 1.6 || 1.2 : 0;
+    o.to = { x: clamp(o.x * 0.6 + away * 1.4, -3.6, 3.6), z: gate - o.side * 1.9, fast: 0.78 };
+  }
+  function thinks(o) {
+    const { own } = game;
+    if (own === o)
+      return leads(o);
+    o.held = 0;
+    const [home, ours] = [-o.side * GOAL.z, own?.side === o.side];
+    const soon = { x: b.x + b.vx * 0.3, z: clamp(b.z + b.vz * 0.3, -6, 6) };
+    const team = [o, ...mates(o)].filter((m) => m !== own);
+    const first = ours ? null : nearest(team, soon);
+    const rest = team.filter((m) => m !== first && !m.you);
+    const back = rest.reduce((a, c) => !a || c.z * o.side < a.z * o.side ? c : a, null);
+    const danger = !ours && (home - b.z) * -o.side < 5.2 && far(o, soon) < 2.2;
+    const press = leading(o.side) <= 1 && far(o, soon) < 4;
+    const second = !!own?.you && back !== o && (danger || press);
+    if (first === o || first?.you && far(o, soon) < 1.6 && back !== o || second) {
+      o.to = { ...soon, fast: 1 };
+      const robs = own && own.side !== o.side && far(o, b) < (own.you ? 1.15 : 0.75) && o.cool <= 0;
+      if (robs && city.chance() < (own.you ? 1 : 0.2)) {
+        const [dx, dz] = [b.x - own.x + dice(0.6), b.z - own.z + dice(0.6)];
+        own.cool = 0.7;
+        o.p.act("kick", 1.9);
+        kicks(o, dx, dz, 3.4, 0.3);
+      }
+      return;
+    }
+    if (back === o) {
+      const long = far(b, { x: 0, z: home });
+      const out = Math.min(own?.you && !ours ? 1.9 : 1.1, Math.max(long - 0.9, 0.6)) / Math.max(long, 1.1);
+      const soon = (o.z - b.z) / (b.vz || 1);
+      const comes = !own && b.vz * -o.side > 4 && soon > 0 && soon < 1;
+      const x = comes ? clamp(b.x + b.vx * soon, -1.3, 1.3) : b.x * out;
+      const leap = game.you && o.side !== OURS ? 1.7 : 1.1;
+      o.to = { x, z: comes ? o.z : home + (b.z - home) * out, fast: comes ? leap : 0.95 };
+    } else {
+      const wide = b.x > 0 ? -2.7 : 2.7;
+      const deep = clamp(b.z + o.side * (ours ? 2.4 : -0.8), -4.2, 4.2);
+      o.to = { x: wide + Math.sin(city.time * 0.7 + o.id) * 0.7, z: deep, fast: 0.8 };
+    }
+  }
+  function walks(o, dt) {
+    o.cool = Math.max(o.cool - dt, 0);
+    const { x, z, fast = 0.5, yaw } = o.to;
+    const [dx, dz] = [x - o.x, z - o.z];
+    const long = Math.hypot(dx, dz);
+    const keen = game.you && o.side !== OURS ? 1 + 0.07 * Math.max(-leading(o.side), 0) : 1;
+    const top = RUN * fast * keen * (game.own === o ? 0.86 : 1);
+    const pace = long < 0.18 ? 0 : Math.min(top, long * 3.2);
+    let [gx, gz] = [dx / (long || 1) * pace, dz / (long || 1) * pace];
+    for (const m of all) {
+      const d = far(m, o);
+      if (m === o || d > 0.8 || d < 0.001)
+        continue;
+      gx += (o.x - m.x) / d * (0.8 - d) * 6;
+      gz += (o.z - m.z) / d * (0.8 - d) * 6;
+    }
+    o.vx = ease(o.vx, gx, 11 * dt);
+    o.vz = ease(o.vz, gz, 11 * dt);
+    o.x += o.vx * dt;
+    o.z += o.vz * dt;
+    for (const m of all) {
+      const [ax, az] = [o.x - m.x, o.z - m.z];
+      const d = Math.hypot(ax, az);
+      if (m === o || d >= 0.46)
+        continue;
+      const by = (0.46 - d) / Math.max(d, 0.01);
+      o.x += ax * by || by;
+      o.z += az * by;
+    }
+    o.x = clamp(o.x, -4.4, 4.4);
+    o.z = clamp(o.z, -6.2, 6.2);
+    if (Math.abs(o.x) < GOAL.wide + 0.3)
+      o.z = clamp(o.z, -GOAL.z + 0.3, GOAL.z - 0.3);
+    const now = Math.hypot(o.vx, o.vz);
+    const wants = yaw ?? (now > 0.7 ? Math.atan2(o.vx, -o.vz) : Math.atan2(b.x - o.x, o.z - b.z));
+    o.yaw += clamp(round(wants - o.yaw), -9 * dt, 9 * dt);
+    const clip = now > 2.2 ? "run" : now > 0.25 ? "walk" : o.rest ?? "ready";
+    if (clip !== o.clip)
+      o.p.act(o.clip = clip);
+    o.p.stand({ x: o.x, y: 0, z: o.z, yaw: o.yaw });
+  }
+  function takes() {
+    if (game.own || b.out || b.y > 0.9)
+      return;
+    for (const o of all) {
+      const [fx, fz] = ahead(o);
+      const d = Math.hypot(b.x - o.x - fx * 0.3, b.z - o.z - fz * 0.3);
+      const quick = Math.hypot(b.vx - o.vx, b.vz - o.vz);
+      if (o.cool > 0 || d > (o.you ? 0.62 : 0.5) || quick > (o.you ? 9.5 : 8.5))
+        continue;
+      [game.own, game.last, o.held] = [o, o, 0];
+      return;
+    }
+  }
+
+  function lines(side, seconds) {
+    becomes("line");
+    [game.still, game.starts] = [seconds, side];
+    for (const o of friends)
+      o.rest = undefined;
+    [game.own, game.call, game.power, game.charging] = [null, 0, 0, false];
+    Object.assign(b, { x: 0, y: R, z: 0, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, out: false });
+    b.scored = 0;
+    friends.forEach((o, i) => {
+      const { x, z } = START[i];
+      const near = i === (side === OURS ? 0 : 3) ? 0.45 : 1;
+      o.to = { x: x * near, z: z * near, fast: 1, yaw: o.side === OURS ? 0 : Math.PI };
+      o.plan = null;
+    });
+  }
+  function next() {
+    Object.assign(b, { x: -3.4, y: 1.3, z: -5.9, vx: 2.2, vy: 1.6, vz: 4, out: false, scored: 0 });
+    [game.own, game.last] = [null, null];
+    for (const o of friends)
+      o.rest = undefined;
+    becomes(game.you ? "play" : "idle");
+    game.over = 45 + city.chance() * 50;
+  }
+  function lobs(o) {
+    const [x, z] = [dice(3), 11 + city.chance() * 5];
+    const up = 11.5 + city.chance();
+    kicks(o, x - o.x, z - o.z, Math.hypot(up, Math.hypot(x - o.x, z - o.z) / 2.9), up, dice(6));
+    o.p?.act("kick", 1.7);
+  }
+  function goal(s) {
+    const ours = s === OURS;
+    score[ours ? 0 : 1] += 1;
+    city.score(...score);
+    b.scored = 0;
+    hear("net", 0.8);
+    hear("cheer", ours ? 1 : 0.6);
+    for (const o of friends)
+      o.p.act(o.side === s ? "cheer" : "shake");
+    city.say(game.last?.you ? "Goal! That was yours" : ours ? "Goal for us" : "Goal for them", 3);
+    if (Math.max(...score) >= FIRST)
+      ends();
+    else
+      lines(-s, 3.2);
+  }
+  function ends() {
+    const [a, c] = score;
+    becomes("done");
+    hear("whistle", 1);
+    city.say(a > c ? `${a} : ${c}. Won! Come back tomorrow` : a < c ? `${a} : ${c}. Lost, and nobody minds` : "A draw");
+    for (const o of friends)
+      o.p.act(a === c || a > c === (o.side === OURS) ? "cheer" : "shake");
+    game.you?.one.gift();
+  }
+  function yours(you, one, dt) {
+    const { own } = game;
+    Object.assign(you, { vx: (one.x - you.x) / dt, vz: (one.z - you.z) / dt });
+    Object.assign(you, {
+      x: one.x,
+      z: one.z,
+      yaw: one.yaw,
+      cool: Math.max(you.cool - dt, 0)
+    });
+    const has = own === you;
+    const foe = own && own.side === THEIRS && far(own, you) < 1.25;
+    one.offer(has ? "Hold and let go: pass or shoot" : foe ? "Take it off them" : "Call for the ball");
+    game.call = Math.max(game.call - dt, 0);
+    if (one.holds && !game.charging)
+      [game.charging, game.power] = [true, 0];
+    else if (one.holds)
+      game.power = Math.min(game.power + dt / 0.85, 1);
+    if (game.charging)
+      city.line(0, has ? "●".repeat(1 + Math.floor(game.power * 5.99)).padEnd(7, "○") : "");
+    if (one.holds || !game.charging)
+      return;
+    game.charging = false;
+    city.line(0, "");
+    const [fx, fz] = ahead(you);
+    if (has) {
+      const m = nearest(mates(you), { x: you.x + fx * 3, z: you.z + fz * 3 });
+      const turn = m ? round(Math.atan2(m.x - you.x, you.z - m.z) - you.yaw) : 9;
+      if (m && game.power < 0.3 && Math.abs(turn) < 0.5)
+        return kicks(you, m.x + m.vx * 0.4 - b.x, m.z + m.vz * 0.4 - b.z, 4.6 + far(m, you) * 0.6, 0.4);
+      const up = clamp(one.pitch + 0.42, 0, 1) * (2 + game.power * 9);
+      kicks(you, fx, fz, 6 + game.power * 11, up, -one.side * 30);
+    } else if (foe && you.cool <= 0) {
+      you.cool = 0.5;
+      if (city.chance() < 0.55)
+        [own.cool, game.own, game.last] = [0.9, you, you];
+      hear("kick", 0.4);
+    } else
+      game.call = 1.4;
+  }
+  function rules(dt) {
+    game.since += dt;
+    if (game.mode === "line") {
+      for (const o of friends)
+        walks(o, dt);
+      game.you?.one.bind(0, game.starts === OURS ? 0.75 : 2.6, 0);
+      if (game.since < game.still)
+        return;
+      game.you?.one.free();
+      hear("whistle", 0.8);
+      game.own = game.last = game.starts === OURS && game.you ? game.you : friends[game.starts === OURS ? 0 : 3];
+      game.own.held = 0;
+      return becomes(game.you ? "play" : "idle");
+    }
+    const plays = game.mode === "idle" || game.mode === "play";
+    for (const o of friends) {
+      if (plays && (city.step + o.id * 2) % 8 === 0 && !o.plan)
+        thinks(o);
+      if (o.plan && city.time >= o.plan.at) {
+        const { dx, dz, speed, up, curl } = o.plan;
+        if (game.own === o)
+          kicks(o, dx, dz, speed, up, curl);
+        o.plan = null;
+      }
+      walks(o, dt);
+    }
+    if (plays) {
+      takes();
+      frees(dt);
+    }
+    if (game.mode === "play") {
+      game.clock += dt;
+      if (city.step % 60 === 0)
+        city.line(1, `${Math.floor((LONG - game.clock) / 60)}:${`${Math.floor((LONG - game.clock) % 60)}`.padStart(2, "0")}`);
+      if (b.scored)
+        return goal(b.scored);
+      if (game.clock >= LONG)
+        return ends();
+    } else if (game.mode === "idle") {
+      if (b.scored)
+        lines(-b.scored, 2.5);
+      else if (game.own && game.since > game.over && Math.abs(b.z) < 3.6)
+        lobs(game.own);
+    }
+    if (b.out && plays)
+      falls();
+  }
+  function falls() {
+    hear("shout", 1, 1, { x: b.x, y: -6, z: Z });
+    friends.forEach((o, i) => {
+      o.plan = null;
+      o.rest = i % 2 ? "talk" : "stand";
+      const fence = { x: [-2.6, 0, 2.2, 0, 3.3][i], z: 6.15, yaw: Math.PI, fast: 0.9 };
+      o.to = i % 2 ? { x: i - 5, z: i - 4, fast: 0.4, yaw: i } : fence;
+    });
+    becomes(game.mode === "play" ? "over" : "down");
+    if (game.you)
+      city.say("Over the net! Here comes the next one", 3);
+  }
+  function waits(players) {
+    const { step } = city;
+    const who = players[0];
+    const near = who && far(who, b) < 1.8 && Math.abs(who.y - b.y) < 1.2;
+    if (step % 540 === 200)
+      hear("shout", 1, 0.94 + city.chance() * 0.2, { x: b.x * 0.5, y: -14, z: 8 });
+    if (step % 300 === 0)
+      friends[step % 600 ? 0 : 2].p.act("cheer");
+    who?.offer(near ? "Pick up the ball" : "");
+    if (who?.joined) {
+      becomes("bring");
+      return city.say("“You up for a game? Through the yard and up the stairs!”", 9);
+    }
+    if (game.since > 90 && !(who && far(who, b) < 12))
+      next();
+  }
+  function brings(one) {
+    if (!one)
+      return next();
+    one.offer("");
+    game.ball?.hold(one, { x: -0.13, y: 0.04, z: 0 });
+    if (game.since > 120)
+      one.out();
+    if (one.y > -0.5 && Math.abs(one.x) < 4.4 && Math.abs(one.z) < 6.2)
+      begins(one);
+  }
+  function begins(one) {
+    game.you = {
+      id: 5,
+      side: OURS,
+      you: true,
+      one,
+      x: one.x,
+      z: one.z,
+      vx: 0,
+      vz: 0,
+      yaw: one.yaw,
+      cool: 0
+    };
+    score.fill(0);
+    game.clock = 0;
+    city.score(0, 0);
+    city.say("You are with the yellow shirts. The first three goals win", 5);
+    lines(OURS, 2.6);
+  }
+  function looksOn(players) {
+    const [who] = players;
+    const on = who && who.y > -0.5 && Math.abs(who.x) < 4.5 && Math.abs(who.z) < 6.35;
+    who?.offer(on && far(who, b) < 1.9 ? "Play along" : "");
+    if (who?.joined)
+      return begins(who);
+    const guest = on && { id: 6, side: 0, x: who.x, z: who.z, vx: 0, vz: 0, yaw: who.yaw, cool: 9 };
+    here(...guest ? [guest] : []);
+  }
+  function shows() {
+    const pace = Math.hypot(b.vx, b.vz);
+    if (pace > 0.3)
+      b.yaw = Math.atan2(b.vx, -b.vz);
+    b.pitch = round(b.pitch - Math.min(pace / R, 28) * city.dt);
+    const { x, y, z, yaw, pitch } = b;
+    if (game.mode !== "bring")
+      game.ball?.move({ x, y, z, yaw, pitch });
+  }
+  play({
+    start() {
+      const patches = [
+        [0, 1],
+        [0, -1]
+      ];
+      for (let i = 0;i < 10; i++)
+        patches.push([i * Math.PI / 5, i % 2 ? 0.447 : -0.447]);
+      const spot = ([turn, up]) => {
+        const [flat, long] = [Math.sqrt(1 - up * up), 0.0695];
+        return [Math.cos(turn) * flat * long, up * long, Math.sin(turn) * flat * long];
+      };
+      const skin = { kind: "ball", material: "leather" };
+      city.shape("ball", [
+        { ...skin, size: [2 * R, 2 * R, 2 * R], colour: "#f1efe8" },
+        ...patches.map((p) => ({
+          ...skin,
+          size: [0.086, 0.086, 0.086],
+          at: spot(p),
+          colour: "#23282e"
+        }))
+      ]);
+      game.ball = city.thing("ball", b);
+      START.forEach(({ side, x, z, looks, legs, shirt }, id) => {
+        const yaw = side === OURS ? 0 : Math.PI;
+        const p = city.person({ looks, shirt, trousers: legs, shoes: "#e9e7e1", x, z, yaw });
+        const still = { vx: 0, vz: 0, cool: 0, held: 0, plan: null };
+        friends.push({ id, side, p, x, z, yaw, to: { x, z }, ...still });
+      });
+      here();
+      lines(OURS, 0.5);
+    },
+    step(players) {
+      const { dt } = city;
+      const one = players.find((p) => p.plays);
+      if (game.you && (!one || one.left)) {
+        game.you = null;
+        [0, 1].forEach((row) => void city.line(row, ""));
+        lines(THEIRS, 1.5);
+      }
+      if (game.you)
+        here(game.you);
+      if (game.you && one)
+        yours(game.you, one, dt);
+      rules(dt);
+      if (game.mode === "down")
+        waits(players);
+      else if (game.mode === "bring")
+        brings(one);
+      else if (game.mode === "over" && game.since > 2.4)
+        next();
+      else if (game.mode === "done" && game.since > 5)
+        game.you?.one.out();
+      else if (!game.you)
+        looksOn(players);
+      if (game.mode !== "bring")
+        for (const half of [0.5, 0.5])
+          rolls(dt * half);
+      shows();
+    }
+  });
+})();

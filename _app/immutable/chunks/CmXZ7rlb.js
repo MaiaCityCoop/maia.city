@@ -1,0 +1,1 @@
+var e={high:{samples:4,tile:2048,maps:4,search:8,taps:14,slices:2,reaches:4,mirror:26,glow:6},medium:{samples:4,tile:1536,maps:4,search:6,taps:8,slices:1,reaches:4,mirror:14,glow:5},low:{samples:2,tile:1024,maps:3,search:0,taps:5,slices:0,reaches:0,mirror:0,glow:4}};export{e as t};

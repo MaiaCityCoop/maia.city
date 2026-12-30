@@ -1,0 +1,4 @@
+import{n as e}from"./BLXQ4ufn.js";import{t}from"./DK5JDtBT.js";import{a as n,n as r,t as i}from"./186aBU4u.js";var a=e({FIELD:()=>o,clouds:()=>s,withField:()=>c}),o=`float cloudAt(vec3 p, float lod, bool curls, float part)`,s={name:`weather.clouds`,version:1,says:`In: a place in metres, how coarse to look, whether curls count, and the share of a cloud. Out: 0 for clear air to 1 for the densest cloud. It may read uCloudMap, uCloudBlock, uSlab, uStuff and uDrift. Take uDrift off the place and repeat every 12,000 m, for the shadow on the ground does both. It runs about 100 times for every pixel of the sky.`,own:{field:i(t,o).split(`
+`)},limits:{list:`line`,least:1,most:200},wrong:e=>r(e.join(`
+`),o)},c=(e,t)=>n(e,o,t.join(`
+`));export{a as n,s as t};

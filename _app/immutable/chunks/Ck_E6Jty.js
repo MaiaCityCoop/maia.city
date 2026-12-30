@@ -1,0 +1,1 @@
+function e(e){return e.edge=-2,e.wear=e.damp=e.shade=e.meadow=e.flowers=e.bank=0,e.mow=null,e}var t=()=>e({}),n={lawn:{tall:.036,uneven:.35,wide:.0034,stalks:0,litter:.35},meadow:{tall:.075,uneven:.75,wide:.0038,stalks:.02,litter:.5},flowers:{tall:.4,uneven:.5,wide:.0036,stalks:.05,litter:.3},bank:{tall:.34,uneven:.9,wide:.0052,stalks:.05,litter:.6}};export{e as n,t as r,n as t};

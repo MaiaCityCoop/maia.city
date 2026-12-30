@@ -1,0 +1,1 @@
+var e=({renderer:e,scene:t,camera:n})=>({size(t,n,r){e.setPixelRatio(r),e.setSize(t,n,!1)},render(){e.info.autoReset=!0,e.setRenderTarget(null),e.render(t,n)}});export{e as make};

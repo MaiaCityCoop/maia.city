@@ -1,0 +1,1 @@
+var e=(e,{version:t,seed:n,numbers:r})=>`${e.id}@${t}/${n}${r===void 0?``:JSON.stringify(r)}`,t=e=>e.versions.at(-1);export{t as n,e as t};

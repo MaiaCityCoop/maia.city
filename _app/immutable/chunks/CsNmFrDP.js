@@ -1,0 +1,1 @@
+import{J as e}from"./BEgaXznR.js";function t(...t){for(let n of t){let{geometry:t,material:r,customDepthMaterial:i,customDistanceMaterial:a}=n;t.dispose();for(let e of[r,i,a].flat())e?.dispose();n instanceof e&&n.dispose()}}export{t};

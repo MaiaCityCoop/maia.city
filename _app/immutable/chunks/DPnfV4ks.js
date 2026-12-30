@@ -1,0 +1,1 @@
+var e=[`tram`,`asphalt`,`rail`,`cycle`,`path`,`plaza`,`water`,`grass`,`wood`,`pavement`],t=[`tree`,`lamp`,`bench`,`bin`,`signal`,`bollard`,`hydrant`,`postbox`,`fountain`,`bikerack`,`stop`,`artwork`,`info`,`manhole`];export{e as n,t};
