@@ -8,9 +8,33 @@ export const ALL = 3;
  * would hide it: a GPU at 17 ms has nearly all on time and drops one every second, which is seen.
  * Twice in a row, or it was a stumble: the start, a phone that is turned. */
 const SLOW = { pictures: 90, late: 20, share: 0.02, gpu: 15 };
+/** Where nearly all are late, half as many pictures say so too. */
+const PLAIN = SLOW.pictures / 2;
 /** So many times 90 pictures on time before one more is tried; twice as many each time it fails. */
 const CALM = { first: 6, most: 96 };
 const middle = (all: number[]) => all.toSorted((a, b) => a - b)[all.length >> 1] ?? 0;
+
+/** What a device could keep up with the last time: its level, or nothing if that was all. */
+export type Memory = { read(): string | null; write(now: string): void };
+
+const KEY = 'maia-pace';
+/** This browser's. */
+export const memory: Memory = {
+	read() {
+		try {
+			return localStorage.getItem(KEY);
+		} catch {
+			return null; // Private mode: it is learned anew.
+		}
+	},
+	write(now) {
+		try {
+			localStorage.setItem(KEY, now);
+		} catch {
+			// Private mode: nothing is kept, and it is learned anew.
+		}
+	}
+};
 
 export class Pace {
 	level = ALL;
@@ -21,12 +45,25 @@ export class Pace {
 	#wait = CALM.first;
 	#tried = false;
 	#told: { picture: number[]; gpu: number[] } = { picture: [], gpu: [] };
+	#memory?: Memory;
+
+	/** Begins where the device was the last time: learning it anew costs a film its first seconds. */
+	constructor(memory?: Memory) {
+		this.#memory = memory;
+		const kept = memory?.read() ?? '';
+		if (!/^[0-3]$/.test(kept)) return;
+		[this.level, this.fine] = [Number(kept), false];
+	}
+	#keep() {
+		this.#memory?.write(this.fine ? '' : String(this.level));
+	}
 
 	/** Milliseconds between two pictures, or until the GPU was done with one. */
 	tell(kind: 'picture' | 'gpu', ms: number) {
 		const { picture, gpu } = this.#told;
 		this.#told[kind].push(ms);
-		if (picture.length < SLOW.pictures) return;
+		const plain = picture.length === PLAIN && middle(picture) > SLOW.late && middle(gpu) > SLOW.gpu;
+		if (picture.length < SLOW.pictures && !plain) return;
 		const late = picture.filter((took) => took > SLOW.late).length / picture.length;
 		const slow = late > SLOW.share && middle(gpu) > SLOW.gpu;
 		// Nearly all of them late is no stumble.
@@ -44,6 +81,7 @@ export class Pace {
 		// Only what was tried and failed makes it wait longer.
 		if (this.#tried) this.#wait = Math.min(this.#wait * 2, CALM.most);
 		[this.#tried, this.#calm] = [false, 0];
+		this.#keep();
 	}
 	#more() {
 		this.#calm = 0;
@@ -51,6 +89,7 @@ export class Pace {
 		if (this.level < ALL) this.level++;
 		else this.fine = true;
 		this.#tried = true;
+		this.#keep();
 	}
 }
 

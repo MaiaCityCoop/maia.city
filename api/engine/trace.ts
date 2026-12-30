@@ -39,7 +39,8 @@ export const TRACE = z.object({
 			starts: z.number().int().min(0).max(1_000_000),
 			peak: z.number().min(0).max(100),
 			deaf: z.boolean(),
-			held: z.number().min(0).max(1_000_000).optional()
+			held: z.number().min(0).max(1_000_000).optional(),
+			jumps: z.number().int().min(0).max(1_000_000).optional()
 		})
 		.optional(),
 	worst: z.array(z.object({ second: z.number(), ms, beat: ms.optional() })).max(5)

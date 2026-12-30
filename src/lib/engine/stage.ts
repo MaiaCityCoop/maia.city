@@ -4,7 +4,7 @@ import { linkKey, type Loaded, type Manifest } from '../../../api/shared';
 import type { Camera } from './cut';
 import { type Kernel, openKernel } from './kernel';
 import { type LightNow, litBy } from './light';
-import { Flight, Pace, pixels, type Size } from './pace';
+import { Flight, memory, Pace, pixels, type Size } from './pace';
 import { PLACE } from './program';
 import { Programs, wasmOf } from './programs';
 import * as s from './scene';
@@ -38,7 +38,7 @@ export class Stage {
 	#triangles = new Map<number, number>();
 	#flight = new Flight();
 	/** Which of the look's passes this device draws. */
-	pace = new Pace();
+	pace = new Pace(memory);
 	/** Pictures of just this size, whatever the page shows: for a file. */
 	exact: Size | null = null;
 	#programs = new Programs();
@@ -114,7 +114,7 @@ export class Stage {
 		this.#made.set('look', now);
 		this.#look.sent = JSON.stringify(values);
 		this.#passes = passes.map((p) => p.file.replace(/\.wgsl$/, ''));
-		this.pace = new Pace();
+		this.pace = new Pace(memory);
 	}
 
 	/** An asset's parts by name, each with its material, on the kernel. Another version of the same

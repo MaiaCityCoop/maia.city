@@ -137,8 +137,10 @@ test('the track goes where the film goes, and stands with it', async () => {
 	const { made, player, film } = browser();
 	player.take('a', 60);
 	await film(0, 1);
+	expect(player.jumps).toBe(0);
 	const second = await film(30, 1);
 	expect(Math.abs(made[0].currentTime - second)).toBeLessThan(0.05);
+	expect(player.jumps).toBe(1);
 	player.follow(second, false);
 	expect(made[0].paused).toBe(true);
 	// Beyond its end there is nothing, and the film goes on.

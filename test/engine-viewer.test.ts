@@ -128,7 +128,7 @@ test('a device whose GPU is too slow leaves out passes, a busy one does not', ()
 		return pace.level;
 	};
 	// The first step down is pixels, not effects.
-	expect([run(17, 14), run(33, 6), run(33, 30)]).toEqual([3, 3, 2]);
+	expect([run(17, 14), run(33, 6), run(33, 30)]).toEqual([3, 3, 0]);
 	// Every fortieth picture is dropped: the middle one is on time, and it still stutters.
 	const pace = new Pace();
 	for (let n = 0; n < 180; n++) {
@@ -153,6 +153,27 @@ test('one stumble, as at the start or when the phone is turned, costs no effect'
 	expect([pace.fine, pace.level]).toEqual([false, 3]);
 	for (const late of [3, 3]) second(late);
 	expect([pace.fine, pace.level]).toEqual([false, 2]);
+});
+
+test('a device begins where it was the last time, so a film does not stutter until it has learned', () => {
+	let kept: string | null = null;
+	const memory = { read: () => kept, write: (now: string) => void (kept = now) };
+	const first = new Pace(memory);
+	expect([first.fine, first.level]).toEqual([true, 3]);
+	// Nearly all of them late: a step down after half as many pictures.
+	for (let n = 0; n < 45; n++) {
+		first.tell('gpu', 28);
+		first.tell('picture', 33);
+	}
+	expect([first.fine, first.level]).toEqual([false, 3]);
+	for (let n = 0; n < 45 * 2; n++) {
+		first.tell('gpu', 28);
+		first.tell('picture', 33);
+	}
+	const second = new Pace(memory);
+	expect([second.fine, second.level]).toEqual([false, 1]);
+	// What is kept wrongly or from another time counts as nothing.
+	for (kept of ['?', '9', '-1', '1.5', '']) expect(new Pace(memory).level).toBe(3);
 });
 
 test('effects left out come back once the device keeps up, and less often each time it fails', () => {

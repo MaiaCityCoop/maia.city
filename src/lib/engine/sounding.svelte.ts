@@ -68,9 +68,19 @@ export class Sounding {
 		const { player } = opened();
 		const state = player.blocked ? 'blocked' : player.playing ? 'playing' : 'stands';
 		const all = new Set(this.#cues.map((c) => c.sound)).size;
-		const { starts, deaf } = player;
+		const { starts, deaf, jumps } = player;
 		const held = Math.round(this.#clock.stood * 100) / 100;
-		return { state, on: this.on, all, here: this.#arrived, starts, peak: this.#peak, deaf, held };
+		return {
+			state,
+			on: this.on,
+			all,
+			here: this.#arrived,
+			starts,
+			peak: this.#peak,
+			deaf,
+			held,
+			jumps
+		};
 	}
 
 	constructor(clock: Clock, film: () => Shown) {

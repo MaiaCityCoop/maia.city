@@ -69,6 +69,9 @@ export class Player {
 	get starts() {
 		return this.#decks[0].starts;
 	}
+	get jumps() {
+		return this.#decks[0].jumps + this.#decks[1].jumps;
+	}
 	/** Whether the track of now has something for this second. */
 	has(second: number) {
 		return second < this.#decks[0].reach;
