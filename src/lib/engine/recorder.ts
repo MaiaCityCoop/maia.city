@@ -3,6 +3,8 @@
 import { RATE as HERTZ } from './mix';
 import { PIECE, type Picture, type Sample, sized, start, tail } from './mp4';
 import { type Kept, RATE, SIZES } from './save';
+import type { Size } from './pace';
+import { inShape, type Shape } from './shape';
 
 const FILE = 'film.mp4';
 const SOUND = { codec: 'mp4a.40.2', sampleRate: HERTZ, numberOfChannels: 2, bitrate: 256_000 };
@@ -18,20 +20,21 @@ const WAIT = 4;
 
 export type Form = {
 	kind: Picture['kind'];
-	size: (typeof SIZES)[number];
+	size: Size;
 	config: VideoEncoderConfig;
 };
 
-/** The largest film this browser can record; null if it can record none. */
-export async function formOf(): Promise<Form | null> {
+/** The largest film of a shape this browser can record; null if it can record none. */
+export async function formOf(shape?: Shape): Promise<Form | null> {
 	if (!('VideoEncoder' in globalThis && 'AudioEncoder' in globalThis)) return null;
 	// A browser that throws at the question cannot do it either.
 	const heard = await AudioEncoder.isConfigSupported(SOUND).catch(() => null);
 	if (!heard?.supported) return null;
-	for (const size of SIZES)
+	for (const wide of SIZES)
 		for (const kind of ['avc1', 'hvc1'] as const) {
+			const size = inShape(wide, shape);
 			const [width, height] = size;
-			const { bitrate, [kind]: codec } = FORMS[height];
+			const { bitrate, [kind]: codec } = FORMS[wide[1]];
 			const config: VideoEncoderConfig = {
 				...{ codec, width, height, bitrate, framerate: RATE, latencyMode: 'quality' },
 				...(kind === 'avc1' ? { avc: { format: 'avc' } } : { hevc: { format: 'hevc' } })

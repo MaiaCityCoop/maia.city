@@ -1,6 +1,6 @@
 <script lang="ts">
-	// The timeline viewer: a film played live from the world it was shot in. Two versions of it
-	// run beside each other on one clock.
+	// One film, played live from the world it was shot in. Two versions of it run beside each other
+	// on one clock.
 	import type { Manifest } from '../../../api/shared';
 	import { Clock, runs } from './clock.svelte';
 	import Clips from './Clips.svelte';
@@ -17,6 +17,7 @@
 	import { dataOf, linked, type WorldData } from './scene';
 	import Says from './Says.svelte';
 	import { Sounding } from './sounding.svelte';
+	import { inShape } from './shape';
 	import type { Stage } from './stage';
 	import Transport from './Transport.svelte';
 	import Viewport from './Viewport.svelte';
@@ -25,15 +26,18 @@
 
 	/** The most a film is drawn in. A smaller screen gets what it can show: more only costs time. */
 	const FULL = [1920, 1080] as const;
+	let { id, title, back }: { id: string; title: string; back: () => void } = $props();
 	const viewed = new Viewed();
+	$effect(() => viewed.open(id));
 	const clock = new Clock();
 	runs(clock);
-	const filling = new Filling(clock);
+	const filmOf = (m: Manifest) => dataOf<FilmData>(m.docs[m.root]);
+	const shape = $derived(viewed.manifest ? (filmOf(viewed.manifest).shape ?? '16:9') : '16:9');
+	const filling = new Filling(clock, () => shape);
 	const whole = new Whole(clock, filling);
 	const saving = new Saving(clock);
 	const moves = hand(clock);
 	const keys = space(clock);
-	const filmOf = (m: Manifest) => dataOf<FilmData>(m.docs[m.root]);
 	const cuts = new Cuts();
 	$effect(() => () => cuts.close());
 	const cut = $derived(cuts.of(viewed.manifest));
@@ -76,7 +80,13 @@
 
 <svelte:window onkeydown={keys.onkeydown} onpointerdown={keys.onpointerdown} />
 
-<EngineView kind="timeline" heading="Films" {viewed} {whole}>
+<EngineView
+	heading={title}
+	{shape}
+	{viewed}
+	{whole}
+	around={{ title, back: { to: 'timelines', onclick: back } }}
+>
 	{#snippet picture(manifest, tag)}
 		{@const mine = filling.can && !viewed.beside ? filling : undefined}
 		<Viewport
@@ -85,7 +95,7 @@
 			{prepare}
 			{clock}
 			hand={moves}
-			most={FULL}
+			most={inShape(FULL, shape)}
 			exact={mine?.size}
 			drawn={(canvas, shown) => {
 				halvesOf(manifest).drawn(canvas, shown);

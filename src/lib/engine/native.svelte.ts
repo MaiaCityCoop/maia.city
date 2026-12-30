@@ -6,6 +6,7 @@ import { shareOf, type VideoClip } from './clips';
 import { byVideo, compose, enters, linked, type Native } from './native';
 import type { Size } from './pace';
 import type { Said } from './program';
+import { inShape, type Shape } from './shape';
 import { write } from './written';
 
 /** Sharp on a phone held sideways, and no more work than the page's own whole screen was there. */
@@ -21,7 +22,7 @@ function layer(size: Size) {
 	return { canvas, pen };
 }
 type Layer = ReturnType<typeof layer>;
-type Kit = { video: HTMLVideoElement; mix: Layer; world: Layer; words: Layer };
+type Kit = { size: Size; video: HTMLVideoElement; mix: Layer; world: Layer; words: Layer };
 
 export class Filling {
 	on = $state(false);
@@ -34,12 +35,13 @@ export class Filling {
 		canvas: HTMLCanvasElement.prototype
 	});
 	#clock: Clock;
+	#shape: () => Shape | undefined;
 	#kit: Kit | null = null;
 	#over: { clip: VideoClip; video: HTMLVideoElement } | null = null;
 	#says: Said[] = [];
 
-	constructor(clock: Clock) {
-		this.#clock = clock;
+	constructor(clock: Clock, shape: () => Shape | undefined) {
+		[this.#clock, this.#shape] = [clock, shape];
 		$effect(() => {
 			if (!this.on && !this.#waits) return;
 			const next = () => {
@@ -60,12 +62,13 @@ export class Filling {
 	}
 	/** So many pixels the world is drawn in while this shows it. */
 	get size(): Size | null {
-		return this.on ? SIZE : null;
+		return this.on ? (this.#kit?.size ?? null) : null;
 	}
 
 	/** The video that will fill the screen. */
 	readonly holds = (video: HTMLVideoElement) => {
-		const kit = { video, mix: layer(SIZE), world: layer(SIZE), words: layer(SIZE) };
+		const size = inShape(SIZE, this.#shape());
+		const kit = { size, video, mix: layer(size), world: layer(size), words: layer(size) };
 		this.#kit = kit;
 		const stream = kit.mix.canvas.captureStream();
 		video.srcObject = stream;
@@ -104,7 +107,8 @@ export class Filling {
 	/** The world's picture, while it is still on its canvas: the browser takes it away after. */
 	drawn(canvas: HTMLCanvasElement) {
 		if (!this.on && !this.#waits) return;
-		this.#kit?.world.pen.drawImage(canvas, 0, 0, ...SIZE);
+		const kit = this.#kit;
+		kit?.world.pen.drawImage(canvas, 0, 0, ...kit.size);
 	}
 	/** Which clip hides the world, if one does. */
 	covered(clip: VideoClip | undefined, video: HTMLVideoElement | undefined) {
@@ -116,18 +120,19 @@ export class Filling {
 	}
 	/** Letters and their shadows cost the most: they are written only when they change. */
 	#words() {
-		const pen = this.#kit?.words.pen;
-		if (!pen) return;
-		pen.clearRect(0, 0, ...SIZE);
+		if (!this.#kit) return;
+		const { size, words } = this.#kit;
+		const { pen } = words;
+		pen.clearRect(0, 0, ...size);
 		const { fontFamily } = getComputedStyle(document.body);
-		for (const s of this.#says) write(pen, s, SIZE, fontFamily);
+		for (const s of this.#says) write(pen, s, size, fontFamily);
 	}
 	#mix() {
 		const kit = this.#kit;
 		if (!kit) return;
 		const { clip, video } = this.#over ?? {};
 		const share = clip ? shareOf(clip, this.#clock.second) : 0;
-		compose<CanvasImageSource>(kit.mix.pen, SIZE, {
+		compose<CanvasImageSource>(kit.mix.pen, kit.size, {
 			world: kit.world.canvas,
 			clip:
 				video?.videoWidth && share

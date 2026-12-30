@@ -158,6 +158,10 @@ const KINDS = {
 	}),
 	timeline: z.object({
 		world: link,
+		/** Which shelf of Timelines it is on, and the shape of its picture: longform and 16:9 if it
+		 * does not say. */
+		form: z.enum(['longform', 'short']).optional(),
+		shape: z.enum(['16:9', '9:16']).optional(),
 		/** What it shows while it stands at its beginning: a still moment of its world, and words. */
 		cover: z
 			.object({

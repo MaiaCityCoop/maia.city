@@ -214,8 +214,8 @@
 						<Library />
 					{/await}
 				{:else if view === 'timelines'}
-					{#await import('#lib/engine/TimelineViewer.svelte') then { default: TimelineViewer }}
-						<TimelineViewer />
+					{#await import('#lib/engine/Timelines.svelte') then { default: Timelines }}
+						<Timelines />
 					{/await}
 				{:else if view === 'inbox'}
 					<!-- Every mail, admins only; its own chunk, fetched when opened. -->

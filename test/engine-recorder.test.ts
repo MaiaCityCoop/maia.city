@@ -41,7 +41,7 @@ class Encoder extends EventTarget {
 }
 class Pictures extends Encoder {
 	static isConfigSupported = async (c: VideoEncoderConfig) => ({
-		supported: c.height <= biggest && c.codec.startsWith('avc1')
+		supported: Math.min(c.width, c.height) <= biggest && c.codec.startsWith('avc1')
 	});
 	encode(frame: Given, { keyFrame }: { keyFrame: boolean }) {
 		if (breaks) return this.to.error(new Error('no more room'));
@@ -76,6 +76,9 @@ test('4K where the device can record it, else full HD, else nothing', async () =
 	expect((await formOf())?.size).toEqual([3840, 2160]);
 	biggest = 1080;
 	expect((await formOf())?.size).toEqual([1920, 1080]);
+	const upright = await formOf('9:16');
+	expect(upright?.size).toEqual([1080, 1920]);
+	expect(upright?.config).toMatchObject({ width: 1080, height: 1920 });
 	biggest = 0;
 	expect(await formOf()).toBeNull();
 	biggest = 2160;
