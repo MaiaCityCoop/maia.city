@@ -69,12 +69,54 @@ fn mixed(n: u64) -> u64 {
     n ^ (n >> 31)
 }
 
+/** So many faces together are drawn or left out. */
+const TOGETHER: usize = 2048;
+/** Some faces of a shape, one after the other as they were given, and the ball they lie in: a
+ * program that gives neighbours one after the other pays only for those that are in the picture. */
+pub struct Piece {
+    pub faces: std::ops::Range<u32>,
+    pub at: Vec3,
+    pub reach: f32,
+}
+/** `front`: no piece goes over from the first so many corners of faces to those after them. */
+pub fn pieces(corners: &[f32], faces: &[u32], front: usize) -> Vec<Piece> {
+    let at = |i: &u32| Vec3::from_slice(&corners[*i as usize * 8..]);
+    let (first, back) = faces.split_at(front);
+    let mut from = 0;
+    first
+        .chunks(TOGETHER * 3)
+        .chain(back.chunks(TOGETHER * 3))
+        .map(|some| {
+            let (low, high) = some
+                .iter()
+                .map(at)
+                .fold((Vec3::INFINITY, Vec3::NEG_INFINITY), |(l, h), c| (l.min(c), h.max(c)));
+            let middle = (low + high) / 2.0;
+            let reach = some.iter().map(|i| at(i).distance(middle)).fold(0.0, f32::max);
+            from += some.len() as u32;
+            Piece {
+                faces: from - some.len() as u32..from,
+                at: middle,
+                reach,
+            }
+        })
+        .collect()
+}
+
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct Copy1 {
     pub at: [f32; 4],
     pub turn: [f32; 4],
     pub seed: f32,
+}
+impl Copy1 {
+    /** Where a ball of the part is in the world. */
+    pub fn ball(&self, at: Vec3, reach: f32) -> (Vec3, f32) {
+        let [x, y, z, size] = self.at;
+        let turned = glam::Quat::from_array(self.turn) * (at * size);
+        (Vec3::new(x, y, z) + turned, reach * size.abs())
+    }
 }
 pub struct Place {
     pub part: u32,
@@ -141,6 +183,29 @@ mod tests {
         assert_eq!(turned(&corners, &faces), [0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3]);
         assert_eq!(turned(&corners, &faces[..9]).len(), 18);
         assert_eq!(turned(&corners, &faces[9..]), [1, 2, 3, 1, 3, 2]);
+    }
+    #[test]
+    fn a_shape_is_drawn_in_pieces_of_neighbours() {
+        // A row of triangles, a metre from one to the next.
+        let n = TOGETHER as u32 + 10;
+        let corners: Vec<f32> = (0..n * 3)
+            .flat_map(|i| [(i / 3) as f32, (i % 3) as f32, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0])
+            .collect();
+        let faces: Vec<u32> = (0..n * 3).collect();
+        let all = pieces(&corners, &faces, faces.len());
+        let ends: Vec<_> = all.iter().map(|p| p.faces.clone()).collect();
+        assert_eq!(ends, [0..TOGETHER as u32 * 3, TOGETHER as u32 * 3..n * 3]);
+        assert_eq!(all[1].at, Vec3::new(TOGETHER as f32 + 4.5, 1.0, 0.0));
+        assert!((4.5..5.0).contains(&all[1].reach));
+        // None goes over from the front to what is only its back.
+        assert_eq!(pieces(&corners, &faces, 30)[0].faces, 0..30);
+        let turned = Copy1 {
+            at: [1.0, 0.0, 0.0, 2.0],
+            turn: [0.0, 1.0, 0.0, 0.0],
+            seed: 0.0,
+        };
+        let (at, reach) = turned.ball(Vec3::new(3.0, 1.0, 0.0), 0.5);
+        assert!(at.distance(Vec3::new(-5.0, 2.0, 0.0)) < 1e-5 && reach == 1.0);
     }
     #[test]
     fn places_are_put_together_by_material() {

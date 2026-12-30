@@ -1,6 +1,7 @@
 //! One shape on the GPU, and how it is drawn.
-use crate::shape;
+use crate::shape::{self, Copy1, Piece};
 use crate::tools::buffer;
+use crate::world::Sight;
 
 pub const FLOOR: f32 = 120.0;
 
@@ -10,6 +11,7 @@ pub struct Shape {
     pub count: u32,
     /** The first of them, each once: enough for what is never seen from behind. */
     pub front: u32,
+    pub pieces: Vec<Piece>,
     pub reach: f32,
 }
 
@@ -19,6 +21,7 @@ pub fn shape(device: &wgpu::Device, corners: &[f32], faces: &[u32]) -> Result<Sh
     let faces = shape::turned(corners, faces);
     Ok(Shape {
         reach,
+        pieces: shape::pieces(corners, &faces, front as usize),
         corners: buffer(device, bytemuck::cast_slice(corners), wgpu::BufferUsages::VERTEX),
         faces: buffer(device, bytemuck::cast_slice(&faces), wgpu::BufferUsages::INDEX),
         count: faces.len() as u32,
@@ -31,8 +34,23 @@ pub fn floor(device: &wgpu::Device) -> Shape {
     shape(device, &corners, &[0, 1, 2, 0, 2, 3]).expect("the kernel's own floor")
 }
 
-pub fn put(pass: &mut wgpu::RenderPass, shape: &Shape, count: u32, run: std::ops::Range<usize>) {
+fn hold(pass: &mut wgpu::RenderPass, shape: &Shape) {
     pass.set_vertex_buffer(0, shape.corners.slice(..));
     pass.set_index_buffer(shape.faces.slice(..), wgpu::IndexFormat::Uint32);
+}
+pub fn put(pass: &mut wgpu::RenderPass, shape: &Shape, count: u32, run: std::ops::Range<usize>) {
+    hold(pass, shape);
     pass.draw_indexed(0..count, 0, run.start as u32..run.end as u32);
+}
+/** Of copies of it, the first of which is number `from`, what may be in the picture. */
+pub fn put_seen(pass: &mut wgpu::RenderPass, shape: &Shape, count: u32, copies: (u32, &[Copy1]), sight: &Sight) {
+    hold(pass, shape);
+    for (n, copy) in (copies.0..).zip(copies.1) {
+        let sees = |p: &&Piece| p.faces.end <= count && sight.sees(copy.ball(p.at, p.reach));
+        let seen: Vec<_> = shape.pieces.iter().filter(sees).collect();
+        // Neighbours are one draw.
+        for on in seen.chunk_by(|a, b| a.faces.end == b.faces.start) {
+            pass.draw_indexed(on[0].faces.start..on[on.len() - 1].faces.end, 0, n..n + 1);
+        }
+    }
 }
