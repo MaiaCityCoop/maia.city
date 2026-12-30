@@ -54,10 +54,10 @@
 </script>
 
 {#if doc && id}
-	<Tabs label={doc.title} names={['History', 'Variants', 'Parts'] as const} {panel} />
+	<Tabs label={doc.title} names={['Variants', 'History', 'Parts'] as const} {panel} />
 {/if}
 
-{#snippet panel(name: 'History' | 'Variants' | 'Parts')}
+{#snippet panel(name: 'Variants' | 'History' | 'Parts')}
 	{#if name === 'History'}
 		{@render history()}
 	{:else if name === 'Variants'}
