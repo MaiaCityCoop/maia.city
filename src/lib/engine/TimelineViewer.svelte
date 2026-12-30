@@ -8,7 +8,7 @@
 	import { Halves } from './cover';
 	import { Cuts } from './cuts.svelte';
 	import EngineView from './EngineView.svelte';
-	import { type FilmData, momentAt } from './film';
+	import { type FilmData, momentAt, drawsOver } from './film';
 	import { hand, space } from './hand';
 	import Lanes from './Lanes.svelte';
 	import type { VideoClip } from './clips';
@@ -17,6 +17,7 @@
 	import Save from './Save.svelte';
 	import { Saving } from './saving.svelte';
 	import { dataOf } from './scene';
+	import Over from './Over.svelte';
 	import Says from './Says.svelte';
 	import { Sounding } from './sounding.svelte';
 	import { inShape } from './shape';
@@ -150,6 +151,16 @@
 						if (covered(manifest, clip, video)) mine?.covered(clip, video);
 					}}
 				/>
+				{#if drawsOver(filmOf(manifest))}
+					<Over
+						{manifest}
+						film={filmOf(manifest)}
+						rows={cut.rows}
+						second={clock.second}
+						exact={mine?.size}
+						inked={mine && ((canvas) => mine.inked(canvas))}
+					/>
+				{/if}
 				<Says
 					{manifest}
 					film={filmOf(manifest)}

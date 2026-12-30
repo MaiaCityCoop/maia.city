@@ -2,7 +2,7 @@
 // stands where a Stage stands, so the page shows, measures and saves both kinds the same way.
 import type { Manifest } from '../../../api/shared';
 import type { FilmData } from './film';
-import { asksFor, type Beside, type Layer, layered, play } from './drawing';
+import { asksFor, type Beside, type Layer, layered, play, seenBy } from './drawing';
 import { Pace, type Size, sized } from './pace';
 import { Programs } from './programs';
 import { opened, type Open } from './sayings';
@@ -28,9 +28,14 @@ export class Paper implements Screen<Drawn> {
 	#film: { open: Open[]; text: string; units: Size } | null = null;
 	#pen: CanvasRenderingContext2D;
 
-	static open = async (canvas: HTMLCanvasElement) => new Paper(canvas);
-	private constructor(private canvas: HTMLCanvasElement) {
-		const pen = canvas.getContext('2d', { alpha: false });
+	static open = async (canvas: HTMLCanvasElement) => new Paper(canvas, false);
+	/** Paper one can see through, to lie over a world. */
+	static over = (canvas: HTMLCanvasElement) => new Paper(canvas, true);
+	private constructor(
+		private canvas: HTMLCanvasElement,
+		private clear: boolean
+	) {
+		const pen = canvas.getContext('2d', { alpha: clear });
 		if (!pen) throw new Error('This browser gives no paper to draw on');
 		this.#pen = pen;
 	}
@@ -58,7 +63,7 @@ export class Paper implements Screen<Drawn> {
 		);
 		return { of, layers: layered(drawings), programs };
 	}
-	draw({ of, layers, programs }: Drawn, _: Shown, most?: Size) {
+	draw({ of, layers, programs }: Drawn, { camera }: Pick<Shown, 'camera'>, most?: Size) {
 		if (of !== this.#film) return null;
 		const began = performance.now();
 		const { units } = this.#film;
@@ -66,7 +71,9 @@ export class Paper implements Screen<Drawn> {
 		this.#pen.setTransform(1, 0, 0, 1, 0, 0);
 		this.#pen.clearRect(0, 0, w, h);
 		this.#pen.setTransform(w / units[0], 0, 0, h / units[1], 0, 0);
-		play(this.#pen, layers, { font: this.#font, clip: this.clip?.() });
+		// Over a world the camera is the world's, and what lies there does not move with it.
+		const view = this.clear ? null : seenBy(camera, units);
+		play(this.#pen, layers, { font: this.#font, view, clip: this.clip?.() });
 		const strokes = layers.reduce((n, l) => n + l.strokes.length, 0);
 		const took = performance.now() - began;
 		return {

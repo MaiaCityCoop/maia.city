@@ -27,6 +27,9 @@ export const openedBy =
 	({ world }: FilmData): O =>
 		world ? built : drawn;
 
+/** Whether its draw programs lie over a world, instead of being all there is to see. */
+export const drawsOver = ({ world, draws }: FilmData) => !!world && !!draws?.length;
+
 /** A moment of the film as what shows it takes it: what is drawn goes by the film's own time. */
 export const momentAt = ({ world }: FilmData, cut: Timetable, second: number): Shown =>
 	world ? cut.at(second) : { ...cut.at(second), second };

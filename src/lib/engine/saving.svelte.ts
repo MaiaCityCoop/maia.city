@@ -14,7 +14,7 @@ import { type Form, formOf, recorder } from './recorder';
 import { lit, pictures, remains, saved, RATE as PICTURES } from './save';
 import { opened, said } from './sayings';
 import { dataOf } from './scene';
-import { opensFor, put } from './shows';
+import { drawnOver, opensFor, put } from './shows';
 import type { Screen } from './stage';
 import { Pace } from './pace';
 import { Paper } from './paper';
@@ -42,14 +42,17 @@ async function drawing(m: Manifest, cut: Timetable, paper: HTMLCanvasElement) {
 	const screen: Screen = stage;
 	const programs = new Programs();
 	const filmed = new Filmed();
+	let ink: Awaited<ReturnType<typeof drawnOver>> = null;
 	const close = () => {
 		filmed.close();
+		ink?.close();
 		stage.close();
 		programs.close();
 	};
 	try {
 		stage.exact = size;
 		await put(stage, m, film, Promise.resolve(cut));
+		ink = await drawnOver(m, film, cut.rows, size);
 		stage.pace = Pace.whole();
 		const open = await opened(m, film.says);
 		const family = getComputedStyle(document.body).fontFamily;
@@ -62,10 +65,11 @@ async function drawing(m: Manifest, cut: Timetable, paper: HTMLCanvasElement) {
 			const clip = clipAt(cut.clips, second);
 			// In a drawn film a clip hides nothing: it is a part of the drawing.
 			const share = clip && film.world ? shareOf(clip, second) : 0;
-			const [moved, says, over] = await Promise.all([
+			const [moved, says, over, inked] = await Promise.all([
 				share < 1 ? stage.at(now.second) : null,
 				said(programs, open, asked),
-				clip && filmed.at(clip, second)
+				clip && filmed.at(clip, second),
+				ink?.at(second)
 			]);
 			await Promise.all(says.map((s) => document.fonts.load(fontOf(s, size[1], family), s.text)));
 			return async () => {
@@ -81,6 +85,8 @@ async function drawing(m: Manifest, cut: Timetable, paper: HTMLCanvasElement) {
 					pen.globalAlpha = 1;
 				}
 				over?.close();
+				const lies = inked?.();
+				if (lies) pen.drawImage(lies, 0, 0, ...size);
 				if (small && first-- > 0) {
 					small.drawImage(paper, 0, 0, 16, 9);
 					looks(small.getImageData(0, 0, 16, 9).data);

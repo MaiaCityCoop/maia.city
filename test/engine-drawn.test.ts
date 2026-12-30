@@ -4,7 +4,7 @@ import { expect, test } from 'bun:test';
 import { crateOf } from '../api/engine';
 import { covering } from '../src/lib/engine/cover';
 import { rowsOf, Timetable } from '../src/lib/engine/cut';
-import { asksFor, filling, layered, play } from '../src/lib/engine/drawing';
+import { asksFor, filling, layered, play, seenBy } from '../src/lib/engine/drawing';
 import { open } from '../src/lib/engine/program';
 import { momentAt, openedBy } from '../src/lib/engine/film';
 import { useLocal } from './helpers/local';
@@ -161,4 +161,24 @@ test('a film read anew without a change stays on what it is shown on', () => {
 	expect(opens({ world })).toBe(opens({ world: { ...world } }));
 	expect(opens({})).toBe(opens({ draws: [] }));
 	expect([opens({ world })(), opens({})()]).toEqual(['stage', 'paper']);
+});
+
+test('a drawn film has the camera of a built one: before the paper, as near as it stands', () => {
+	const units = [1920, 1080] as const;
+	// 540 high to each side of the middle at 45 degrees: the whole sheet.
+	const whole = [960, 540, -540, 960, 540, 0, 90, 1];
+	const near = seenBy(whole, units);
+	expect([near?.middle, near?.scale.toFixed(6)]).toEqual([[960, 540], '1.000000']);
+	expect(seenBy([400, 300, 270, 400, 300, 0, 90, 1], units)?.scale).toBeCloseTo(2);
+	// Without a camera, or from no distance at all, it is the sheet as it is.
+	expect(seenBy([], units)).toBeNull();
+	expect(seenBy([1, 1, 0, 1, 1, 0, 90, 1], units)).toBeNull();
+});
+
+test('the camera moves the scenes, and the words over the picture stay where they are', () => {
+	const layers = layered([{ strokes: new Float32Array([28, 0, 15, 28, 9, 16]), texts: [] }]);
+	const { all, pen } = noted();
+	play(pen, layers, { ...FONT, view: { middle: [400, 300], scale: 2, units: [1920, 1080] } });
+	const moved = ['translate 960 540', 'scale 2 2', 'translate -400 -300'];
+	expect(all).toEqual(['save', ...moved, 'fill', 'restore', 'save', 'stroke', 'restore']);
 });

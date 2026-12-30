@@ -4,9 +4,18 @@
 import type { Drawing } from './program';
 
 type Pen = CanvasRenderingContext2D;
+/** The paper as a camera sees it that stands right before it: which spot is in the middle, and how
+ * much larger than the whole sheet. */
+export type View = {
+	middle: readonly [number, number];
+	scale: number;
+	units: readonly [number, number];
+};
 /** What a drawing may show besides its strokes, and the letters it is written in. */
 export type Beside = {
 	font: string;
+	/** Where the film's camera stands. Without one the sheet is seen as it is. */
+	view?: View | null;
 	/** The film's clip of this moment: its picture, and how wide and high it is. */
 	clip?: { picture: CanvasImageSource; size: readonly [number, number] } | null;
 };
@@ -114,11 +123,30 @@ export const asksFor = (text: string, second: number, cover = false) => ({
 	text: cover ? `${text}\ncover\tshown\ttrue` : text
 });
 
+/** The camera that built films have, before a sheet that lies at 0, in the sheet's own units: `eye`,
+ * `look` and `fov`, one after the other. It looks straight at the spot it looks at. */
+export function seenBy(camera: readonly number[], units: View['units']): View | null {
+	const [, , eye, x, y, look, fov] = camera;
+	const far = Math.abs(eye - look);
+	if (!(far > 0)) return null;
+	const scale = units[1] / (2 * far * Math.tan((fov * Math.PI) / 360));
+	return { middle: [x, y], scale, units };
+}
+
+/** From this height on a layer lies over the picture, as words do, and no camera moves it. */
+const OVER = 9;
+
 /** Draws the layers, each with a pen as it was when the picture began. */
 export function play(c: Pen, layers: readonly Layer[], beside: Beside) {
-	for (const { strokes, texts } of layers) {
+	const { view } = beside;
+	for (const { z, strokes, texts } of layers) {
 		let deep = 0;
 		c.save();
+		if (view && z < OVER) {
+			c.translate(view.units[0] / 2, view.units[1] / 2);
+			c.scale(view.scale, view.scale);
+			c.translate(-view.middle[0], -view.middle[1]);
+		}
 		for (let i = 0; i < strokes.length; ) {
 			const op = strokes[i];
 			const [count, stroke] = ALL[op];
