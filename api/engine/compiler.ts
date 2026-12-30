@@ -49,6 +49,23 @@ export const ASSETS = [
 	}
 ] as const;
 
+/** A program's Rust with that of the documents it uses: the one it calls `kit` is its module kit,
+ * whose src/lib.rs is src/kit/mod.rs. */
+export function crateOf(
+	files: Record<string, string>,
+	uses: readonly { id: string; files: Record<string, string> }[]
+): Record<string, string> {
+	const rust = (all: Record<string, string>) =>
+		Object.entries(all).filter(([path]) => path.endsWith('.rs'));
+	const theirs = uses.flatMap(({ id, files }) =>
+		rust(files).map(([path, text]) => {
+			const own = path.replace(/^src\//, '').replace(/^lib\.rs$/, 'mod.rs');
+			return [`src/${id}/${own}`, text] as const;
+		})
+	);
+	return Object.fromEntries([...rust(files), ...theirs]);
+}
+
 /** What a program's build is known by: its Rust, file by file. '' when it has none. */
 export function sourceHash(files: Record<string, string>): string {
 	const rust = Object.keys(files)

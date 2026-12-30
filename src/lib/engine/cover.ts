@@ -7,9 +7,12 @@ type Line = { text: string; size: number; color: string }[];
 export type StillData = {
 	/** The world's second. */
 	from: number;
-	eye: number[];
-	look: number[];
-	fov: number;
+	/** Where it is seen from; a film that is drawn has no such place. */
+	eye?: number[];
+	look?: number[];
+	fov?: number;
+	/** A scene of a drawn film, with the words in it: then `lines` are for the shelf alone. */
+	scene?: string;
 	light?: Record<string, Record<string, number>>;
 	/** Line by line; each part has its colour, and its size in hundredths of the picture's width. */
 	lines: Line[];
@@ -17,13 +20,22 @@ export type StillData = {
 /** `cut` goes from one share of the picture's width at its top to another at its foot. */
 export type CoverData = StillData & { beside?: StillData & { cut: number[] } };
 
-export function covering({ from, eye, look, fov, light = {} }: StillData): Moment {
+type Still = Moment & { cover?: boolean };
+export function covering({
+	from,
+	scene,
+	eye = [],
+	look = [],
+	fov = 35,
+	light = {}
+}: StillData): Still {
 	const all = Object.entries(light).flatMap(([of, set]) =>
 		Object.entries(set).map(([name, n]) => [`${of}.${name}`, n] as const)
 	);
 	return {
 		shot: null,
 		second: from,
+		...(scene ? { cover: true } : {}),
 		camera: [...eye, ...look, fov, 1],
 		light: Object.fromEntries(all)
 	};
@@ -42,8 +54,8 @@ type Sized = { width: number; height: number };
 export class Halves<C extends Sized = Sized> {
 	#plate: Plate<C> | null = null;
 	#key = '';
-	#left: Moment | null = null;
-	#right: Moment | null = null;
+	#left: Still | null = null;
+	#right: Still | null = null;
 	/** The size the left one was taken in; null: it is not there. */
 	#taken: string | null = null;
 
@@ -56,7 +68,7 @@ export class Halves<C extends Sized = Sized> {
 		this.#taken = null;
 	}
 	/** What to draw next for the cover of the version `key`. */
-	next(cover: CoverData, key: string): Moment {
+	next(cover: CoverData, key: string): Still {
 		if (!this.#right || key !== this.#key) {
 			this.#key = key;
 			this.forget();

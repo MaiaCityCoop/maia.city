@@ -10,11 +10,17 @@
 		clips,
 		second,
 		playing,
-		covers
+		under = false,
+		covers,
+		moved
 	}: {
 		clips: VideoClip[];
 		second: number;
 		playing: boolean;
+		/** Never seen itself: the film draws its picture where it wants it. */
+		under?: boolean;
+		/** A video that stands shows another picture. */
+		moved?: () => void;
 		/** Told which clip hides the world now, if one does. */
 		covers: (clip: VideoClip | undefined, video: HTMLVideoElement | undefined) => void;
 	} = $props();
@@ -82,8 +88,9 @@
 			disablepictureinpicture
 			preload="auto"
 			aria-hidden="true"
-			style:opacity={seen?.id === clip.id ? shareOf(clip, second) : 0}
+			style:opacity={!under && seen?.id === clip.id ? shareOf(clip, second) : 0}
 			onloadeddata={here(clip.id)}
+			onseeked={moved}
 			onerror={broke(clip)}
 			{@attach keeps(clip)}
 		></video>

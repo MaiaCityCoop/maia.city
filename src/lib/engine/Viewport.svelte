@@ -1,4 +1,4 @@
-<script lang="ts">
+<script lang="ts" generics="S extends Screen">
 	// One picture of a manifest on a canvas of its own, drawn anew whenever its moment or its
 	// version changes. What cannot be shown (a program that does not compile, no WebGPU) is said on
 	// it, and the last good picture stays.
@@ -9,10 +9,12 @@
 	import type { Clock, Orbit } from './clock.svelte';
 	import type { Size } from './pace';
 	import { Reporter } from './report';
-	import { type Moved, type Shown, Stage } from './stage';
+	import type { Shown } from './cut';
+	import type { Screen } from './stage';
 
 	let {
 		manifest,
+		opens,
 		label,
 		tag,
 		moment,
@@ -26,6 +28,8 @@
 		children
 	}: {
 		manifest: Manifest;
+		/** What shows it on the canvas: a stage for a world, paper for what is drawn. */
+		opens: (on: HTMLCanvasElement, say: (line: string) => void) => Promise<S>;
 		/** What the picture is, for those who cannot see it. */
 		label: string;
 		/** Which version it shows, where two stand beside each other. */
@@ -33,7 +37,7 @@
 		/** None: nothing new to draw yet. */
 		moment: () => Shown | null;
 		/** Puts the manifest on the stage. */
-		prepare: (stage: Stage, manifest: Manifest) => Promise<void>;
+		prepare: (stage: S, manifest: Manifest) => Promise<void>;
 		orbit?: Orbit;
 		/** What a hand on the picture does, where it does not turn it. */
 		hand?: Attachment<HTMLCanvasElement>;
@@ -50,15 +54,15 @@
 	} = $props();
 
 	let canvas = $state<HTMLCanvasElement>();
-	let stage = $state.raw<Stage | null>(null);
+	let stage = $state.raw<S | null>(null);
 	let said = $state('Starting…');
 	/** Counts what was put on the stage, so that a picture at rest is drawn again after it. */
 	let shown = $state(0);
 
-	const opening = action((on: HTMLCanvasElement) => Stage.open(on, (line) => (said = line)));
+	const opening = action((on: HTMLCanvasElement) => opens(on, (line) => (said = line)));
 	let reporter: Reporter | undefined;
 	const me = {};
-	const showing = action(async (on: Stage, m: Manifest) => {
+	const showing = action(async (on: S, m: Manifest) => {
 		clock?.wait(me, true);
 		const began = performance.now();
 		reporter?.left();
@@ -68,8 +72,8 @@
 		reporter.loaded(performance.now() - began);
 		shown++;
 	});
-	const working = action((on: Stage, second: number) => on.at(second));
-	const drawing = action(async (on: Stage, moved: Moved, now: Shown) => {
+	const working = action((on: Screen, now: Shown) => on.at(now.second, now.cover));
+	const drawing = action(async (on: Screen, moved: unknown, now: Shown) => {
 		on.exact = exact ?? null;
 		const did = on.draw(moved, now, most);
 		if (did && canvas) drawn?.(canvas, now);
@@ -96,7 +100,7 @@
 	$effect(() => {
 		if (!canvas) return;
 		let gone = false;
-		let mine: Stage | undefined;
+		let mine: S | undefined;
 		void opening.run(canvas).then((s) => {
 			if (gone) return s?.close();
 			mine = s;
@@ -126,8 +130,8 @@
 		};
 	});
 
-	type Next = { now: Shown; moved: Moved };
-	async function show(on: Stage, { now, moved }: Next, at: number, beat: number) {
+	type Next = { now: Shown; moved: unknown };
+	async function show(on: Screen, { now, moved }: Next, at: number, beat: number) {
 		const level = on.pace.level;
 		// Handed to the GPU before anything is awaited, in the display's own beat.
 		const did = await drawing.run(on, moved, now);
@@ -164,7 +168,7 @@
 			// What failed is not tried again: the same moment would only fail again.
 			if (ask === asked) return reporter?.still();
 			asked = ask;
-			void working.run(on, now.second).then((moved) => {
+			void working.run(on, now).then((moved) => {
 				if (moved) next = { now, moved };
 			});
 		});

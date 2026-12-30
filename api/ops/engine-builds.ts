@@ -3,9 +3,18 @@
 // (api/engine/sabi.ts), once for each source; the result is kept for everyone.
 import { createHash } from 'node:crypto';
 import * as z from 'zod';
-import { ASSETS, COMPILER, compile, contentAt, isProgram, linksIn, sourceHash } from '../engine';
+import {
+	ASSETS,
+	COMPILER,
+	compile,
+	contentAt,
+	crateOf,
+	isProgram,
+	linksIn,
+	sourceHash
+} from '../engine';
 import { egress } from '../services';
-import { linkKey, type Link, type Loaded, MAIN, type Manifest } from '../shared';
+import { type Content, linkKey, type Link, type Loaded, MAIN, type Manifest } from '../shared';
 import { blobHash, storeBlob } from './blob-store';
 import { readDoc, versionAt } from './engine-store';
 import { defineOp, OpError, type OpContext } from './registry';
@@ -16,6 +25,19 @@ const LINK_SECONDS = 600;
 const MOST = 100;
 /** The most programs compiled in a day: each costs some seconds of a function. */
 const MOST_A_DAY = 200;
+
+type With = Record<string, string>;
+/** All the Rust that a program is compiled from; none for what is no program by itself. `at` shows
+ * some of the documents it uses at another version than it says. */
+async function rustOf(ctx: OpContext, { data, files }: Content, at: With = {}) {
+	const { type, uses = [] } = data as { type?: string; uses?: { id: string; program: Link }[] };
+	if (type === 'code') return {};
+	const used = uses.map(async ({ id, program }) => {
+		const doc = await readDoc(ctx, program.doc);
+		return { id, ...contentAt(doc.graph, versionAt(doc, at[program.doc] ?? program.at)) };
+	});
+	return crateOf(files, await Promise.all(used));
+}
 
 async function buildOf(ctx: OpContext, files: Record<string, string>): Promise<Loaded['build']> {
 	const source = sourceHash(files);
@@ -45,12 +67,11 @@ async function compilerFile(ctx: OpContext, { url, sha256 }: (typeof ASSETS)[num
 }
 
 /** Compiles a source that nobody has, and keeps what became of it. */
-async function build(ctx: OpContext, source: string, files: Record<string, string>) {
+async function build(ctx: OpContext, source: string, rust: Record<string, string>) {
 	const [{ n }] = await ctx.db.query<{ n: number }>(
 		"SELECT count(*)::int AS n FROM engine_build WHERE created_at > now() - interval '1 day'"
 	);
 	if (n >= MOST_A_DAY) throw new OpError(400, `busy: ${MOST_A_DAY} programs were compiled today`);
-	const rust = Object.fromEntries(Object.entries(files).filter(([path]) => path.endsWith('.rs')));
 	const all = () => Promise.all(ASSETS.map((asset) => compilerFile(ctx, asset)));
 	const { wasm, log } = await compile(rust, async () => new Map(await all()));
 	const fits = wasm && (await isProgram(wasm));
@@ -70,12 +91,12 @@ async function build(ctx: OpContext, source: string, files: Record<string, strin
 /** What this process compiles now, by source: whoever asks for the same waits for the same. */
 const building = new Map<string, Promise<void>>();
 
-async function load(ctx: OpContext, id: string, at: string): Promise<Loaded> {
+async function load(ctx: OpContext, id: string, at: string, others: With): Promise<Loaded> {
 	const doc = await readDoc(ctx, id);
 	const version = versionAt(doc, at);
 	const content = contentAt(doc.graph, version);
 	const { kind, title } = doc;
-	const build = await buildOf(ctx, content.files);
+	const build = await buildOf(ctx, await rustOf(ctx, content, others));
 	return { id, kind, title, version, ...content, ...(build ? { build } : {}) };
 }
 
@@ -108,7 +129,7 @@ export const engineBuildOps = [
 			let next = [root];
 			while (next.length) {
 				const found = await Promise.all(
-					next.map(({ doc, at }) => load(ctx, doc, input.with[doc] ?? at))
+					next.map(({ doc, at }) => load(ctx, doc, input.with[doc] ?? at, input.with))
 				);
 				found.forEach((doc, i) => (docs[linkKey(next[i])] = doc));
 				const links = new Map(found.flatMap((d) => linksIn(d.data)).map((l) => [linkKey(l), l]));
@@ -127,18 +148,18 @@ export const engineBuildOps = [
 		input: z.object({ id: z.string().max(63), at: z.string().max(80).default(MAIN) }),
 		run: async (ctx, { id, at }) => {
 			const doc = await readDoc(ctx, id);
-			const { files } = contentAt(doc.graph, versionAt(doc, at));
-			const known = await buildOf(ctx, files);
+			const rust = await rustOf(ctx, contentAt(doc.graph, versionAt(doc, at)));
+			const known = await buildOf(ctx, rust);
 			if (!known) throw new OpError(400, `bad_input: ${id} has no Rust to compile`);
 			if (known.ok !== null) return known;
 			const { source } = known;
 			if (!building.has(source))
 				building.set(
 					source,
-					build(ctx, source, files).finally(() => building.delete(source))
+					build(ctx, source, rust).finally(() => building.delete(source))
 				);
 			await building.get(source);
-			return (await buildOf(ctx, files))!;
+			return (await buildOf(ctx, rust))!;
 		}
 	})
 ];

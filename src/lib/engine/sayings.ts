@@ -16,9 +16,10 @@ export type Asked = {
 	covered: number;
 };
 
-export const opened = (m: Manifest, film: FilmData) =>
+/** Programs a film names, each with its settings and its WASM. */
+export const opened = (m: Manifest, uses: FilmData['says'] = []) =>
 	Promise.all(
-		(film.says ?? []).map(async ({ program, params }) => {
+		uses.map(async ({ program, params }) => {
 			const doc = linked(m, program);
 			return { doc, own: settings(doc, params), ...(await wasmOf(doc, () => {})) };
 		})

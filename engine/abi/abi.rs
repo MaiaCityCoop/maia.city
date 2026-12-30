@@ -128,6 +128,14 @@ impl Default for Said {
     }
 }
 
+/** What a draw program draws: strokes, each its number (program.wit has them) and then its own
+ * numbers, and the texts they name by where they stand in the list. */
+#[derive(Default)]
+pub struct Drawing {
+    pub strokes: Vec<f32>,
+    pub texts: Vec<String>,
+}
+
 pub enum Answer {
     Parts(Vec<Part>),
     Places(Vec<Placed>),
@@ -136,6 +144,12 @@ pub enum Answer {
     Found(Vec<String>),
     Says(Vec<Said>),
     Cuts(Cut),
+    Draws(Drawing),
+}
+impl From<Drawing> for Answer {
+    fn from(v: Drawing) -> Self {
+        Answer::Draws(v)
+    }
 }
 impl From<Cut> for Answer {
     fn from(v: Cut) -> Self {
@@ -177,7 +191,7 @@ struct Door {
     names: String,
     wrong: String,
     /** What the engine reads: 0 parts, 1 places, 2 what broke, 3 what a gate found, 4 texts,
-     * 5 a cut; then where they are. */
+     * 5 a cut, 6 a drawing; then where they are. */
     head: Vec<u32>,
 }
 thread_local!(static DOOR: RefCell<Door> = RefCell::new(Door::default()));
@@ -257,6 +271,11 @@ pub fn answer<T: Into<Answer>>(run: fn(&Input) -> T) -> *const u32 {
             d.head = vec![5, d.wrong.as_ptr() as u32, d.wrong.len() as u32];
             d.head.extend([d.names.as_ptr() as u32, d.names.len() as u32]);
             d.head.extend([d.places.as_ptr() as u32, d.places.len() as u32]);
+        }
+        Answer::Draws(drawing) => {
+            (d.places, d.names) = (drawing.strokes, drawing.texts.join("\n"));
+            d.head = vec![6, d.places.len() as u32, d.places.as_ptr() as u32];
+            d.head.extend([d.names.as_ptr() as u32, d.names.len() as u32]);
         }
         Answer::Says(says) => {
             d.says = says;
