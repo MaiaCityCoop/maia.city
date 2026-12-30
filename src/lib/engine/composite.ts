@@ -29,8 +29,19 @@ function moved(items: Item[], under: string, from: number): Item[] {
 	});
 }
 
+/** Its shots, together as long as it stands there: the last one takes what is left. */
+function standing(shots: Shot[], under: string, seconds = lasts(shots)) {
+	const left = seconds - lasts(shots.slice(0, -1));
+	if (shots.length && left <= 0) throw new Error(`${under} is over before its last shot`);
+	return shots.map((s, i) => ({
+		...s,
+		id: `${under}-${s.id}`,
+		...(i === shots.length - 1 && { seconds: left })
+	}));
+}
+
 /** Puts a film in the place of one of another's shots. */
-function put(into: Film, part: Film, under: string) {
+function put(into: Film, part: Film, { id: under, seconds }: Shot) {
 	if (part.world && (!into.world || linkKey(part.world) !== linkKey(into.world)))
 		throw new Error(`${under} shows a world that the film it is in does not`);
 	const from = lasts(into.shots);
@@ -47,7 +58,7 @@ function put(into: Film, part: Film, under: string) {
 	// What the film leaves open, such as a name on a table, the one in it may say.
 	for (const [name, said] of Object.entries(part)) if (!OUTSIDE.includes(name)) into[name] ??= said;
 	into.voices = { ...(part.voices as object), ...(into.voices as object) };
-	into.shots.push(...part.shots.map((s) => ({ ...s, id: `${under}-${s.id}` })));
+	into.shots.push(...standing(part.shots, under, seconds));
 }
 
 function leaves(m: Manifest, film: Film, inside: string[]): Film {
@@ -61,7 +72,7 @@ function leaves(m: Manifest, film: Film, inside: string[]): Film {
 		const key = linkKey(shot.timeline);
 		const doc = linked(m, shot.timeline);
 		if (inside.includes(key)) throw new Error(`${doc.title} holds itself`);
-		put(all, leaves(m, doc.data as Film, [...inside, key]), shot.id);
+		put(all, leaves(m, doc.data as Film, [...inside, key]), shot);
 	}
 	return all;
 }

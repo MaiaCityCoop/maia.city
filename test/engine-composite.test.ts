@@ -60,6 +60,18 @@ test('what a film leaves open the timeline in it says, but not how that one is s
 	expect([f.board, f.founder, f.form, f.cover]).toEqual(['Ada', 'Tommi', undefined, undefined]);
 });
 
+test('it stands as long as the film says: its last shot takes what is left', () => {
+	const at = (seconds: number) => ({
+		...short,
+		shots: [{ id: 'outro', timeline: { doc: 'short-outro', at: 'main' }, seconds }, shot('end', 1)]
+	});
+	const stands = (seconds: number) =>
+		film(unfolded(manifest({ short: at(seconds), 'short-outro': outro }, 'short')));
+	expect(stands(9).shots.map((s: any) => s.seconds)).toEqual([4, 5, 1]);
+	expect(() => stands(4)).toThrow('outro is over before its last shot');
+	expect(() => checkKind('timeline', { data: at(9), files: {} })).not.toThrow();
+});
+
 test('a timeline without another one stays the very same', () => {
 	const m = manifest({ 'short-outro': outro }, 'short-outro');
 	expect(unfolded(m)).toBe(m);
