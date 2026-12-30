@@ -53,7 +53,10 @@
 	const home = $derived(view === 'home' || view === 'signin');
 	/** The league's pictures go from edge to edge. */
 	const wide = $derived(
-		!!me && !loading && !handoffTo && (view === 'nominate' || (home && !isAdmin))
+		!!me &&
+			!loading &&
+			!handoffTo &&
+			(view === 'nominate' || view === 'league' || (home && !isAdmin))
 	);
 	/** Typed words or a talk with Maia would be lost by loading the page anew. */
 	const busy = $derived(chatOpen || view === 'nominate');
@@ -193,6 +196,9 @@
 							/>
 						{/await}
 					{/key}
+				{:else if view === 'league'}
+					<!-- The front page as visitors see it; an admin's own home is the Dashboard. -->
+					<League />
 				{:else if view === 'nominations'}
 					<!-- What was nominated for the league, admins only; its own chunk. -->
 					{#await import('#lib/league/Nominations.svelte') then { default: Nominations }}
