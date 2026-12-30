@@ -10,6 +10,9 @@ pub const SURFACE: &str = include_str!("wgsl/surface.wgsl");
 pub const NOISE: &str = include_str!("wgsl/noise.wgsl");
 pub const TABLE: &str = include_str!("wgsl/table.wgsl");
 use crate::lit::{Light, WORLD};
+/** A direction as two numbers, and back. */
+pub const FOLDED: &str = include_str!("wgsl/folded.wgsl");
+const STANDS: &str = include_str!("wgsl/stands.wgsl");
 
 const SHADED: &str = include_str!("wgsl/shaded.wgsl");
 const AT: &str = include_str!("wgsl/at.wgsl");
@@ -225,22 +228,18 @@ pub fn checked(all: String) -> Result<String, String> {
     Ok(all)
 }
 
-/** The whole shader for one surface in this light, or what is wrong with it. */
-pub fn whole(surface: &str, names: &[String], light: &Light) -> Result<String, String> {
+/** The whole shader for one surface, or what is wrong with it. It says what the surface is and knows
+ * no light (lit.rs). */
+pub fn whole(surface: &str, names: &[String]) -> Result<String, String> {
     let params = numbers("Params", names)?;
     alone(&format!("{SURFACE}{NOISE}{params}"), surface, &["surface"])?;
-    checked(around(surface, &params, light))
+    checked(format!(
+        "{SURFACE}{TABLE}{params}{surface}\n{WORLD}{FOLDED}{STANDS}{SHADED}"
+    ))
 }
-fn around(surface: &str, params: &str, light: &Light) -> String {
-    format!("{SURFACE}{TABLE}{params}{surface}\n{}{SHADED}", light.lit)
-}
-/** The whole shader in each of these lights. They differ in settled numbers only (lit.rs), so what
- * holds in the first holds in all: it is read once. */
-pub fn in_all(surface: &str, names: &[String], lights: &[Light]) -> Result<Vec<String>, String> {
-    let first = whole(surface, names, &lights[0])?;
-    let params = numbers("Params", names)?;
-    let more = lights[1..].iter().map(|light| around(surface, &params, light));
-    Ok(std::iter::once(first).chain(more).collect())
+/** What the sun sees: only where things stand. */
+pub fn seen_by_sun() -> String {
+    format!("{WORLD}{STANDS}")
 }
 /** The same without cutting anything out; none if it cuts nothing out. */
 pub fn uncut(whole: &str) -> Option<String> {
@@ -253,23 +252,23 @@ pub fn pass(text: &str, light: &Light, scale: f32) -> Result<String, String> {
     let look = &light.passes;
     alone(&format!("{SURFACE}{NOISE}{look}{AT}{CALLS}"), text, &["pass_"])?;
     let size = format!("const SCALE = {scale:?};\n");
-    checked(format!("{SURFACE}{NOISE}{look}{AT}{WORLD}{size}{PASS}\n{text}"))
+    checked(format!("{SURFACE}{NOISE}{look}{AT}{WORLD}{FOLDED}{size}{PASS}\n{text}"))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::lit::{light, own, SUNNY};
+    use crate::lit::{light, SUNNY};
     const OK: &str = "fn surface(p: SurfaceIn, k: Params) -> SurfaceOut {
         return SurfaceOut(vec3f(k.tone) * noise(p.place), 0.5, 0.0, 0.0, p.normal); }";
     const PLAIN: &str = include_str!("plain/light.wgsl");
     fn with(text: &str) -> Result<String, String> {
-        whole(text, &["tone".to_string()], &light(PLAIN, &[]).unwrap())
+        whole(text, &["tone".to_string()])
     }
     #[test]
     fn a_pure_function_is_taken() {
         assert!(with(OK).is_ok(), "{:?}", with(OK));
-        assert!(own(&light(PLAIN, &[]).unwrap()).is_ok());
+        assert!(checked(seen_by_sun()).is_ok());
         // Names that the look has too are no matter.
         assert!(with(&format!("{OK}\nfn gloss() {{}}")).is_ok());
     }
@@ -287,12 +286,7 @@ mod tests {
         // Its noise comes from a table, which it cannot name.
         assert!(with(OK).unwrap().contains("textureLoad(noise_table"));
         assert!(with(&OK.replace("noise(p.place)", "textureLoad(noise_table, vec3i(0), 0).x")).is_err());
-        assert!(whole(
-            OK,
-            &["tone: f32 } struct X { a".to_string()],
-            &light(PLAIN, &[]).unwrap()
-        )
-        .is_err());
+        assert!(whole(OK, &["tone: f32 } struct X { a".to_string()]).is_err());
     }
     #[test]
     fn every_loop_ends() {
@@ -332,20 +326,27 @@ mod tests {
     #[test]
     fn a_light_may_say_where_it_takes_no_sun() {
         let says = format!("{PLAIN}\nfn takes_sun(s: Lit, k: Look) -> bool {{ return s.world.y < 1.0; }}");
-        let mine = whole(OK, &["tone".to_string()], &light(&says, &[]).unwrap()).unwrap();
+        let mine = light(&says, &[]).unwrap().lit;
         assert_eq!(mine.matches("-> bool { return s.world.y < 1.0; }").count(), 1);
         assert!(!mine.contains(SUNNY));
         // One that says nothing takes it everywhere.
-        let all = with(OK).unwrap();
-        assert!(all.contains(SUNNY));
+        assert!(light(PLAIN, &[]).unwrap().lit.contains(SUNNY));
         for wrong in [
             "(s: Lit) -> bool { return true; }",
             "(s: Lit, k: Look) -> f32 { return 1.0; }",
         ] {
             let wrong = format!("fn takes_sun{wrong}");
-            let odd = light(&format!("{PLAIN}\n{wrong}"), &[]).unwrap();
-            assert!(whole(OK, &["tone".to_string()], &odd).is_err(), "{wrong}");
+            assert!(light(&format!("{PLAIN}\n{wrong}"), &[]).is_err(), "{wrong}");
         }
+    }
+    #[test]
+    fn a_surface_says_what_it_is_and_has_no_light_in_it() {
+        let text = with(OK).unwrap();
+        let words = tokens(&text);
+        for light in ["Lit", "Look", "sunlit", "shade", "takes_sun"] {
+            assert!(!words.contains(&light), "{light}");
+        }
+        assert!(text.contains("-> KernelFacts {"));
     }
     /** A pass that asks for all there is: the scene, the light's own sky and an earlier pass. */
     const ASKS: &str = "
@@ -367,7 +368,6 @@ fn pass_(p: At, k: Look) -> vec4f {
         let light = light(PLAIN, &["glow".to_string()]).unwrap();
         pass(ASKS, &light, 0.5).unwrap_or_else(|e| panic!("{e}"));
         assert!(pass(&ASKS.replace("k.glow", "k.haze"), &light, 0.5).is_err());
-        whole(OK, &["tone".to_string()], &light).unwrap_or_else(|e| panic!("{e}"));
     }
     #[test]
     fn a_pass_reads_only_by_the_calls() {

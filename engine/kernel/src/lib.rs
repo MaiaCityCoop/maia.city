@@ -3,6 +3,8 @@
 //! of them, because they come from programs it does not trust. It knows no network, no account
 //! and no chess.
 #[cfg(target_arch = "wasm32")]
+mod facts;
+#[cfg(target_arch = "wasm32")]
 mod gpu;
 pub mod grain;
 #[cfg(target_arch = "wasm32")]
