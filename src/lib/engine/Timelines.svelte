@@ -54,7 +54,7 @@
 	{#each shelves ?? [] as shelf (shelf.name)}
 		<section aria-labelledby={`shelf-${shelf.name}`}>
 			<h2 id={`shelf-${shelf.name}`}>{shelf.name}</h2>
-			<div class="grid" class:upright={shelf.name === 'Shorts'}>
+			<div class="grid" class:upright={shelf.name !== 'Longform'}>
 				{#each shelf.films as film (film.id)}
 					<Card
 						as="button"

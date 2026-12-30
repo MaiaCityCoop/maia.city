@@ -1,22 +1,32 @@
-// Timelines: every film on one of two shelves, longform or short, and in the shape it says it has.
+// Timelines: every film on its shelf, longform, short or snippet, and in the shape it says it has.
 import { expect, test } from 'bun:test';
 import { inShape } from '../src/lib/engine/shape';
+import type { Form } from '../src/lib/engine/film';
 import { filmShelves } from '../src/lib/engine/shelves';
 import { useLocal } from './helpers/local';
 
 const { run } = useLocal('engine-timelines');
 
 test('a film is longform unless it says it is a short, and an empty shelf is still there', () => {
-	const film = (title: string, form?: 'longform' | 'short') => ({ title, form });
+	const film = (title: string, form?: Form) => ({ title, form });
 	const names = (films: ReturnType<typeof film>[]) =>
 		filmShelves(films).map((s) => [s.name, s.films.map((f) => f.title)]);
 	expect(names([film('Chess')])).toEqual([
 		['Longform', ['Chess']],
-		['Shorts', []]
+		['Shorts', []],
+		['Snippets', []]
 	]);
-	expect(names([film('Sun', 'short'), film('Chess', 'longform'), film('Air', 'short')])).toEqual([
+	expect(
+		names([
+			film('Sun', 'short'),
+			film('Chess', 'longform'),
+			film('Air', 'short'),
+			film('Outro', 'snippet')
+		])
+	).toEqual([
 		['Longform', ['Chess']],
-		['Shorts', ['Air', 'Sun']]
+		['Shorts', ['Air', 'Sun']],
+		['Snippets', ['Outro']]
 	]);
 });
 

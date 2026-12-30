@@ -100,6 +100,44 @@ const still = {
 	)
 };
 
+/** Another timeline where a shot would be, with all it holds: its shots, lines, sounds, clips. */
+const held = z.object({ id: z.string(), title: z.string().max(200).optional(), timeline: link });
+const shot = z.object({
+	id: z.string(),
+	title: z.string(),
+	seconds: z.number().positive().max(600),
+	/** The world's second at which the shot begins, and how fast time runs in it. */
+	from: z.number().min(0),
+	speed: z.number().default(1),
+	fade: z.number().min(0).default(0),
+	keys: z
+		.array(
+			z.object({
+				id: z.string(),
+				t: z.number(),
+				eye: point,
+				look: point,
+				fov: z.number(),
+				light: light.optional()
+			})
+		)
+		.default([]),
+	/** A drawn film's: which of the draw programs' scenes it is, by name. */
+	scene: z.string().max(60).optional(),
+	/** What is said or thought, from a second of the shot on; a say program shows it. */
+	lines: z
+		.array(
+			z.object({
+				id: z.string(),
+				at: z.number().min(0),
+				seconds: z.number().positive(),
+				voice: name,
+				text: z.string().max(200)
+			})
+		)
+		.default([])
+});
+
 const KINDS = {
 	/** grow makes parts once, step places them for a moment in time, shade is a surface in WGSL, gate
 	 * says what is wrong with a run (trace.ts), look is the light and the passes that make the picture,
@@ -174,7 +212,7 @@ const KINDS = {
 		world: link.optional(),
 		/** Which shelf of Timelines it is on, and the shape of its picture: longform and 16:9 if it
 		 * does not say. */
-		form: z.enum(['longform', 'short']).optional(),
+		form: z.enum(['longform', 'short', 'snippet']).optional(),
 		shape: z.enum(['16:9', '9:16']).optional(),
 		/** Its card in Timelines. Without one the card says the cover's words. */
 		thumbnail: picture.optional(),
@@ -220,48 +258,15 @@ const KINDS = {
 		sounds: z.array(sound).default([]),
 		lights: z.array(lit).default([]),
 		clips: z.array(clip).default([]),
-		shots: z.array(
-			z.object({
-				id: z.string(),
-				title: z.string(),
-				seconds: z.number().positive().max(600),
-				/** The world's second at which the shot begins, and how fast time runs in it. */
-				from: z.number().min(0),
-				speed: z.number().default(1),
-				fade: z.number().min(0).default(0),
-				keys: z
-					.array(
-						z.object({
-							id: z.string(),
-							t: z.number(),
-							eye: point,
-							look: point,
-							fov: z.number(),
-							light: light.optional()
-						})
-					)
-					.default([]),
-				/** A drawn film's: which of the draw programs' scenes it is, by name. */
-				scene: z.string().max(60).optional(),
-				/** What is said or thought, from a second of the shot on; a say program shows it. */
-				lines: z
-					.array(
-						z.object({
-							id: z.string(),
-							at: z.number().min(0),
-							seconds: z.number().positive(),
-							voice: name,
-							text: z.string().max(200)
-						})
-					)
-					.default([])
-			})
-		)
+		/** One after the other: each a shot, or another timeline that stands in its place. */
+		shots: z.array(z.union([held, shot]))
 	})
 } as const satisfies Record<DocKind, z.ZodType>;
 
 /** Every line has a voice, and every shot something to see. */
-function checkFilm({ world, cover, voices, shots, lines }: z.infer<typeof KINDS.timeline>) {
+function checkFilm(film: z.infer<typeof KINDS.timeline>) {
+	const { world, cover, voices, lines } = film;
+	const shots = film.shots.filter((s) => 'seconds' in s);
 	const nowhere = [cover, cover?.beside].some((c) => c && !(c.eye && c.look && c.fov));
 	if (world && nowhere)
 		throw new OpError(400, 'bad_input: data.cover: eye, look and fov say where it is seen from');
@@ -277,7 +282,10 @@ function checkFilm({ world, cover, voices, shots, lines }: z.infer<typeof KINDS.
 export function checkKind(kind: DocKind, { data, files }: Content) {
 	const read = KINDS[kind].safeParse(data);
 	if (!read.success) {
-		const [first] = read.error.issues;
+		const [outer] = read.error.issues;
+		// What is neither one nor the other is told what it lacks to be the last of them: a shot.
+		const inner = outer.code === 'invalid_union' ? outer.errors.at(-1)?.[0] : undefined;
+		const first = inner ? { ...inner, path: [...outer.path, ...inner.path] } : outer;
 		throw new OpError(400, `bad_input: data.${first.path.join('.')}: ${first.message}`);
 	}
 	if (kind === 'timeline') checkFilm(read.data as z.infer<typeof KINDS.timeline>);
