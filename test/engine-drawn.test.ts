@@ -131,6 +131,15 @@ test('a drawn film goes by its own time, one with a world by the time of its wor
 	expect(momentAt({ world: link('yard') }, cut, 4).second).toBe(0);
 });
 
+test('a drawn film without a camera is seen whole, and a world without one from its plain place', () => {
+	const bare = new Timetable('cut\tseconds\t9', []);
+	expect(momentAt({ draws: [] }, bare, 4).camera).toEqual([]);
+	expect(momentAt({ world: link('yard') }, bare, 4).camera).toHaveLength(8);
+	const answer = { rows: '', names: ['camera.fov'], track: new Float32Array([50]) };
+	const seen = new Timetable('cut\tseconds\t9', [answer as never]);
+	expect(momentAt({ draws: [] }, seen, 4).camera[6]).toBe(50);
+});
+
 test('the cover of a drawn film may be a scene of its own, which no shot shows', async () => {
 	const lines = [[{ text: 'the sun', size: 9, color: '#ffffff' }]];
 	const cover = { from: 0, scene: 'sand/cover', lines };

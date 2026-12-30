@@ -150,6 +150,11 @@ export class Timetable {
 		return Number.isFinite(rise) ? now + rise * t : now;
 	}
 
+	/** Whether any of its programs says where the film is seen from. */
+	get hasCamera() {
+		return [...this.#tracks.keys()].some((name) => name.startsWith('camera.'));
+	}
+
 	at(second: number): Moment {
 		const on = Math.min(Math.max(second, 0), this.seconds);
 		const shot = this.#tracks.get('shot')?.get('shot', Math.floor(on * RATE + 1e-6)) ?? 0;
