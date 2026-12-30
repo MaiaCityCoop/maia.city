@@ -22,7 +22,9 @@ test('a file of founders lands on the list; loaded again, or in part known, nobo
 		{ startup: 'sun ' }
 	];
 	const all = await kept(text(file));
-	expect(await run('league.load', all)).toEqual({ added: 2, known: ['KNOWN', 'sun'] });
+	expect(await run('league.load', all)).toEqual({
+		...{ added: 2, mended: 0, known: ['KNOWN', 'sun'] }
+	});
 	expect((await run('league.load', all)).added).toBe(0);
 	const { nominations } = await run('league.nominations', {});
 	expect(nominations).toHaveLength(3);
@@ -32,6 +34,31 @@ test('a file of founders lands on the list; loaded again, or in part known, nobo
 	expect(nominations).toContainEqual(
 		expect.objectContaining({ startup: 'Known', summary: 'Ours.' })
 	);
+});
+
+test('a corrected file mends what nobody has touched since, and only when asked to', async () => {
+	await run('league.load', await kept(text([{ startup: 'Sun' }, { startup: 'Fund' }])));
+	const { nominations } = await run('league.nominations', {});
+	const fund = nominations.find((n: { startup: string }) => n.startup === 'Fund');
+	await run('league.edit', { id: fund.id, stage: 'reviewed' });
+	await sql(`INSERT INTO nomination (user_id, startup, country, line, categories)
+		VALUES ('u-tom', 'Sent', 'Peru', 'By a person.', '{water}')`);
+	const line = 'Mended.';
+	const file = [{ startup: 'sun', founders: 'Grace Example', line, topics: ['co-ops'] }];
+	const better = await kept(text([...file, { startup: 'Fund', line }, { startup: 'Sent', line }]));
+	expect(await run('league.load', better)).toMatchObject({ added: 0, mended: 0 });
+	expect(await run('league.load', { ...better, mend: true })).toEqual({
+		...{ added: 0, mended: 1, known: ['Fund', 'Sent'] }
+	});
+	const after = (await run('league.nominations', {})).nominations;
+	expect(after).toHaveLength(3);
+	expect(after).toContainEqual(
+		expect.objectContaining({ startup: 'sun', founders: 'Grace Example', line, topics: ['co-ops'] })
+	);
+	expect(after).toContainEqual(expect.objectContaining({ startup: 'Fund', line: null }));
+	expect(after).toContainEqual(expect.objectContaining({ startup: 'Sent', line: 'By a person.' }));
+	// A second correction still finds them untouched.
+	expect((await run('league.load', { ...better, mend: true })).mended).toBe(1);
 });
 
 test('one bad line and nothing of the file is kept, and the answer says which', async () => {
