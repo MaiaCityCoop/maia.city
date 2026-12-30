@@ -2,10 +2,15 @@
 	// One entry of the backlog in full: what is known, the long summary with its sources, our note.
 	import Button from '../brand/Button.svelte';
 	import Markdown from '../Markdown.svelte';
-	import { host, type Listed, nameOf, STAGES } from './backlog';
+	import { host, kindOf, type Listed, nameOf, STAGES } from './backlog';
 	import { CATEGORIES } from './league';
 
-	let { entry: e, onback }: { entry: Listed; onback: () => void } = $props();
+	let {
+		entry: e,
+		loading,
+		error,
+		onback
+	}: { entry: Listed; loading: boolean; error: string | null; onback: () => void } = $props();
 </script>
 
 <div class="back"><Button small onclick={onback}>Back to the list</Button></div>
@@ -24,10 +29,20 @@
 		{#if e.site}
 			<a href={e.site} target="_blank" rel="noopener noreferrer external">{host(e.site)}</a>
 		{/if}
-		<span>{STAGES[e.stage]} · {e.country ?? 'Country open'} · from {e.by ?? 'somebody'}</span>
+		<span
+			>{kindOf(e)} · {STAGES[e.stage]} · {e.country ?? 'Country open'} · from
+			{e.by ?? 'somebody'}</span
+		>
 	</p>
+	{#if e.topics.length}
+		<p class="text-sm">{e.topics.join(' · ')}</p>
+	{/if}
 	{#if e.summary}
 		<Markdown text={e.summary} />
+	{:else if error}
+		<p class="error" role="alert">{error}</p>
+	{:else if loading}
+		<p class="empty" role="status">Loading…</p>
 	{:else}
 		<p class="empty">No summary yet.</p>
 	{/if}
