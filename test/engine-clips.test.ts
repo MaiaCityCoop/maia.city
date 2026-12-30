@@ -2,13 +2,13 @@
 // follow the film's clock, whoever moves it, and never push it.
 import { expect, test } from 'bun:test';
 import { useNetwork } from '../api/services/transport';
-import { clipAt, follow, inClip } from '../src/lib/engine/clips';
+import { clipAt, follow, inClip, shareOf } from '../src/lib/engine/clips';
 import { cutBy } from '../src/lib/engine/cut';
 import { useLocal } from './helpers/local';
 
 const { run, actors } = useLocal('engine-clips');
 const HASH = 'b'.repeat(64);
-const clip = { id: 'maia', video: HASH, at: 10, seconds: 4, skip: 1 };
+const clip = { id: 'maia', video: HASH, at: 10, seconds: 4, skip: 1, in: 0, out: 0 };
 
 test('a video is taken from where it was made and kept as ours, and nothing else is', async () => {
 	const type = (is: string) => async () =>
@@ -56,6 +56,14 @@ test('when each is seen is for the programs that cut the film to say', async () 
 	// Of two at once the one that began last is seen.
 	expect(clipAt([clip, { ...clip, id: 'b', at: 12 }], 13)?.id).toBe('b');
 	expect(inClip(clip, 12.5)).toBe(3.5);
+});
+
+test('it may come and go softly, over whatever the world shows there', () => {
+	expect([10, 12, 13.99].map((s) => shareOf(clip, s))).toEqual([1, 1, 1]);
+	const soft = { ...clip, in: 1, out: 0.5 };
+	expect([10, 10.5, 11, 13.5, 13.75, 14].map((s) => shareOf(soft, s))).toEqual([
+		0, 0.5, 1, 1, 0.5, 0
+	]);
 });
 
 /** A video as a browser has it. */

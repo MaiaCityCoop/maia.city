@@ -1,14 +1,26 @@
 // The clips of a film: videos that lie over the world for a while. When, the programs that cut the
 // film say (cut.ts); here is only which is seen, and how a video stays with the film's clock.
 
-/** `video` is the hash of what engine.video_add kept; it begins `skip` seconds into it. */
-export type VideoClip = { id: string; video: string; at: number; seconds: number; skip: number };
+/** `video` is the hash of what engine.video_add kept; it begins `skip` seconds into it, and takes
+ * `in` and `out` seconds to come and to go. */
+export type VideoClip = Record<'at' | 'seconds' | 'skip' | 'in' | 'out', number> & {
+	id: string;
+	video: string;
+};
 
 /** What is seen at a second of the film: of two at once the one that began last. */
 export const clipAt = (clips: readonly VideoClip[], second: number): VideoClip | undefined =>
 	clips.filter((c) => second >= c.at && second < c.at + c.seconds).sort((a, b) => b.at - a.at)[0];
 /** The video's own second at a second of the film. */
 export const inClip = ({ at, skip }: VideoClip, second: number) => skip + second - at;
+
+/** How much of it is seen over the world at a second of the film, 0 to 1. */
+export function shareOf(clip: VideoClip, second: number) {
+	const into = second - clip.at;
+	const come = clip.in ? into / clip.in : 1;
+	const go = clip.out ? (clip.seconds - into) / clip.out : 1;
+	return Math.min(Math.max(Math.min(come, go), 0), 1);
+}
 
 /** So far off somebody went elsewhere in the film, and it goes there at once. A jump takes a browser
  * a while, so what only fell behind catches up by running faster. */
