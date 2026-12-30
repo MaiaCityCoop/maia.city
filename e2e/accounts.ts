@@ -32,9 +32,20 @@ export async function signUp(
 	await page.getByRole('button', { name: 'Create my key' }).click();
 	// The email is the second half of signing up; home is one tap away from it.
 	await expect(page.getByLabel(/^Where can we write to you/)).toBeVisible();
+	await standsAboveThePill(page);
 	await page.getByRole('button', { name: 'Home' }).click();
 	await expect(page.getByRole('button', { name: `Account: ${name}` })).toBeVisible();
 	return page;
+}
+
+/** The nomination stands at the bottom of the screen, in the middle, right above the nav pill. */
+async function standsAboveThePill(page: Page) {
+	const pill = (await page.getByRole('navigation', { name: 'Quick' }).boundingBox())!;
+	const card = (await page.locator('section > .glass').boundingBox())!;
+	const above = pill.y - (card.y + card.height);
+	expect(above).toBeGreaterThanOrEqual(8);
+	expect(above).toBeLessThanOrEqual(64);
+	expect(Math.abs(card.x + card.width / 2 - (pill.x + pill.width / 2))).toBeLessThanOrEqual(8);
 }
 
 /** Everyone signed in sees their role in the pill's account menu. */

@@ -3,9 +3,19 @@
 	import { resolve } from '$app/paths';
 	import Button from '../brand/Button.svelte';
 	import { count } from '../format';
-	import Icon from '../Icon.svelte';
+	import Film from './Film.svelte';
 	import Header from './Header.svelte';
-	import { CATEGORIES, type Founder, FOUNDERS, MONTH, PLATFORMS, ranked } from './league';
+	import {
+		CATEGORIES,
+		type Founder,
+		FOUNDERS,
+		MONTH,
+		PICTURES,
+		PLATFORMS,
+		ranked,
+		shorts
+	} from './league';
+	import Shorts from './Shorts.svelte';
 	import Stage from './Stage.svelte';
 
 	let { founder }: { founder: Founder } = $props();
@@ -16,14 +26,9 @@
 <main>
 	<Stage picture={founder.picture}>
 		<div class="both">
-			<a
-				class="film radius ringed"
-				aria-label={`Play ${founder.title}`}
-				href={`${resolve('/')}?v=timelines`}
-			>
-				<img src={founder.cover} alt="" />
-				<span class="play control"><Icon name="play" size={28} /></span>
-			</a>
+			<div class="film">
+				<Film {founder} href={`${resolve('/')}?v=timelines`} label={`Play ${founder.title}`} />
+			</div>
 			<article class="glass">
 				<p class="text-md">Place {entry?.place} · {MONTH}</p>
 				<h1 class="text-2xl">{founder.names}</h1>
@@ -57,6 +62,9 @@
 			</article>
 		</div>
 	</Stage>
+	<Stage picture={founder.picture === PICTURES.city ? PICTURES.hall : PICTURES.city}>
+		<Shorts title="More founders to meet" of={shorts(FOUNDERS, founder.id)} />
+	</Stage>
 </main>
 
 <style>
@@ -66,27 +74,6 @@
 		justify-content: center;
 		align-items: center;
 		gap: var(--space-6);
-	}
-	.film {
-		position: relative;
-		display: block;
-	}
-	.film img {
-		display: block;
-		width: 100%;
-		border-radius: var(--radius);
-		aspect-ratio: 9 / 16;
-		object-fit: cover;
-	}
-	.play {
-		position: absolute;
-		left: 50%;
-		top: 42%;
-		translate: -50% -50%;
-		display: grid;
-		place-items: center;
-		width: 4.5rem;
-		height: 4.5rem;
 	}
 	article {
 		padding: clamp(var(--space-5), 3vw, 2.25rem);

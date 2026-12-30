@@ -5,7 +5,8 @@
 	import LegalLinks from '../LegalLinks.svelte';
 	import Board from './Board.svelte';
 	import Header from './Header.svelte';
-	import { PICTURES } from './league';
+	import { FOUNDERS, PICTURES, shorts } from './league';
+	import Shorts from './Shorts.svelte';
 	import Stage from './Stage.svelte';
 
 	const nominate = `${resolve('/')}?v=nominate`;
@@ -32,6 +33,9 @@
 	</div>
 </Stage>
 <Stage picture={PICTURES.hall} id="board"><Board /></Stage>
+<Stage picture={PICTURES.city}>
+	<Shorts title="Watch their stories" of={shorts(FOUNDERS)} />
+</Stage>
 <Stage picture={PICTURES.garden} id="nominate" face>
 	<div class="welcome beside glass">
 		<h2 class="text-display">Who builds your tomorrow?</h2>

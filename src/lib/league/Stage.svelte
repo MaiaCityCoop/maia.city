@@ -7,6 +7,7 @@
 		id,
 		first = false,
 		face = false,
+		low = false,
 		children
 	}: {
 		picture: string;
@@ -14,11 +15,13 @@
 		first?: boolean;
 		/** Somebody looks out of it: on a phone what stands before it stays below. */
 		face?: boolean;
+		/** What stands before it stays at the bottom, in the middle, right above the nav pill. */
+		low?: boolean;
 		children: Snippet;
 	} = $props();
 </script>
 
-<section {id} class:first class:face>
+<section {id} class:first class:face class:low>
 	<img src={picture} alt="" loading={first ? 'eager' : 'lazy'} />
 	{@render children()}
 </section>
@@ -41,6 +44,11 @@
 			align-items: end;
 			padding-bottom: calc(var(--space-6) + var(--under, 0px));
 		}
+	}
+	.low {
+		align-items: end;
+		justify-items: center;
+		padding-bottom: calc(var(--space-5) + var(--under, 0px));
 	}
 	img {
 		position: absolute;
