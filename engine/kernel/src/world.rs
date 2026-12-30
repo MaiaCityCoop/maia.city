@@ -15,7 +15,9 @@ pub struct Light {
 pub struct World {
     clip: Mat4,
     pub sun_clip: Mat4,
-    unclip: Mat4,
+    /** The way that each place of the picture looks, from the camera's own axes: an inverted clip is
+     * metres off at a far floor. */
+    ways: Mat4,
     eye: [f32; 4],
     sun: [f32; 4],
     sun_color: [f32; 4],
@@ -67,7 +69,15 @@ pub fn world(camera: &[f32], size: [u32; 2], l: &Light, r: f32) -> World {
     };
     let [width, height] = size.map(|n| n as f32);
     let fov = camera[6].clamp(1.0, 150.0).to_radians();
-    let clip = Mat4::perspective_rh(fov, width / height, 0.02, 400.0) * Mat4::look_at_rh(eye, to, up);
+    let view = Mat4::look_at_rh(eye, to, up);
+    let clip = Mat4::perspective_rh(fov, width / height, 0.02, 400.0) * view;
+    let high = (fov * 0.5).tan();
+    let ways = Mat4::from_cols(
+        view.row(0) * high * width / height,
+        view.row(1) * high,
+        Vec4::ZERO,
+        -view.row(2),
+    );
 
     let (h, t) = (l.height.to_radians(), l.turn.to_radians());
     let sun = Vec3::new(h.cos() * t.sin(), h.sin(), h.cos() * t.cos());
@@ -79,7 +89,7 @@ pub fn world(camera: &[f32], size: [u32; 2], l: &Light, r: f32) -> World {
     World {
         clip,
         sun_clip,
-        unclip: clip.inverse(),
+        ways,
         eye: eye.extend(1.0).into(),
         sun: sun.extend(0.0).into(),
         sun_color: warm.extend(0.0).into(),
@@ -132,6 +142,24 @@ mod tests {
         assert!(!sees(0.0, 1.0, 5.0, 1.0) && !sees(6.0, 1.0, -5.0, 0.1) && !sees(0.0, 7.0, -5.0, 0.1));
         // One that reaches into the picture is drawn, and one that the camera stands in.
         assert!(sees(6.0, 1.0, -5.0, 1.0) && sees(0.0, 1.0, 5.0, 20.0));
+    }
+    #[test]
+    fn a_pixel_looks_the_way_it_shows_even_far_off() {
+        // From 255 metres a floor still lies within a millimetre: looks ask how high a place is.
+        for camera in [
+            [0.0, 170.0, 190.0, 0.0, 0.0, 0.0, 90.0, 1.0, 0.0],
+            [3.0, 1.0, 7.0, 0.5, 0.9, 0.2, 40.0, 1.0, 0.0],
+        ] {
+            let w = world(&camera, [320, 180], &SUN, 4.0);
+            let eye = Vec3::from_slice(&camera);
+            for at in [Vec3::new(1.5, 0.0, 2.0), Vec3::new(-3.0, 0.0, -1.0), Vec3::ZERO] {
+                let on = w.clip.project_point3(at);
+                let way = (w.ways * Vec4::new(on.x, on.y, 1.0, 1.0)).xyz().normalize();
+                let off = eye + way * (at - eye).length() - at;
+                assert!(off.length() < 1e-3, "{off}");
+                assert!(off.y.abs() < 5e-4, "{off}");
+            }
+        }
     }
     #[test]
     fn a_picture_of_everything_draws_its_shadows_once() {

@@ -44,6 +44,8 @@ export type Founder = {
 	/** The world behind their page. */
 	picture: string;
 	line: string;
+	/** What their innovation is, in one sentence of at most twelve words. */
+	what: string;
 	brief: string[];
 	categories: Category[];
 	/** Likes, in the order of PLATFORMS. */
@@ -55,6 +57,7 @@ export const FOUNDERS: Founder[] = [
 		...{ id: 'sand', short: 'Tommi & Markku', names: 'Tommi Eronen and Markku Ylönen' },
 		...{ startup: 'Polar Night Energy', country: 'Finland', title: 'They buried the sun' },
 		...{ cover: sand, picture: hall, line: 'Summer sun, kept in sand until winter.' },
+		what: 'Towers of sand that store surplus wind and sun as heat.',
 		brief: [
 			'When there is more wind and sun than anybody needs, they turn it into heat and keep it in a tower of sand. It stays hot for months.',
 			'When the snow comes, the tower warms the homes of a town. No fuel is burned for it.'
@@ -66,6 +69,7 @@ export const FOUNDERS: Founder[] = [
 		...{ id: 'air', short: 'Pasi & Juha-Pekka', names: 'Pasi Vainikka and Juha-Pekka Pitkänen' },
 		...{ startup: 'Solar Foods', country: 'Finland', title: 'They harvested the air' },
 		...{ cover: air, picture: city, line: 'Food, grown out of thin air.' },
+		what: 'Protein flour grown from air, clean electricity and a tiny microbe.',
 		brief: [
 			'They feed a tiny microbe with air and clean electricity. It grows into a golden flour that is rich in protein.',
 			'No field, no rain and no animal is needed for it, so forests can stay forests.'
@@ -77,6 +81,7 @@ export const FOUNDERS: Founder[] = [
 		...{ id: 'planet', short: 'Tim & Jack', names: 'Tim Latimer and Jack Norbeck' },
 		...{ startup: 'Fervo Energy', country: 'United States', title: 'They plugged in the planet' },
 		...{ cover: planet, picture: city, line: 'Power from the heat under our feet.' },
+		what: 'Round-the-clock power from hot rock, reached with oil-field drilling.',
 		brief: [
 			'They took the drilling of the oil fields and point it at something better: hot rock, deep below us.',
 			'Water goes down cold and comes up hot, and makes electricity by day and by night, in any weather.'
@@ -88,6 +93,7 @@ export const FOUNDERS: Founder[] = [
 		...{ id: 'sky', short: 'Omar', names: 'Omar Yaghi' },
 		...{ startup: 'Atoco', country: 'Jordan', title: 'The child who drank the sky' },
 		...{ cover: sky, picture: hall, line: 'Water, out of dry desert air.' },
+		what: 'Crystals that pull drinking water out of dry desert air.',
 		brief: [
 			'As a child in Amman he waited for water that came only every other week. He became a chemist.',
 			'His crystals catch water from the air, even in a desert, and give it back with nothing but the warmth of the sun. In 2025 he shared the Nobel Prize in Chemistry.'

@@ -1,4 +1,5 @@
 //! What the sun sees, then the world, then the look's own passes (look.rs) on wgpu.
+use crate::facts::Facts;
 use crate::lasting::{Copies, Lost};
 use crate::look::Look;
 use crate::shader;
@@ -11,11 +12,8 @@ use glam::Vec3;
 use std::collections::HashMap;
 
 struct Material {
-    /** As it was given, to be made again under another look. */
-    given: (String, Vec<String>),
-    /** In each of the look's lights. */
-    texts: Vec<String>,
-    drawn: Vec<Drawn>,
+    text: String,
+    drawn: Drawn,
     params: wgpu::Buffer,
     group: wgpu::BindGroup,
 }
@@ -24,18 +22,18 @@ pub struct Gpu {
     queue: wgpu::Queue,
     surface: wgpu::Surface<'static>,
     config: wgpu::SurfaceConfiguration,
-    /** Four samples a pixel, and what they come to. */
-    many: [wgpu::TextureView; 2],
+    /** What stands in the picture, four samples a pixel, and how it looks once it is lit. */
+    facts: Facts,
     seen: [wgpu::TextureView; 2],
-    depth: wgpu::TextureView,
     shade: wgpu::TextureView,
     world: wgpu::Buffer,
     /** For the sun's own pass, where the sun's picture cannot be read yet, and for ours. */
     groups: [wgpu::BindGroup; 2],
-    bare: wgpu::BindGroupLayout,
     layouts: [wgpu::BindGroupLayout; 2],
-    own: Own,
+    shades: [wgpu::RenderPipeline; 2],
     look: Look,
+    /** One for each of the look's lights. */
+    lights: Vec<wgpu::RenderPipeline>,
     clock: Clock,
     copies: Copies,
     pub lost: Lost,
@@ -112,17 +110,16 @@ impl Gpu {
         let noise = noise_table(&device, &queue);
         let read = [&bare, &layouts[0]];
         let groups = groups(&device, read, &world, &shade, &sampler, &look.numbers, &noise);
-        let own = Own::new(&device, &look.lights, &bare, &layouts[0]).expect("the kernel's own light");
+        let facts = Facts::new(&device, size);
         Gpu {
-            own,
-            many: KEPT.map(|format| picture(&device, size, format, SAMPLES)),
-            depth: picture(&device, size, DEPTH, SAMPLES),
+            shades: shades(&device, &bare),
+            lights: facts.lights(&device, &look.lights, &layouts[0]),
+            facts,
             seen,
             look,
             clock: Clock::new(&device, &queue),
             copies: Copies::new(&device),
             lost: Lost::of(&device),
-            bare,
             floor: floor(&device),
             parts: HashMap::new(),
             materials: HashMap::new(),
@@ -156,11 +153,11 @@ impl Gpu {
         if names.len() != values.len() || !values.iter().all(|v| v.is_finite()) {
             return Err("every setting needs one number".into());
         }
-        let texts = shader::in_all(wgsl, names, &self.look.lights)?;
+        let text = shader::whole(wgsl, names)?;
         // The last one is Params' own none_; a uniform's size is a multiple of 16 bytes.
         let mut numbers = values.to_vec();
         numbers.resize((values.len() / 4 + 1) * 4, 0.0);
-        if let Some(known) = self.materials.get(&id).filter(|m| m.texts == texts) {
+        if let Some(known) = self.materials.get(&id).filter(|m| m.text == text) {
             self.queue
                 .write_buffer(&known.params, 0, bytemuck::cast_slice(&numbers));
             return Ok(());
@@ -174,12 +171,11 @@ impl Gpu {
                 resource: params.as_entire_binding(),
             }],
         });
-        let drawn = self.surface(&texts);
+        let drawn = self.surface(&text);
         self.materials.insert(
             id,
             Material {
-                given: (wgsl.to_string(), names.to_vec()),
-                texts,
+                text,
                 drawn,
                 params,
                 group,
@@ -188,27 +184,14 @@ impl Gpu {
         Ok(())
     }
 
-    /** Another look: every material is made again in its light. What is wrong with it leaves all as
-     * it was. */
+    /** Another look; no surface knows of it. What is wrong with it leaves all as it was. */
     pub fn look(&mut self, given: crate::look::Given) -> Result<(), String> {
         let next = self.look.next(&self.device, given, &self.world, &self.seen)?;
         let Some(next) = next else {
             self.look.write(&self.queue);
             return Ok(());
         };
-        let own = Own::new(&self.device, &next.lights, &self.bare, &self.layouts[0])?;
-        let all = self.materials.iter().map(|(id, m)| {
-            let texts = shader::in_all(&m.given.0, &m.given.1, &next.lights)?;
-            Ok((*id, texts))
-        });
-        let all = all.collect::<Result<Vec<_>, String>>()?;
-        self.own = own;
-        for (id, texts) in all {
-            let made = self.surface(&texts);
-            if let Some(m) = self.materials.get_mut(&id) {
-                (m.texts, m.drawn) = (texts, made);
-            }
-        }
+        self.lights = self.facts.lights(&self.device, &next.lights, &self.layouts[0]);
         self.look = next;
         self.look.write(&self.queue);
         Ok(())
@@ -220,13 +203,12 @@ impl Gpu {
 
     /** How a surface is drawn. Many materials differ in their numbers only: they share it, for a GPU
      * works on each new one for a good part of a second. */
-    fn surface(&self, texts: &[String]) -> Vec<Drawn> {
-        if let Some(same) = self.materials.values().find(|m| m.texts == texts) {
+    fn surface(&self, text: &str) -> Drawn {
+        if let Some(same) = self.materials.values().find(|m| m.text == text) {
             return same.drawn.clone();
         }
         let groups = [Some(&self.layouts[0]), Some(&self.layouts[1])];
-        let made = texts.iter().map(|text| Drawn::new(&self.device, &groups, text));
-        made.collect()
+        Drawn::new(&self.device, &groups, text)
     }
 
     fn resize(&mut self, size: [u32; 2]) {
@@ -235,9 +217,8 @@ impl Gpu {
         }
         [self.config.width, self.config.height] = size;
         self.surface.configure(&self.device, &self.config);
-        self.many = KEPT.map(|format| picture(&self.device, size, format, SAMPLES));
+        self.facts.resize(&self.device, size);
         self.seen = KEPT.map(|format| picture(&self.device, size, format, 1));
-        self.depth = picture(&self.device, size, DEPTH, SAMPLES);
         self.look.resize(&self.device, size, &self.world, &self.seen);
     }
 
@@ -309,7 +290,6 @@ impl Gpu {
         pass.set_bind_group(0, &self.groups[0], &[]);
         pass.set_vertex_buffer(1, copies.slice(..));
         for (n, pipeline) in self
-            .own
             .shades
             .iter()
             .enumerate()
@@ -337,7 +317,7 @@ impl Gpu {
     /** Puts a material on for this turn, if it has anything to do in it. */
     fn wear(&self, pass: &mut wgpu::RenderPass, id: u32, turn: Turn) -> Option<&wgpu::BindGroup> {
         let m = self.materials.get(&id)?;
-        pass.set_pipeline(m.drawn[self.look.which()].at(turn)?);
+        pass.set_pipeline(m.drawn.at(turn)?);
         Some(&m.group)
     }
 
@@ -348,22 +328,7 @@ impl Gpu {
         (given, copies): (&wgpu::Buffer, &[Copy1]),
         sight: &Sight,
     ) {
-        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            color_attachments: &[0, 1].map(|i| {
-                Some(wgpu::RenderPassColorAttachment {
-                    view: &self.many[i],
-                    depth_slice: None,
-                    resolve_target: Some(&self.seen[i]),
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                        store: wgpu::StoreOp::Discard,
-                    },
-                })
-            }),
-            depth_stencil_attachment: Some(cleared(&self.depth, wgpu::StoreOp::Discard)),
-            timestamp_writes: self.clock.of(1),
-            ..Default::default()
-        });
+        let mut pass = self.facts.begin(encoder, &self.clock);
         pass.set_bind_group(0, &self.groups[1], &[]);
         pass.set_vertex_buffer(1, given.slice(..));
         for turn in TURNS {
@@ -388,7 +353,8 @@ impl Gpu {
                 put(&mut pass, &self.floor, self.floor.front, places.len()..places.len() + 1);
             }
         }
-        pass.set_pipeline(&self.own.skies[self.look.which()]);
-        pass.draw(0..3, 0..1);
+        drop(pass);
+        let light = (&self.lights[self.look.which()], &self.groups[1]);
+        self.facts.light(encoder, &self.seen, light, &self.clock);
     }
 }

@@ -1,49 +1,18 @@
-// What stands in the world, seen by the camera and by the sun. How it is lit is the look's.
-@group(0) @binding(0) var<uniform> world: World;
+// The light over the whole picture, once for each surface that a pixel shows. What the surfaces are was
+// written down by shaded.wgsl, four samples a pixel: here is no surface's own text, and there no light's.
 @group(0) @binding(1) var shade: texture_depth_2d;
 @group(0) @binding(2) var shade_at: sampler_comparison;
 @group(0) @binding(3) var<uniform> look: Look;
+@group(1) @binding(0) var turned_to: texture_multisampled_2d<u32>;
+@group(1) @binding(1) var colors: texture_multisampled_2d<f32>;
+@group(1) @binding(2) var kinds: texture_multisampled_2d<f32>;
+@group(1) @binding(3) var fars: texture_multisampled_2d<f32>;
 
-struct Corner {
-	@location(0) place: vec3f,
-	@location(1) normal: vec3f,
-	@location(2) uv: vec2f,
-	@location(3) at: vec4f,
-	@location(4) turn: vec4f,
-	@location(5) seed: f32,
-}
-struct Point {
-	/// The same in every pipeline to the last bit: what is lit is found again by its distance.
-	@builtin(position) @invariant clip: vec4f,
-	@location(0) world: vec3f,
-	@location(1) normal: vec3f,
-	@location(2) uv: vec2f,
-	@location(3) place: vec3f,
-	@location(4) @interpolate(flat) seed: f32,
-}
 /// The light with its distance, and what the passes may know of the surface.
 struct Kept {
 	@location(0) light: vec4f,
 	@location(1) facts: vec4f,
 }
-fn turned(v: vec3f, q: vec4f) -> vec3f {
-	return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v);
-}
-fn placed(c: Corner) -> vec3f {
-	return turned(c.place * c.at.w, c.turn) + c.at.xyz;
-}
-@vertex fn corner(c: Corner) -> Point {
-	let at = placed(c);
-	return Point(world.clip * vec4f(at, 1.0), at, turned(c.normal, c.turn), c.uv, c.place, c.seed);
-}
-@vertex fn corner_shade(c: Corner) -> @builtin(position) vec4f {
-	return world.sun_clip * vec4f(placed(c), 1.0);
-}
-@vertex fn corner_near(c: Corner) -> @builtin(position) vec4f {
-	let at = world.sun_clip * vec4f(placed(c), 1.0);
-	return vec4f((at.xy - world.near.xy) * world.near.z, at.zw);
-}
-
 /// How much of the sun a place gets, in the left half of its picture (all) or the right (the piece).
 /// Nine looks, each at a place between four pixels where the GPU mixes them as they should weigh:
 /// soft over five pixels, and even, with no grain to hide.
@@ -86,18 +55,71 @@ fn sunlit(at: vec3f, n: vec3f) -> f32 {
 fn kept(light: vec3f, far: f32, n: vec3f, rough: f32, metal: f32) -> Kept {
 	// A NaN is not equal to itself: it would spread, so it is black.
 	let l = clamp(select(vec3f(0.0), light, light == light), vec3f(0.0), vec3f(500.0));
-	let flat = n.xy / (abs(n.x) + abs(n.y) + abs(n.z));
-	let back = (1.0 - abs(flat.yx)) * select(vec2f(-1.0), vec2f(1.0), flat >= vec2f(0.0));
-	let oct = select(flat, back, n.z < 0.0);
-	return Kept(vec4f(l / (1.0 + max(l.x, max(l.y, l.z))), far), vec4f(oct * 0.5 + 0.5, rough, metal));
+	return Kept(vec4f(l / (1.0 + max(l.x, max(l.y, l.z))), far), vec4f(kernel_folded(n), rough, metal));
 }
 
 @vertex fn whole(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
 	return vec4f(f32(i32(i & 1u) * 4 - 1), f32(i32(i >> 1u) * 4 - 1), 1.0, 1.0);
 }
-@fragment fn above(@builtin(position) p: vec4f) -> Kept {
+/// One of the surfaces that a pixel shows, lit.
+fn met(at: vec2i, i: i32, far: f32, turns: vec4u, way: vec3f) -> Kept {
+	let color = textureLoad(colors, at, i);
+	let kind = textureLoad(kinds, at, i);
+	let t = vec4f(turns) / 65535.0;
+	let n = kernel_unfolded(t.zw);
+	let place = world.eye.xyz + way * far;
+	var s = Lit(
+		color.rgb * color.rgb,
+		kind.x,
+		kind.y,
+		color.a,
+		kernel_unfolded(t.xy),
+		n,
+		place,
+		-way,
+		far,
+		world.sun.xyz,
+		vec3f(0.0),
+		world.sky.x,
+		world.fade.w,
+		world.sky.z,
+	);
+	kernel_turns = kind.z * 0.5;
+	// The shadow costs the most of all here: only where the look has a use for the sun.
+	if (takes_sun(s, look)) { s.sun_light = world.sun_color.rgb * sunlit(place, n); }
+	// Under a clear coat it is the coat that mirrors.
+	return kept(light(s, look), far, mix(s.normal, n, s.coat), mix(s.rough, 0.08, s.coat), s.metal);
+}
+@fragment fn lit(@builtin(position) p: vec4f) -> Kept {
+	let at = vec2i(p.xy);
 	let ndc = vec2f(p.x / world.fade.y, 1.0 - p.y / world.fade.z) * 2.0 - vec2f(1.0, 1.0);
-	let far = world.unclip * vec4f(ndc.x, ndc.y, 1.0, 1.0);
-	let d = normalize(far.xyz / far.w - world.eye.xyz);
-	return kept(sky(d, 0.15, world.sky.x, look), 1000.0, vec3f(0.0, 1.0, 0.0), 1.0, 0.0);
+	let way = normalize((world.ways * vec4f(ndc, 0.0, 1.0)).xyz);
+	var far: array<f32, 4>;
+	var turns: array<vec4u, 4>;
+	for (var i = 0; i < 4; i++) {
+		far[i] = textureLoad(fars, at, i).x;
+		turns[i] = textureLoad(turned_to, at, i);
+	}
+	var sum = Kept(vec4f(0.0), vec4f(0.0));
+	for (var i = 0; i < 4; i++) {
+		// Samples of one surface have the same numbers to the last bit: they are lit once.
+		var many = 0.0;
+		var first = true;
+		for (var j = 0; j < 4; j++) {
+			if (far[i] == far[j] && all(turns[i] == turns[j])) {
+				many += 0.25;
+				first = first && j >= i;
+			}
+		}
+		if (!first) { continue; }
+		var one: Kept;
+		if (far[i] == 0.0) {
+			one = kept(sky(way, 0.15, world.sky.x, look), 1000.0, vec3f(0.0, 1.0, 0.0), 1.0, 0.0);
+		} else {
+			one = met(at, i, far[i], turns[i], way);
+		}
+		sum.light += one.light * many;
+		sum.facts += one.facts * many;
+	}
+	return sum;
 }

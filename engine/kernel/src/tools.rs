@@ -1,6 +1,6 @@
 //! What gpu.rs and look.rs make on the device: pipelines, pictures, buffers, layouts.
+use crate::facts::FACTS;
 use crate::grain;
-use crate::lit::{self, Light};
 use crate::shader;
 use crate::shape::Copy1;
 use wgpu::util::DeviceExt;
@@ -58,7 +58,7 @@ pub struct Drawn {
 impl Drawn {
     pub fn new(device: &wgpu::Device, groups: &[Option<&wgpu::BindGroupLayout>], text: &str) -> Drawn {
         let of = |text, fragment, turn| {
-            let (vertex, fragment) = ("corner", Some((fragment, &KEPT[..])));
+            let (vertex, fragment) = ("corner", Some((fragment, &FACTS[..])));
             pipeline(
                 device,
                 Pass {
@@ -162,8 +162,8 @@ pub fn pipeline(device: &wgpu::Device, p: Pass) -> wgpu::RenderPipeline {
     })
 }
 
-/** Whether this browser can keep the samples on the GPU's own tiles only: a phone then needs no
- * memory for them, some 130 MB at 1080 lines. */
+/** Whether this browser can keep the distances on the GPU's own tiles only: a phone then needs no
+ * memory for them, some 33 MB at 1080 lines. */
 fn on_tiles() -> bool {
     let of = |on: &js_sys::Object, name: &str| js_sys::Reflect::get(on, &name.into()).unwrap_or_default();
     let usages = js_sys::Object::from(of(&js_sys::global(), "GPUTextureUsage"));
@@ -183,7 +183,7 @@ pub fn picture(device: &wgpu::Device, size: [u32; 2], format: wgpu::TextureForma
         dimension: wgpu::TextureDimension::D2,
         format,
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT
-            | if samples == 1 {
+            | if format != DEPTH {
                 wgpu::TextureUsages::TEXTURE_BINDING
             } else if on_tiles() {
                 wgpu::TextureUsages::TRANSIENT_ATTACHMENT
@@ -248,38 +248,21 @@ pub const UNIFORM: wgpu::BindingType = wgpu::BindingType::Buffer {
 };
 pub const IS_UNIFORM: wgpu::BufferUsages = wgpu::BufferUsages::UNIFORM.union(wgpu::BufferUsages::COPY_DST);
 
-/** The sky in each of a look's lights; and what the sun sees, and a piece of that, larger. */
-pub struct Own {
-    pub skies: Vec<wgpu::RenderPipeline>,
-    pub shades: [wgpu::RenderPipeline; 2],
-}
-impl Own {
-    pub fn new(
-        device: &wgpu::Device,
-        lights: &[Light],
-        bare: &wgpu::BindGroupLayout,
-        world: &wgpu::BindGroupLayout,
-    ) -> Result<Own, String> {
-        let texts = lights.iter().map(lit::own).collect::<Result<Vec<_>, _>>()?;
-        let of = |text, vertex, fragment, shapes, layout| {
-            let pass = Pass {
-                text,
-                vertex,
-                fragment,
-                shapes,
-                deep: true,
-                groups: &[Some(layout)],
-                turn: Turn::Only,
-            };
-            pipeline(device, pass)
+/** What the sun sees, and a piece of that, larger. */
+pub fn shades(device: &wgpu::Device, bare: &wgpu::BindGroupLayout) -> [wgpu::RenderPipeline; 2] {
+    let text = shader::seen_by_sun();
+    ["corner_shade", "corner_near"].map(|vertex| {
+        let pass = Pass {
+            text: &text,
+            vertex,
+            fragment: None,
+            shapes: true,
+            deep: true,
+            groups: &[Some(bare)],
+            turn: Turn::Only,
         };
-        let sky = |text| of(text, "whole", Some(("above", &KEPT[..])), false, world);
-        let shade = |vertex| of(&texts[0], vertex, None, true, bare);
-        Ok(Own {
-            skies: texts.iter().map(|text| sky(text)).collect(),
-            shades: [shade("corner_shade"), shade("corner_near")],
-        })
-    }
+        pipeline(device, pass)
+    })
 }
 pub fn cleared(view: &wgpu::TextureView, store: wgpu::StoreOp) -> wgpu::RenderPassDepthStencilAttachment<'_> {
     wgpu::RenderPassDepthStencilAttachment {

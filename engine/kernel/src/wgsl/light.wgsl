@@ -4,6 +4,8 @@
 //   fn light(s: Lit, k: Look) -> vec3f
 // It may also say what the sun never reaches, with `sun_light` still 0. No shadow is looked up there:
 //   fn takes_sun(s: Lit, k: Look) -> bool
+// A light is asked once for each surface in a pixel, over the whole picture, and has no neighbour: of all
+// derivatives it has `fwidth` alone, which answers how much dot(shape, eye) changes within this pixel.
 struct Lit {
 	color: vec3f,
 	rough: f32,

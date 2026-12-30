@@ -1,4 +1,3 @@
-@group(0) @binding(0) var<uniform> world: World;
 @group(0) @binding(1) var<uniform> look: Look;
 @group(0) @binding(2) var smooth_at: sampler;
 @group(0) @binding(3) var seen: texture_2d<f32>;
@@ -21,10 +20,7 @@ fn far_at(uv: vec2f) -> f32 {
 	return textureLoad(seen, spot(uv), 0).a;
 }
 fn normal_at(uv: vec2f) -> vec3f {
-	let o = textureLoad(facts, spot(uv), 0).xy * 2.0 - 1.0;
-	let z = 1.0 - abs(o.x) - abs(o.y);
-	let t = max(-z, 0.0);
-	return normalize(vec3f(o - select(vec2f(-t), vec2f(t), o >= vec2f(0.0)), z));
+	return kernel_unfolded(textureLoad(facts, spot(uv), 0).xy);
 }
 fn rough_at(uv: vec2f) -> f32 {
 	return textureLoad(facts, spot(uv), 0).z;
@@ -43,8 +39,7 @@ fn made(n: i32, uv: vec2f) -> vec4f {
 	}
 }
 fn way_at(uv: vec2f) -> vec3f {
-	let far = world.unclip * vec4f(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 1.0, 1.0);
-	return normalize(far.xyz / far.w - world.eye.xyz);
+	return normalize((world.ways * vec4f(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 0.0, 1.0)).xyz);
 }
 fn place_at(uv: vec2f) -> vec3f {
 	return world.eye.xyz + way_at(uv) * far_at(uv);
