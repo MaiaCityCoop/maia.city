@@ -81,7 +81,7 @@ test('one account system, roles per environment, artifacts, storage', async ({ b
 	await alice.goto(`${LIVE}/`);
 	await expect(alice.getByRole('navigation', { name: 'Main' })).toHaveCount(0);
 	await noSideways('Dashboard');
-	for (const app of ['artifacts', 'members', 'playground', 'library', 'timeline viewer']) {
+	for (const app of ['artifacts', 'members', 'playground', 'library', 'timelines']) {
 		await open(app);
 		await expect(alice.getByRole('button', { name: `Open ${app}` })).toHaveCount(0);
 		await expect(alice.getByRole('navigation', { name: 'Main' })).toHaveCount(0);

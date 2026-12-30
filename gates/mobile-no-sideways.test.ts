@@ -80,7 +80,7 @@ test('the e2e run checks every view at 390 px, at the top and scrolled down', ()
 	expect(e2e).toMatch(/setViewportSize\(\{ width: 390/);
 	for (const view of [
 		"noSideways('Dashboard')",
-		"['artifacts', 'members', 'playground', 'library', 'timeline viewer']",
+		"['artifacts', 'members', 'playground', 'library', 'timelines']",
 		'artifact page',
 		"'/site-notice/', '/privacy-policy/'"
 	])

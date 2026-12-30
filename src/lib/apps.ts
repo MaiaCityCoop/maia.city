@@ -70,10 +70,10 @@ export const APPS: readonly App[] = [
 	},
 	{
 		view: 'timelines',
-		title: 'Timeline viewer',
+		title: 'Timelines',
 		icon: 'frame',
 		group: 'Worlds',
-		line: 'Films shot in the playground, version beside version.',
+		line: 'Films and shorts, played live from their worlds.',
 		size: 'wide',
 		who: 'admin'
 	},

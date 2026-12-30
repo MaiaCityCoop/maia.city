@@ -1,7 +1,7 @@
 // The cover of a film: one still moment of its world with a few words over it, seen while the film
 // stands at its beginning.
 import { expect, test } from 'bun:test';
-import { covering } from '../src/lib/engine/cover';
+import { covering, Halves } from '../src/lib/engine/cover';
 import { useLocal } from './helpers/local';
 
 const { run } = useLocal('engine-cover');
@@ -35,8 +35,66 @@ test('a film may have a cover, and a broken one is refused', async () => {
 		});
 	await film('covered', cover);
 	expect((await run('engine.read', { id: 'covered' })).data).toMatchObject({ cover });
+	const { lines, ...right } = cover;
+	const two = { ...cover, beside: { ...right, lines, cut: [0.6, 0.4] } };
+	await film('covered-two', two);
+	expect((await run('engine.read', { id: 'covered-two' })).data).toMatchObject({ cover: two });
+	const wrong = { ...cover, beside: { ...right, lines, cut: [0.6, 4] } };
+	await expect(film('covered-d', wrong)).rejects.toThrow('cover.beside.cut');
 	await expect(film('covered-b', { ...cover, eye: [1] })).rejects.toThrow('cover.eye');
 	await expect(
 		film('covered-c', { ...cover, lines: [[{ text: 'a', size: 6, color: 'red' }]] })
 	).rejects.toThrow('cover.lines');
+});
+
+const plate = () => ({
+	took: 0,
+	shown: 0,
+	take() {
+		this.took++;
+	},
+	show() {
+		this.shown++;
+	}
+});
+const seen = (width: number) => ({ width, height: width / 2 });
+
+test('a cover of two moments: the left one is drawn first and kept, then the right one stays', () => {
+	const two = { ...cover, beside: { ...cover, from: 90.5, cut: [0.6, 0.4] as [number, number] } };
+	const [halves, on] = [new Halves(), plate()];
+	// Nowhere to keep the left one yet: the right one is all there is.
+	expect(halves.next(two, 'a').second).toBe(90.5);
+	halves.holds(on);
+	const left = halves.next(two, 'a');
+	expect(left.second).toBe(72.35);
+	halves.drawn(seen(100), left);
+	expect([on.took, on.shown]).toEqual([1, 0]);
+	const right = halves.next(two, 'a');
+	expect(right.second).toBe(90.5);
+	halves.drawn(seen(100), right);
+	expect([on.took, on.shown]).toEqual([1, 1]);
+	expect(halves.next(two, 'a')).toBe(right);
+	// The film's own pictures are none of its business.
+	halves.drawn(seen(100), { second: 1, camera: [] });
+	expect(halves.next(two, 'a')).toBe(right);
+	// Another size, another version, another place to keep it: the left one is drawn anew.
+	halves.drawn(seen(200), right);
+	expect(halves.next(two, 'a').second).toBe(72.35);
+	halves.drawn(seen(200), halves.next(two, 'a'));
+	expect(halves.next(two, 'b').second).toBe(72.35);
+	halves.drawn(seen(200), halves.next(two, 'b'));
+	expect(halves.next(two, 'b').second).toBe(90.5);
+	halves.forget();
+	expect(halves.next(two, 'b').second).toBe(72.35);
+	halves.drawn(seen(200), halves.next(two, 'b'));
+	halves.holds(plate());
+	expect(halves.next(two, 'b').second).toBe(72.35);
+});
+
+test('a cover of one moment is that moment, always', () => {
+	const [halves, on] = [new Halves(), plate()];
+	halves.holds(on);
+	halves.drawn(seen(100), halves.next(cover, 'a'));
+	expect(halves.next(cover, 'a')).toEqual(covering(cover));
+	expect(on.took).toBe(0);
 });

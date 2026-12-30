@@ -7,12 +7,14 @@
 	import Chips from './Chips.svelte';
 	import Code from './Code.svelte';
 	import VersionAside from './VersionAside.svelte';
+	import type { Shape } from './shape';
 	import { docsOf, type Viewed } from './viewed.svelte';
 	import type { Whole } from './whole.svelte';
 
 	let {
 		kind,
 		heading,
+		shape,
 		viewed,
 		whole,
 		picture,
@@ -22,6 +24,8 @@
 		/** Offers all of this kind; without one, the app itself says what is in view. */
 		kind?: DocKind;
 		heading: string;
+		/** A film's; without one the pictures take the room there is. */
+		shape?: Shape;
 		viewed: Viewed;
 		/** What can fill the screen with its pictures and what stands under them. */
 		whole?: Whole;
@@ -69,7 +73,12 @@
 			/>
 		{/if}
 		<div class="stage" class:whole={whole?.on} class:quiet={whole?.quiet} {@attach whole?.holds}>
-			<div class="pictures" class:two={!!viewed.against} class:film={kind === 'timeline'}>
+			<div
+				class="pictures"
+				class:two={!!viewed.against}
+				class:film={shape}
+				class:tall={shape === '9:16'}
+			>
 				{@render picture(viewed.manifest, tags?.here)}
 				{#if viewed.beside}
 					{@render picture(viewed.beside, tags?.there)}
@@ -80,7 +89,7 @@
 			{/if}
 		</div>
 		{#if viewed.doc}
-			<Code doc={viewed.doc} open={!kind} />
+			<Code doc={viewed.doc} open={!kind && !shape} />
 		{/if}
 	{:else if !docs.error && !viewed.error}
 		<p class="empty" role="status">Loading…</p>
@@ -108,9 +117,18 @@
 		height: auto;
 		--picture: 16 / 9;
 	}
+	/* An upright one is as high as the page can show at once. */
+	.tall {
+		--picture: 9 / 16;
+		grid-template-columns: min(100%, 72dvh * 9 / 16);
+		justify-content: center;
+	}
 	@media (min-width: 700px) {
 		.two {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+		.tall.two {
+			grid-template-columns: repeat(2, minmax(0, 72dvh * 9 / 16));
 		}
 	}
 	/* Over everything, with the picture as large as its shape lets it be. */
@@ -126,6 +144,9 @@
 			--covered: calc(max(var(--space-3), env(safe-area-inset-bottom)) + 4rem);
 		}
 	}
+	.whole:not(.quiet) .tall {
+		--covered: calc(max(var(--space-3), env(safe-area-inset-bottom)) + 4rem);
+	}
 	.whole .pictures {
 		height: 100%;
 		align-content: center;
@@ -136,6 +157,9 @@
 	}
 	.whole .film:not(.two) {
 		grid-template-columns: min(100%, 100dvh * 16 / 9);
+	}
+	.whole .tall:not(.two) {
+		grid-template-columns: min(100%, 100dvh * 9 / 16);
 	}
 	.whole :global(figure) {
 		border-radius: 0;

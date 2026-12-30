@@ -78,6 +78,21 @@ const clip = z.object({
 	out: n.min(0).optional()
 });
 
+const part = n.min(0).max(1);
+/** A still moment of a film's world with words over it. */
+const still = {
+	...{ from: n.min(0), eye: point, look: point, fov: n, light: light.optional() },
+	/** Line by line, each word or two as large as it says: hundredths of the picture's width. */
+	lines: z.array(
+		z.array(
+			z.object({
+				...{ text: z.string().max(80), size: n.min(1).max(30) },
+				color: z.string().regex(/^#[0-9a-f]{6}$/)
+			})
+		)
+	)
+};
+
 const KINDS = {
 	/** grow makes parts once, step places them for a moment in time, shade is a surface in WGSL, gate
 	 * says what is wrong with a run (trace.ts), look is the light and the passes that make the picture,
@@ -143,19 +158,17 @@ const KINDS = {
 	}),
 	timeline: z.object({
 		world: link,
+		/** Which shelf of Timelines it is on, and the shape of its picture: longform and 16:9 if it
+		 * does not say. */
+		form: z.enum(['longform', 'short']).optional(),
+		shape: z.enum(['16:9', '9:16']).optional(),
 		/** What it shows while it stands at its beginning: a still moment of its world, and words. */
 		cover: z
 			.object({
-				...{ from: n.min(0), eye: point, look: point, fov: n, light: light.optional() },
-				/** Line by line, each word or two as large as it says: hundredths of the picture's width. */
-				lines: z.array(
-					z.array(
-						z.object({
-							...{ text: z.string().max(80), size: n.min(1).max(30) },
-							color: z.string().regex(/^#[0-9a-f]{6}$/)
-						})
-					)
-				)
+				...still,
+				/** A second moment at the right of a cut, which goes from one share of the picture's width at
+				 * its top to another at its foot. */
+				beside: z.object({ ...still, cut: z.tuple([part, part]) }).optional()
 			})
 			.optional(),
 		/** Who thinks or speaks in it, each in a colour of their own. */

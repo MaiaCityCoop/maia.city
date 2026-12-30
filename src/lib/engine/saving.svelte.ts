@@ -97,7 +97,11 @@ export class Saving {
 	file = $state<{ url: string; name: string } | null>(null);
 	#clock: Clock;
 	#stopping: AbortController | null = null;
-	readonly #saving = action((m: Manifest, cut: Timetable, form: Form) => this.#save(m, cut, form));
+	readonly #saving = action(async (m: Manifest, cut: Timetable) => {
+		const form = await formOf(dataOf<FilmData>(m.docs[m.root]).shape);
+		if (!form) throw new Error('This browser cannot save a film of this shape');
+		return this.#save(m, cut, form);
+	});
 	readonly error = $derived(this.#saving.error);
 
 	constructor(clock: Clock) {
@@ -119,7 +123,7 @@ export class Saving {
 		// One picture at a time gets the GPU: the film in view stands.
 		this.#clock.playing = false;
 		this.#forget();
-		void this.#saving.run(m, cut, this.form);
+		void this.#saving.run(m, cut);
 	}
 	stop() {
 		this.#stopping?.abort();
