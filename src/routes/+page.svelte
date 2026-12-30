@@ -210,8 +210,8 @@
 						<Playground />
 					{/await}
 				{:else if view === 'assets'}
-					{#await import('#lib/engine/AssetLibrary.svelte') then { default: AssetLibrary }}
-						<AssetLibrary />
+					{#await import('#lib/engine/Library.svelte') then { default: Library }}
+						<Library />
 					{/await}
 				{:else if view === 'timelines'}
 					{#await import('#lib/engine/TimelineViewer.svelte') then { default: TimelineViewer }}

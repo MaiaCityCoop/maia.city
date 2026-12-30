@@ -10,6 +10,8 @@
 		count?: number;
 		on: boolean;
 		pick: () => void;
+		/** What can be chosen within it, listed under it. */
+		inside?: NavItem[];
 	};
 	let { heading, items }: { heading: string; items: NavItem[] } = $props();
 	const pick = (i: NavItem) => {
@@ -18,9 +20,11 @@
 	};
 </script>
 
-<AsideSection {heading} tag="nav" kind="aside-nav">
+<AsideSection {heading} tag="nav" kind="aside-nav"> {@render rows(items)} </AsideSection>
+
+{#snippet rows(all: NavItem[])}
 	<ul class="list">
-		{#each items as i (i.key)}
+		{#each all as i (i.key)}
 			<li>
 				<button
 					type="button"
@@ -34,15 +38,24 @@
 						<small>{i.count}</small>
 					{/if}
 				</button>
+				{#if i.inside?.length}
+					{@render rows(i.inside)}
+				{/if}
 			</li>
 		{/each}
 	</ul>
-</AsideSection>
+{/snippet}
 
 <style>
 	ul {
 		display: grid;
 		gap: 0.15rem;
+	}
+	ul ul {
+		margin: 0.15rem 0 0.4rem 0.7rem;
+		padding-left: 0.4rem;
+		border-left: 1px solid var(--sand-2);
+		font-size: var(--text-sm);
 	}
 	button {
 		width: 100%;

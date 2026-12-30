@@ -24,6 +24,8 @@ export type AssetData = {
 	seed: number;
 	params: Record<string, number>;
 	materials: Record<string, MaterialData>;
+	/** What it is shown in when it stands alone. */
+	look?: MaterialData;
 };
 export type StepData = {
 	id: string;
@@ -56,6 +58,13 @@ export function linked(m: Manifest, link: Link): Loaded {
 	const doc = m.docs[linkKey(link)];
 	if (!doc) throw new Error(`${link.doc} at ${link.at} is not in this version`);
 	return doc;
+}
+
+/** How a manifest names one of its documents. */
+export function linkOf(m: Manifest, doc: Loaded): Link {
+	const key = Object.entries(m.docs).find(([, d]) => d === doc)?.[0];
+	if (!key) throw new Error(`${doc.title} is not in this version`);
+	return { doc: doc.id, at: key.slice(linkKey({ doc: doc.id, at: '' }).length) };
 }
 
 /** Every setting a program names, with the asset's own where it has one. */
@@ -93,13 +102,17 @@ export function boxOf(corners: Float32Array): Box {
 	return box;
 }
 
+/** Wider than this to each side, a part is no piece to put on a table. */
+const LARGE = 4;
 /** Parts beside each other on the floor, each as wide as it is; answers where, and how wide the
- * row is and how high. */
+ * row is and how high. What is large (a hall, a meadow) stands as it grew, all round one middle. */
 export function row(boxes: readonly Box[]) {
 	const GAP = 0.12;
 	const width = boxes.reduce((n, b) => n + b.wide * 2 + GAP, -GAP);
 	let x = -width / 2;
+	const large = boxes.some((b) => b.wide > LARGE);
 	const places = boxes.map((b) => {
+		if (large) return [0, 0, 0];
 		const at = [x + b.wide, -b.low, 0];
 		x += b.wide * 2 + GAP;
 		return at;
@@ -107,6 +120,7 @@ export function row(boxes: readonly Box[]) {
 	const deep = Math.max(...boxes.map((b) => b.wide * 2));
 	return {
 		places,
+		large,
 		width: Math.max(width, deep),
 		height: Math.max(...boxes.map((b) => b.top - b.low))
 	};

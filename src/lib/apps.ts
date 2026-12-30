@@ -61,10 +61,10 @@ export const APPS: readonly App[] = [
 	},
 	{
 		view: 'assets',
-		title: 'Asset library',
+		title: 'Library',
 		icon: 'cube',
 		group: 'Worlds',
-		line: 'What worlds are made of: shape, settings, code.',
+		line: 'All that worlds are made of, shelf by shelf.',
 		size: 'wide',
 		who: 'admin'
 	},

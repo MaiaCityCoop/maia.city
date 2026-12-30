@@ -38,7 +38,7 @@ export const engineRunOps = [
 		name: 'engine.report',
 		kind: 'mutation',
 		description:
-			'How a run of a document went on this device, as a trace. The Playground, the Asset library and the Timeline viewer send it by themselves.',
+			'How a run of a document went on this device, as a trace. The Playground, the Library and the Timeline viewer send it by themselves.',
 		input: z.object({ id, trace: TRACE }),
 		run: async (ctx, { id: doc, trace }) => {
 			if (!trace.docs[doc]) throw new OpError(400, 'bad_input: the trace does not name it');

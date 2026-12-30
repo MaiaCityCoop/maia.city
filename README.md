@@ -84,7 +84,7 @@ against Neon right after `next` is deployed.
 
 Programs, assets, worlds and films are documents in the environment's own database, not files in
 git: each is one Loro graph with branches (`main` first), versions, comparisons and merges. Agents
-write them through the `engine.*` operations; the Playground, the Asset library and the Timeline
+write them through the `engine.*` operations; the Playground, the Library and the Timeline
 viewer only show them.
 
 - `engine/kernel`: the one trusted part, Rust on wgpu. It draws shapes, surfaces and places in a

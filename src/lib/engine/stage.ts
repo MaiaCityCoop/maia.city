@@ -7,6 +7,7 @@ import { type LightNow, litBy } from './light';
 import { Flight, memory, Pace, pixels, type Size } from './pace';
 import { PLACE } from './program';
 import { Programs, wasmOf } from './programs';
+import { ball, slab } from './sample';
 import * as s from './scene';
 import type { Picture } from './trace';
 
@@ -190,16 +191,35 @@ export class Stage {
 		this.#built = { still: new Float32Array(still), steps, lit: { sun, sky, floor } };
 	}
 
-	/** One asset alone: the parts named, side by side; answers how wide and high they stand. */
-	async lay(m: Manifest, asset: Loaded, names: readonly string[]) {
+	/** One surface alone, on a ball and a slab; answers how wide and high they stand. */
+	surface(m: Manifest, shader: Loaded) {
 		this.#looks(m);
-		const parts = await this.#asset(m, asset.id, asset);
-		const chosen = names.map((name) => parts[name]).filter((p) => p !== undefined);
-		const { places, width, height } = s.row(chosen.map((p) => p.box));
-		const still = chosen.flatMap((p, i) => s.standing(p.part, p.material, places[i]));
+		const material = this.#surface(m, 'sample', { shader: s.linkOf(m, shader), params: {} });
+		const parts = { ball: ball(), slab: slab() };
+		const still = Object.entries(parts).flatMap(([name, { corners, faces }], i) => {
+			const part = this.#numbers.parts.of(`sample ${name}`);
+			this.#ask((k) => k.part(part, corners, faces));
+			this.#triangles.set(part, faces.length / 3);
+			return s.standing(part, material, [i ? 0.75 : -0.75, i ? 0 : 0.5, 0]);
+		});
 		const floor = this.#material('floor', s.PLAIN_FLOOR);
 		this.#built = { still: new Float32Array(still), steps: [], lit: { ...s.STUDIO, floor } };
-		return { width, height };
+		return { width: 3.2, height: 1, large: false };
+	}
+
+	/** One asset alone: the parts named, side by side; answers how wide and high they stand. */
+	async lay(m: Manifest, asset: Loaded, names: readonly string[], most: number) {
+		this.#looks(m, s.dataOf<s.AssetData>(asset).look);
+		const parts = await this.#asset(m, asset.id, asset);
+		let chosen = names.map((name) => parts[name]).filter((p) => p !== undefined);
+		// Of small things only the first few, of a large one all of it.
+		if (!s.row(chosen.map((p) => p.box)).large || chosen.length === 1)
+			chosen = chosen.slice(0, most);
+		const { places, width, height, large } = s.row(chosen.map((p) => p.box));
+		const still = chosen.flatMap((p, i) => s.standing(p.part, p.material, places[i], large));
+		const floor = this.#material('floor', s.PLAIN_FLOOR);
+		this.#built = { still: new Float32Array(still), steps: [], lit: { ...s.STUDIO, floor } };
+		return { width, height, large };
 	}
 
 	/** Where a program has everything at one of its ticks, sixty of which are a second. */

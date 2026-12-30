@@ -3,7 +3,7 @@
 	// versions at the right, one or two pictures of it, and an environment with nothing in it yet.
 	import { untrack, type Snippet } from 'svelte';
 	import type { DocKind, Manifest } from '../../../api/shared';
-	import { useShell } from '../shell/slots.svelte';
+	import { type Slots, useShell } from '../shell/slots.svelte';
 	import Chips from './Chips.svelte';
 	import Code from './Code.svelte';
 	import VersionAside from './VersionAside.svelte';
@@ -16,9 +16,11 @@
 		viewed,
 		whole,
 		picture,
-		children
+		children,
+		around
 	}: {
-		kind: DocKind;
+		/** Offers all of this kind; without one, the app itself says what is in view. */
+		kind?: DocKind;
 		heading: string;
 		viewed: Viewed;
 		/** What can fill the screen with its pictures and what stands under them. */
@@ -27,12 +29,14 @@
 		picture: Snippet<[Manifest, string | undefined]>;
 		/** What stands under the picture. */
 		children?: Snippet;
+		/** What the app puts round it: its title, the way back, a list at the left. */
+		around?: Omit<Slots, 'right'>;
 	} = $props();
 
 	const docs = docsOf();
 	const mine = $derived((docs.value ?? []).filter((d) => d.kind === kind));
 	$effect(() => {
-		const first = mine[0]?.id;
+		const first = kind && mine[0]?.id;
 		if (first && !untrack(() => viewed.root)) viewed.open(first);
 	});
 	const tags = $derived.by(() => {
@@ -43,14 +47,14 @@
 		return { here: here.includes('@') ? 'the version in view' : here, there: name(against.at) };
 	});
 
-	useShell(() => ({ right: viewed.manifest ? versions : undefined }));
+	useShell(() => ({ ...around, right: viewed.manifest ? versions : undefined }));
 </script>
 
 <section class="engine" aria-label={heading} aria-busy={docs.loading}>
 	{#if docs.error ?? viewed.error}
 		<p class="error" role="alert">{docs.error ?? viewed.error}</p>
 	{/if}
-	{#if docs.value && !mine.length}
+	{#if kind && docs.value && !mine.length}
 		<p class="empty">Nothing is here yet. Agents publish it through the MCP server.</p>
 	{:else if viewed.manifest}
 		{#if mine.length > 1}
@@ -76,7 +80,7 @@
 			{/if}
 		</div>
 		{#if viewed.doc}
-			<Code doc={viewed.doc} open={kind === 'asset'} />
+			<Code doc={viewed.doc} open={!kind} />
 		{/if}
 	{:else if !docs.error && !viewed.error}
 		<p class="empty" role="status">Loading…</p>
