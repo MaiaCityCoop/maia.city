@@ -11,6 +11,7 @@ import {
 	between,
 	boxOf,
 	dataOf,
+	eachOnce,
 	rebased,
 	row,
 	standing,
@@ -340,4 +341,17 @@ test('a trace says what its loading was made of, and only where that is known', 
 	const trace = recorder.take(about);
 	expect(trace.loading).toEqual({ grown: 400.12, kernel: 300 });
 	expect(TRACE.parse(trace).loading).toEqual(trace.loading);
+});
+
+test('the picture nobody sees has every part and every material a world will ever show', () => {
+	const places = eachOnce([
+		{ parts: [1, 2, 3, undefined], materials: [10, 11] },
+		{ parts: [4], materials: [12, undefined, 13] },
+		{ parts: [], materials: [14] }
+	]);
+	expect(places.length).toBe(5 * 12);
+	const at = (n: number) => [0, 1, 2, 3, 4].map((i) => places[i * 12 + n]);
+	expect(at(0)).toEqual([1, 2, 3, 4, 4]);
+	expect(at(1)).toEqual([10, 11, 10, 12, 13]);
+	expect(at(9)).toEqual([1, 1, 1, 1, 1]);
 });

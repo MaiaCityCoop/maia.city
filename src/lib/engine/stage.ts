@@ -68,7 +68,7 @@ export class Stage implements Screen<Moved> {
 	/** The look's settings as the world has them, and as the kernel has them. */
 	#look = { own: {} as Record<string, number>, sent: '' };
 	#passes: string[] = [];
-	loading = { grown: 0, kernel: 0 };
+	loading = { grown: 0, kernel: 0, first: 0 };
 	/** Why the kernel broke. After that it answers nothing sensible, so this is said instead. */
 	#broken: Error | null = null;
 
@@ -189,7 +189,7 @@ export class Stage implements Screen<Moved> {
 
 	/** Makes everything this world needs; what was there before stays until all of it is. */
 	async show(m: Manifest, world: s.WorldData) {
-		this.loading = { grown: 0, kernel: 0 };
+		this.loading = { grown: 0, kernel: 0, first: 0 };
 		this.#looks(m, world.look);
 		await this.#ahead(m, world);
 		const still: number[] = [];
@@ -227,7 +227,20 @@ export class Stage implements Screen<Moved> {
 		}
 		const { sun, sky } = world;
 		const floor = this.#surface(m, 'floor', world.floor);
-		this.#built = { still: new Float32Array(still), steps, lit: { sun, sky, floor } };
+		const lit = { sun, sky, floor };
+		if (!this.#built) await this.#first(lit, [...still, ...s.eachOnce(steps.map((p) => p.seen))]);
+		this.#built = { still: new Float32Array(still), steps, lit };
+	}
+
+	/** One small picture of all there is, from so far off that nothing is left out, while the page still
+	 * says that it is loading. Without it a film stops where something comes in for the first time. */
+	async #first(lit: Lit, places: number[]) {
+		const began = performance.now();
+		this.#light(lit);
+		const camera = new Float32Array([...[0, 170, 190], ...[0, 0, 0], ...[90, 1, 0]]);
+		this.#ask((k) => k.draw(320, 180, camera, new Float32Array(places), 0));
+		await this.#finished();
+		this.loading.first = performance.now() - began;
 	}
 
 	/** One surface alone, on a ball and a slab; answers how wide and high they stand. */
