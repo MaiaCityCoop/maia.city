@@ -63,6 +63,17 @@ type Nomination = {
 	email: string | null;
 };
 
+/** Mends what we put there ourselves and nobody has changed since; answers whether it did. */
+export async function mend({ db, user }: OpContext, id: string, i: z.output<typeof listed>) {
+	const [row] = await db.query(
+		`UPDATE nomination SET startup = $3, founders = $4, country = $5, line = $6, site = $7,
+		   note = $8, summary = $9, categories = $10, stage = $11, kind = $12, topics = $13
+		 WHERE id = $1 AND user_id = $2 AND updated_at = created_at RETURNING id`,
+		[id, user.id, ...FIELDS.map((k) => i[k] ?? null)]
+	);
+	return !!row;
+}
+
 /** What somebody we put on the list ourselves comes with. */
 export const listed = z
 	.object({
