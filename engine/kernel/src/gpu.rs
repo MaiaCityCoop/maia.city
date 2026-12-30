@@ -145,7 +145,9 @@ impl Gpu {
     }
 
     pub fn part(&mut self, id: u32, corners: &[f32], faces: &[u32]) -> Result<(), String> {
-        self.parts.insert(id, shape(&self.device, corners, faces)?);
+        if let Some(before) = self.parts.insert(id, shape(&self.device, corners, faces)?) {
+            before.end();
+        }
         Ok(())
     }
 
@@ -279,6 +281,8 @@ impl Gpu {
         self.look.draw(&mut encoder, &view, level, &self.clock);
         self.clock.end(&mut encoder);
         self.queue.submit([encoder.finish()]);
+        // A browser frees what is dropped only when it likes, and that is too late at 60 a second.
+        given.destroy();
         self.clock.ask();
         self.queue.present(frame);
         Ok(())

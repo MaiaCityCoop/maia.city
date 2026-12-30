@@ -15,6 +15,14 @@ pub struct Shape {
     pub reach: f32,
 }
 
+impl Shape {
+    /** Its memory is free at once, and not when the browser gets round to it. */
+    pub fn end(self) {
+        self.corners.destroy();
+        self.faces.destroy();
+    }
+}
+
 pub fn shape(device: &wgpu::Device, corners: &[f32], faces: &[u32]) -> Result<Shape, String> {
     let reach = shape::reach(corners, faces)?;
     let front = faces.len() as u32;
