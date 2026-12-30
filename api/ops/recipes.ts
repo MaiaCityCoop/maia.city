@@ -67,7 +67,7 @@ export const fromRun = (ctx: OpContext, run: string, files: File[]) =>
 	);
 
 /** Every file a film names, by hash, with the places that name it. */
-function mediaOf(data: unknown, path = '', found = new Map<string, string[]>()) {
+export function mediaOf(data: unknown, path = '', found = new Map<string, string[]>()) {
 	if (typeof data === 'string') {
 		if (HASH.test(data)) found.set(data, [...(found.get(data) ?? []), path]);
 	} else if (data && typeof data === 'object')
@@ -92,7 +92,13 @@ export async function withRecipes(q: Q, now: unknown, before?: unknown) {
 		throw new OpError(400, `bad_input: ${bare.hash} has no recipe: engine.recipe_add says how`);
 }
 
-type Recipe = { hash: string; how: string | null; from: string[]; model: string | null };
+type Recipe = {
+	hash: string;
+	how: string | null;
+	from: string[];
+	model: string | null;
+	input: unknown;
+};
 /** The recipes of these files and of all they were made from, theirs first. */
 const RECIPES = `WITH RECURSIVE part (hash) AS (
 	  SELECT unnest($1::text[])
@@ -107,6 +113,9 @@ const RECIPES = `WITH RECURSIVE part (hash) AS (
 	FROM part p JOIN recipe r ON r.hash = p.hash JOIN blob b ON b.hash = r.hash
 	  LEFT JOIN fal_run f ON f.id = r.run
 	ORDER BY array_position($1, r.hash), r.created_at, r.hash`;
+
+export const recipesOf = (ctx: OpContext, hashes: string[]) =>
+	ctx.db.query<Recipe>(RECIPES, [hashes]);
 
 export const recipeOps = [
 	defineOp({
@@ -126,7 +135,7 @@ export const recipeOps = [
 			const doc = id && (await readDoc(ctx, id));
 			const data = doc && v.contentAt(doc.graph, versionAt(doc, at)).data;
 			const named = data ? mediaOf(data) : new Map([[hash!, [] as string[]]]);
-			const all = await ctx.db.query<Recipe>(RECIPES, [[...named.keys()]]);
+			const all = await recipesOf(ctx, [...named.keys()]);
 			const have = new Set(all.map((r) => r.hash));
 			return {
 				recipes: all.map((r) => ({ ...r, used: named.get(r.hash) ?? [] })),

@@ -23,9 +23,8 @@
 		<Button variant="primary" onclick={() => auth.run()} disabled={auth.busy}>
 			Sign in with this device
 		</Button>
-		<p class="text-md">
-			New here? <a href={`${resolve('/')}?v=nominate`}>Nominate a startup</a> and you are in.
-		</p>
+		<p>New here? It takes a name and your email.</p>
+		<Button href={`${resolve('/')}?v=nominate`}>Create an account</Button>
 	{/if}
 	{#if auth.error}
 		<p class="error" role="alert">{auth.error}</p>
@@ -37,9 +36,6 @@
 		display: grid;
 		justify-items: start;
 		gap: var(--space-4);
-	}
-	a {
-		text-decoration-color: currentColor;
 	}
 	h2,
 	p {

@@ -19,6 +19,9 @@ export const LIVE_REALTIME_URL =
 export const NEXT_API_URL =
 	'https://br-wild-fog-bhxug8xx-api.compute.c-10.eu-central-1.aws.neon.tech';
 
+/** Where next keeps its files: live takes a finished film over from there (engine.unpack). */
+export const NEXT_FILES_HOST = 'br-wild-fog-bhxug8xx.storage.c-10.eu-central-1.aws.neon.tech';
+
 export const NEXT_REALTIME_URL =
 	'wss://ep-raspy-forest-bhyc2zzt.rt.c-10.eu-central-1.aws.neon.tech';
 
