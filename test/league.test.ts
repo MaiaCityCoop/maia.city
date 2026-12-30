@@ -35,6 +35,9 @@ test('a startup checks up to three categories, and may take one off again', () =
 test('every founder has a page, likes for each platform and up to three categories', () => {
 	for (const f of FOUNDERS) {
 		expect(founderOf(f.id)).toBe(f);
+		// The board says what they made, and does not repeat the cover's title.
+		expect(f.what.split(' ').length).toBeLessThanOrEqual(12);
+		expect(f.what).not.toContain(f.title);
 		expect(f.likes).toHaveLength(PLATFORMS.length);
 		expect(f.categories.length).toBeLessThanOrEqual(MOST);
 		for (const c of f.categories) expect(CATEGORIES[c]).toBeTruthy();

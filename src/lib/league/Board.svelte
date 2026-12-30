@@ -19,9 +19,12 @@
 					<span class="who">
 						<strong class="text-lg">{founder.short}</strong>
 						<span class="text-sm">{founder.startup}, {founder.country}</span>
-						<span class="groove"><span style:width="{share * 100}%"></span></span>
 					</span>
 					<span class="votes text-lg">{count(votes)}</span>
+					<span class="about text-sm">
+						<span>{founder.what}</span>
+						<span class="groove"><span style:width="{share * 100}%"></span></span>
+					</span>
 				</a>
 			</li>
 		{/each}
@@ -59,10 +62,12 @@
 	}
 	.entry {
 		flex: 1;
-		display: flex;
+		min-width: 0;
+		display: grid;
+		grid-template: 'cover who votes' 'cover about about' / auto 1fr auto;
 		align-items: center;
-		gap: var(--space-4);
-		padding: var(--space-2) var(--space-4) var(--space-2) var(--space-2);
+		gap: var(--space-2) var(--space-4);
+		padding: var(--space-3) var(--space-4) var(--space-3) var(--space-3);
 		border-radius: var(--radius);
 		background: color-mix(in srgb, var(--paper) 25%, transparent);
 		text-decoration: none;
@@ -81,17 +86,23 @@
 		background: color-mix(in srgb, var(--warm) 95%, transparent);
 	}
 	img {
-		width: 3rem;
-		height: 4rem;
+		grid-area: cover;
+		align-self: start;
+		width: 4rem;
+		aspect-ratio: 3 / 4;
 		object-fit: cover;
 	}
-	.who {
-		flex: 1;
+	.who,
+	.about {
 		min-width: 0;
 		display: grid;
 		gap: var(--space-1);
 	}
+	.about {
+		grid-area: about;
+	}
 	.groove {
+		margin-top: var(--space-1);
 		height: 5px;
 		border-radius: var(--radius-pill);
 		background: color-mix(in srgb, var(--ink) 16%, transparent);
@@ -106,7 +117,21 @@
 		background: var(--paper);
 	}
 	.votes {
+		grid-area: votes;
 		font-weight: 700;
 		font-variant-numeric: tabular-nums;
+	}
+	/* On a phone the words get the whole width, below the picture. */
+	@media (max-width: 40rem) {
+		li {
+			gap: var(--space-2);
+		}
+		.entry {
+			grid-template: 'cover who votes' 'about about about' / auto 1fr auto;
+			column-gap: var(--space-3);
+		}
+		img {
+			width: 3rem;
+		}
 	}
 </style>
