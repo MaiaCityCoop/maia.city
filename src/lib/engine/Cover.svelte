@@ -103,7 +103,7 @@
 		font-family: var(--heading);
 		font-weight: 800;
 		line-height: 0.92;
-		letter-spacing: -0.03em;
+		letter-spacing: var(--tracking-tight);
 		text-shadow:
 			0 0.3cqw 2.4cqw color-mix(in srgb, black 70%, transparent),
 			0 0.15cqw 0.5cqw color-mix(in srgb, black 65%, transparent);

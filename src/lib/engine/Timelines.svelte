@@ -9,6 +9,7 @@
 	import TimelineViewer from './TimelineViewer.svelte';
 	import { docsOf } from './viewed.svelte';
 
+	type Film = Omit<Content, 'data'> & { data: FilmData };
 	const docs = docsOf('timeline');
 	/** A version never changes, so each is read once. */
 	const read = new Map<string, Promise<FilmData>>();
@@ -16,7 +17,7 @@
 		const at = refs.find((r) => r.name === MAIN)?.version ?? MAIN;
 		const known = read.get(`${id}@${at}`);
 		if (known) return known;
-		const asked = op<Content>('engine.read', { id, at }).then((c) => c.data as unknown as FilmData);
+		const asked = op<Film>('engine.read', { id, at }).then((c) => c.data);
 		read.set(`${id}@${at}`, asked);
 		// What failed is asked for again with the next look.
 		asked.catch(() => read.delete(`${id}@${at}`));
@@ -119,7 +120,7 @@
 		overflow-wrap: anywhere;
 	}
 	.tall > span {
-		font-size: 19cqw;
+		font: 800 19cqw / 1.05 var(--heading);
 	}
 	.title {
 		font-family: var(--heading);
