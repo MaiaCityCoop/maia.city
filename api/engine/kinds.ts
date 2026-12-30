@@ -177,6 +177,17 @@ const KINDS = {
 		cover: z
 			.object({
 				...still,
+				/** Somebody cut out of a picture, who stands at its foot before all else: where their middle is,
+				 * and how high they are, shares of the cover's width and height. */
+				cutout: z
+					.object({
+						picture: z
+							.string()
+							.regex(/^[0-9a-f]{64}$/, 'the hash of a kept picture (engine.picture)'),
+						title: z.string().min(1).max(200),
+						...{ at: part.default(0.5), high: n.min(0.1).max(1) }
+					})
+					.optional(),
 				/** A second moment at the right of a cut, which goes from one share of the picture's width at
 				 * its top to another at its foot. */
 				beside: z.object({ ...still, cut: z.tuple([part, part]) }).optional()

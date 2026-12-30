@@ -103,6 +103,8 @@ viewer only show them.
 - The words over a film (subtitles, titles, credits) come from programs of type `say`: they read the
   film's voices, shots and lines and answer texts with a place, a size and a colour. The page draws
   them as plain text over the picture; the lines themselves are the film's (`shots[].lines`).
+- A film's cover may have somebody cut out of a picture standing before it (`cover.cutout`):
+  `engine.picture` takes the picture into our storage as `engine.sound` does a sound.
 - What sounds in a film is the film's too (`sounds`: voice, music or effect). `engine.sound`
   takes a finished sound from its public link on fal.media into our storage; the film names it by its
   hash. While something sounds, the picture keeps up with it and never the other way round.

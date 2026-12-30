@@ -2,6 +2,7 @@
 	// The words on a film's cover. On a cover of one moment they leave the right half to the picture;
 	// of two, each moment has its own at its outer upper corner, and the left one lies here as it was
 	// drawn, up to the cut.
+	import { blobUrl } from '../blobs';
 	import type { CoverData, Halves, StillData } from './cover';
 
 	let { cover, halves }: { cover: CoverData; halves: Halves<HTMLCanvasElement> } = $props();
@@ -32,6 +33,14 @@
 		});
 		return () => halves.holds(null);
 	};
+	/** Without a connection the cover stands as it is, only without them. */
+	const face = $derived(cover.cutout && blobUrl(cover.cutout.picture).catch(() => null));
+	const standing =
+		({ at = 0.5, high }: NonNullable<CoverData['cutout']>) =>
+		(node: HTMLElement) => {
+			node.style.setProperty('left', `${at * 100}%`);
+			node.style.setProperty('height', `${high * 100}%`);
+		};
 </script>
 
 {#snippet words({ lines }: StillData)}
@@ -44,16 +53,33 @@
 	{/each}
 {/snippet}
 
+{#snippet somebody()}
+	{#if cover.cutout}
+		{#await face then src}
+			{#if src}
+				<img
+					{src}
+					crossorigin="anonymous"
+					alt={cover.cutout.title}
+					{@attach standing(cover.cutout)}
+				/>
+			{/if}
+		{/await}
+	{/if}
+{/snippet}
+
 {#if cover.beside}
 	<div class="over two">
 		<canvas {@attach plate} aria-hidden="true"></canvas>
 		<div class="cut" {@attach clipped(between)}></div>
 		<p>{@render words(cover)}</p>
 		<p class="right">{@render words(cover.beside)}</p>
+		{@render somebody()}
 	</div>
 {:else}
 	<div class="over one">
 		<p>{@render words(cover)}</p>
+		{@render somebody()}
 	</div>
 {/if}
 
@@ -111,6 +137,12 @@
 	.two .right {
 		left: auto;
 		right: 2.8cqw;
+	}
+	img {
+		position: absolute;
+		bottom: 0;
+		transform: translateX(-50%);
+		filter: drop-shadow(0 0 1.2cqw color-mix(in srgb, black 55%, transparent));
 	}
 	.line {
 		display: flex;

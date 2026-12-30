@@ -22,6 +22,12 @@ test('a video is taken from where it was made and kept as ours, and nothing else
 		await expect(elsewhere).rejects.toThrow('fal.media');
 		const guest = run('engine.video_add', { url: 'https://v3.fal.media/a' }, actors.traveler);
 		await expect(guest).rejects.toThrow('forbidden');
+		useNetwork(type('image/webp'));
+		const face = await run('engine.picture', { url: 'https://v3b.fal.media/files/b/a.webp' });
+		expect(face).toEqual({ picture: expect.stringMatching(/^[0-9a-f]{64}$/), size: 4 });
+		const drawing = { url: 'https://v3b.fal.media/files/b/a.svg' };
+		useNetwork(type('image/svg+xml'));
+		await expect(run('engine.picture', drawing)).rejects.toThrow('image/svg+xml is no picture');
 		useNetwork(type('audio/mpeg'));
 		const sound = run('engine.video_add', { url: 'https://v3.fal.media/files/a/beep.mp3' });
 		await expect(sound).rejects.toThrow('audio/mpeg is no video');
