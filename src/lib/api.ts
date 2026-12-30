@@ -104,6 +104,24 @@ function acceptSignIn(result: { error: { message?: string } | null }) {
 	refreshToken();
 }
 
+/** A new account: this device keeps its key, saved under the person's own name. */
+export async function signUpWithPasskey(name: string) {
+	acceptSignIn(
+		await authClient.passkey.addPasskey({ name: name.trim(), context: name, createSession: true })
+	);
+}
+
+/** Sends a code to the address somebody wants to add to their account. */
+export const sendEmailCode = (email: string) =>
+	authClient.emailOtp.requestEmailChange({ newEmail: email.trim() });
+
+/** With the code from the mail the address is theirs; the next token says so. */
+export async function confirmEmail(email: string, code: string) {
+	const res = await authClient.emailOtp.changeEmail({ newEmail: email.trim(), otp: code.trim() });
+	refreshToken();
+	return res;
+}
+
 export async function signInWithPasskey() {
 	acceptSignIn(await authClient.signIn.passkey());
 }

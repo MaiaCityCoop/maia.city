@@ -1,4 +1,4 @@
-import { APPS, EXCEPTIONS, type AppView } from './apps';
+import { APPS, EXCEPTIONS, PARKED, type AppView } from './apps';
 export type View = AppView | keyof typeof EXCEPTIONS;
 // Views renamed since; an old link names the old view and lands on the new one. Kept apart
 // from the views themselves so the page loads it without loading them.
@@ -36,7 +36,7 @@ export function readRoute(
 	}
 	return {
 		v:
-			APPS.some((app) => app.view === v) || Object.hasOwn(EXCEPTIONS, v)
+			!PARKED.includes(v) && (APPS.some((app) => app.view === v) || Object.hasOwn(EXCEPTIONS, v))
 				? v
 				: r
 					? 'artifacts'

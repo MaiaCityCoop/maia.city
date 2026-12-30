@@ -11,6 +11,7 @@ export type AppView =
 	| 'members'
 	| 'identities'
 	| 'membership'
+	| 'nominations'
 	| 'inbox'
 	| 'flows'
 	| 'playground'
@@ -133,6 +134,15 @@ export const APPS: readonly App[] = [
 		who: 'admin'
 	},
 	{
+		view: 'nominations',
+		title: 'Submissions',
+		icon: 'badge',
+		group: 'League',
+		line: 'Every startup nominated, and by whom.',
+		size: 'small',
+		who: 'admin'
+	},
+	{
 		view: 'membership',
 		title: 'Citizenship',
 		icon: 'badge',
@@ -143,9 +153,13 @@ export const APPS: readonly App[] = [
 	}
 ];
 
+/** Levels 3 to 5 (invitation, citizenship, village) wait for their own time (Samuel, 2026-12-30):
+ *  built, and shown nowhere. Taking a view off this list brings it back. */
+export const PARKED: readonly string[] = ['membership', 'game', 'journey'];
+
 /** The apps a person with this role may open, in the Dashboard's order. */
 export function appsFor(role: string | undefined): App[] {
-	return APPS.filter((a) => a.who === 'anyone' || role === 'admin');
+	return APPS.filter((a) => !PARKED.includes(a.view) && (a.who === 'anyone' || role === 'admin'));
 }
 
 /** The grid at each width: columns, and the smallest viewport width that gets them. The
@@ -169,6 +183,9 @@ export const EXCEPTIONS = {
 	home: 'Maia City',
 	game: 'Game',
 	journey: 'Journey',
+	// The way in: signing up, then nominating a startup, one question at a time.
+	nominate: 'Nominate',
+	signin: 'Sign in',
 	// Your own account, for everyone signed in; reached from the account menu.
 	profile: 'Profile'
 } as const;

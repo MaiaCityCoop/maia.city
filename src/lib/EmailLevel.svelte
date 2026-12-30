@@ -4,7 +4,7 @@
 	// change-email code round trip, on the same user. The only inputs outside sign-in, consent,
 	// Members and the chat: the no-inputs rule names this file (Samuel, 2026-12-08).
 	import { action } from './data.svelte';
-	import { authClient, refreshToken } from './api';
+	import { confirmEmail, sendEmailCode } from './api';
 
 	let { onVerified }: { onVerified: () => void } = $props();
 
@@ -23,17 +23,10 @@
 
 	const send = () =>
 		step.run(
-			() => authClient.emailOtp.requestEmailChange({ newEmail: email.trim() }),
+			() => sendEmailCode(email),
 			() => (sent = true)
 		);
-	const confirm = () =>
-		step.run(
-			() => authClient.emailOtp.changeEmail({ newEmail: email.trim(), otp: code.trim() }),
-			() => {
-				refreshToken();
-				onVerified();
-			}
-		);
+	const confirm = () => step.run(() => confirmEmail(email, code), onVerified);
 </script>
 
 <section class="level" aria-label="Add your email">

@@ -1,15 +1,21 @@
 <script lang="ts">
-	// What stays on top of every screen of the league, on glass.
+	// What stays on top of every screen a visitor sees, on glass.
 	import { resolve } from '$app/paths';
 	import Button from '../brand/Button.svelte';
 	import Logo from '../Logo.svelte';
+	import { rememberedMe } from '../session';
+
+	const known = !!rememberedMe();
 </script>
 
 <header class="glass">
-	<a class="home text-lg" href={resolve('league/')}><Logo size="2rem" />Solarpunk League</a>
+	<a class="home text-lg" href={resolve('/')}><Logo size="2rem" />Maia City</a>
 	<nav aria-label="League">
 		<a class="board text-md" href={`${resolve('league/')}#board`}>Leaderboard</a>
-		<Button small variant="primary" href={`${resolve('league/')}#nominate`}>Nominate</Button>
+		{#if !known}
+			<a class="text-md" href={`${resolve('/')}?v=signin`}>Sign in</a>
+		{/if}
+		<Button small variant="primary" href={`${resolve('/')}?v=nominate`}>Nominate</Button>
 	</nav>
 </header>
 

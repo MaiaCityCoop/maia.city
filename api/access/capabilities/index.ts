@@ -13,6 +13,7 @@ import fal from './fal.json';
 import game from './game.json';
 import identity from './identity.json';
 import job from './job.json';
+import league from './league.json';
 import maia from './maia.json';
 import mail from './mail.json';
 import mcp from './mcp.json';
@@ -36,6 +37,7 @@ export const AREAS: Record<string, Record<string, object>> = {
 	game,
 	identity,
 	job,
+	league,
 	maia,
 	mail,
 	mcp,

@@ -1,0 +1,10 @@
+{
+	"league.nominate": {
+		"description": "Nominate a startup for the Solarpunk League, with a verified email",
+		"groups": ["traveler"]
+	},
+	"league.nominations": {
+		"description": "Every nomination, and who sent it",
+		"groups": ["admin"]
+	}
+}

@@ -8,7 +8,7 @@ import { readRoute } from '../src/lib/views';
 import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { APPS, appsFor, EXCEPTIONS } from '../src/lib/apps';
+import { APPS, appsFor, EXCEPTIONS, PARKED } from '../src/lib/apps';
 
 const root = new URL('../', import.meta.url).pathname;
 const read = (path: string) => readFileSync(join(root, path), 'utf8');
@@ -23,7 +23,8 @@ function pageViews() {
 }
 test('app links, selections and fallback routes resolve through one registry', () => {
 	for (const v of [...APPS.map((a) => a.view), ...Object.keys(EXCEPTIONS)]) {
-		expect(v).toBe(readRoute('?v=' + v).v);
+		// Levels 3 to 5 are parked: their addresses lead home until they are taken off the list.
+		expect<string>(readRoute('?v=' + v).v, v).toBe(PARKED.includes(v) ? 'home' : v);
 		expect(pageViews()).toContain(v);
 	}
 	for (const v of ['toString', 'constructor', '__proto__', 'unknown'])
@@ -40,7 +41,8 @@ test('app links, selections and fallback routes resolve through one registry', (
 	expect(changes).toEqual(['?v=stories&c=x']);
 });
 /** Views that are not apps: apps.ts names them, the Dashboard itself, the citizens' game
- *  (reached from Citizenship), the onboarding journey (reached from the wait list) and your own
+ *  (reached from Citizenship), the journey to it (both parked), the way in (reached from the
+ *  league) and your own
  *  profile (reached from the account menu). One list, read here, not a copy. */
 const NOT_APPS: string[] = Object.keys(EXCEPTIONS);
 
@@ -74,9 +76,10 @@ test('every view the page routes to is an app in the registry, or a named except
 
 test('the Dashboard draws one card per app the person may open, for their role', () => {
 	const admin = appsFor('admin').map((a) => a.view);
-	expect(admin).toEqual(APPS.map((a) => a.view));
+	expect(PARKED).toEqual(['membership', 'game', 'journey']);
+	expect(admin).toEqual(APPS.map((a) => a.view).filter((v) => !PARKED.includes(v)));
 	const traveler = appsFor('traveler').map((a) => a.view);
-	expect(traveler).toEqual(['membership']);
+	expect(traveler).toEqual([]);
 	for (const v of ['members', 'artifacts', 'stories', 'inbox']) expect(traveler).not.toContain(v);
 	// The cards come from the registry, never a hand-kept list.
 	const dash = read('src/lib/Dashboard.svelte');

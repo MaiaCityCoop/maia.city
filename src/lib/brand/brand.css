@@ -37,6 +37,8 @@
 	--text-xl: 1.3125rem;
 	--text-2xl: clamp(1.5rem, 3vw, 2rem);
 	--text-display: clamp(2.5rem, 8vw, 4.5rem);
+	/* The one title of the front page. */
+	--text-hero: clamp(3rem, 11vw, 6.25rem);
 	--text-code: 0.88em;
 	--tracking-tight: -0.02em;
 

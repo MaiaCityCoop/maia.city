@@ -4,9 +4,12 @@
 	// Samuel's explicit exception to the agent-driven UI; both only call ops.
 	import { action, op, query } from './data.svelte';
 	import type { Me, Role } from './api';
+	import { PARKED } from './apps';
 	import { startAuthentication } from '@simplewebauthn/browser';
 
 	let { me }: { me: Me } = $props();
+	/** Nobody is invited to what is not open yet. */
+	const inviting = !PARKED.includes('journey');
 
 	type Stage = 'traveler' | 'verified' | 'invited' | 'citizen' | 'villager';
 	type Member = {
@@ -147,7 +150,7 @@
 							</select>
 						</label>
 					{/if}
-					{#if m.invite === 'ready'}
+					{#if m.invite === 'ready' && inviting}
 						<Button
 							small
 							disabled={busy === m.id}
@@ -161,7 +164,7 @@
 				{#if data.roles_here && why && m.id !== me.id}
 					<p class="hint note text-sm">{why}</p>
 				{/if}
-				{#if m.invite === 'no_email'}
+				{#if m.invite === 'no_email' && inviting}
 					<p class="hint note text-sm">Can be invited once they add and verify an email.</p>
 				{/if}
 			</li>

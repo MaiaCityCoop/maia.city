@@ -12,6 +12,8 @@ type Film = Data & { shots: Shot[]; world?: Link };
 const LAID = ['lines', 'sounds', 'lights', 'clips', 'pills'];
 /** Programs over the picture: one that both name works once, for all of it. */
 const SHARED = ['draws', 'says'];
+/** What a film is set to, by name: which variant of what lies in it is meant. */
+type Settings = Record<string, string>;
 /** How a film is shown when it stands by itself. */
 const OUTSIDE = ['form', 'shape', 'thumbnail', 'cover'];
 
@@ -57,6 +59,9 @@ function put(into: Film, part: Film, { id: under, seconds }: Shot) {
 	}
 	// What the film leaves open, such as a name on a table, the one in it may say.
 	for (const [name, said] of Object.entries(part)) if (!OUTSIDE.includes(name)) into[name] ??= said;
+	// So may it with each setting the film does not name.
+	if (part.settings)
+		into.settings = { ...(part.settings as Settings), ...(into.settings as Settings) };
 	into.voices = { ...(part.voices as object), ...(into.voices as object) };
 	into.shots.push(...standing(part.shots, under, seconds));
 }
@@ -77,11 +82,24 @@ function leaves(m: Manifest, film: Film, inside: string[]): Film {
 	return all;
 }
 
+/** Only what is meant with these settings: an item that says `when` is there with that one alone. */
+function chosen(film: Film): Film {
+	const set = (film.settings ?? {}) as Settings;
+	const meant = ({ when }: Item) =>
+		Object.entries((when ?? {}) as Settings).every(([name, is]) => set[name] === is);
+	const left = LAID.filter((name) => !list<Item>(film, name).every(meant));
+	if (!left.length) return film;
+	return {
+		...film,
+		...Object.fromEntries(left.map((name) => [name, list<Item>(film, name).filter(meant)]))
+	};
+}
+
 /** The version with its film unfolded; the very same one if there is nothing to unfold. */
 export function unfolded(m: Manifest): Manifest {
 	const root = m.docs[m.root];
 	if (root.kind !== 'timeline') return m;
-	const data = leaves(m, root.data as Film, [m.root]);
+	const data = chosen(leaves(m, root.data as Film, [m.root]));
 	if (data === root.data) return m;
 	const film = { ...root, data };
 	return { ...m, docs: { ...m.docs, [m.root]: film } };

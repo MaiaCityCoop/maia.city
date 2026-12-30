@@ -1,121 +1,188 @@
 <script lang="ts">
-	// Nominate a startup. A first look at the form: it sends nothing and keeps nothing.
+	// The way in: a name and a passkey, an email and its code, and with that the sign-up is done.
+	// Then the nomination. One question fills the screen at a time.
+	import { resolve } from '$app/paths';
+	import { confirmEmail, type Me, sendEmailCode, SIGNIN, signUpWithPasskey } from '../api';
+	import Auth from '../Auth.svelte';
 	import Button from '../brand/Button.svelte';
-	import { CATEGORIES, type Category, MOST, picked } from './league';
+	import { action, op, query } from '../data.svelte';
+	import LegalLinks from '../LegalLinks.svelte';
+	import ProgressBar from '../ProgressBar.svelte';
+	import Ask from './Ask.svelte';
+	import GoodFor from './GoodFor.svelte';
+	import Header from './Header.svelte';
+	import { type Category, PICTURES } from './league';
+	import { type Answers, nomination, QUESTIONS, standing, taken } from './questions';
+	import Stage from './Stage.svelte';
 
-	const FIELDS = [
-		{ name: 'startup', label: 'Startup or project' },
-		{ name: 'founders', label: 'Who builds it' },
-		{ name: 'country', label: 'Country' },
-		{ name: 'site', label: 'Website' }
-	];
-	const all = Object.entries(CATEGORIES) as [Category, string][];
+	let { me, onSignedIn }: { me: Me | null; onSignedIn: () => Promise<void> } = $props();
+
+	const status = query(async () =>
+		me ? op<{ email: string | null }>('onboarding.status') : { email: null }
+	);
+	let [name, email, code] = $state(['', '', '']);
+	let coded = $state(false);
+	let answers = $state<Answers>({});
+	let answered = $state(0);
+	let typed = $state('');
 	let chosen = $state<Category[]>([]);
-	let seen = $state(false);
+	let wrong = $state<string | null>(null);
+	let sent = $state(false);
+
+	const at = $derived(
+		standing({ signedIn: !!me, email: !!status.value?.email, coded, answered, sent })
+	);
+	const question = $derived(QUESTIONS[answered]);
+	const PARTS = QUESTIONS.length + 4;
+	const done = $derived(
+		{ name: 0, email: 1, code: 2, questions: 3 + answered, good: PARTS - 1, sent: PARTS }[at]
+	);
+
+	const step = action((run: () => Promise<void>) => run());
+	const ask = $derived({ busy: step.busy, error: wrong ?? step.error });
+	async function checked(call: Promise<{ error: { message?: string } | null }>) {
+		const { error } = await call;
+		if (error) throw new Error(error.message ?? 'That did not work. Try again.');
+	}
+
+	const signUp = () =>
+		step.run(async () => {
+			if (!name.trim()) return;
+			await signUpWithPasskey(name);
+			await onSignedIn();
+		});
+	const send = () =>
+		step.run(async () => {
+			if (!email.trim()) return;
+			await checked(sendEmailCode(email));
+			coded = true;
+		});
+	const confirm = () =>
+		step.run(async () => {
+			await checked(confirmEmail(email, code));
+			await status.reload();
+		});
+	function show(i: number) {
+		wrong = null;
+		answered = i;
+		typed = answers[QUESTIONS[i]?.id] ?? '';
+	}
+	function next(answer: string) {
+		const { value, wrong: why } = taken(question, answer);
+		if (why) return (wrong = why);
+		answers[question.id] = value;
+		show(answered + 1);
+	}
+	const submit = () =>
+		step.run(async () => {
+			await op('league.nominate', nomination(answers, chosen));
+			sent = true;
+		});
+	function again() {
+		[answers, chosen, sent] = [{}, [], false];
+		show(0);
+	}
 </script>
 
-<form
-	class="glass"
-	onsubmit={(e) => {
-		e.preventDefault();
-		seen = true;
-	}}
->
-	<h2 class="text-2xl">Nominate a startup</h2>
-	<p class="text-md">Yours, or one you love. Each month Maia turns nominees into a short film.</p>
-	<div class="fields">
-		{#each FIELDS as { name, label } (name)}
-			<label class="label">{label}<input {name} required autocomplete="off" /></label>
-		{/each}
+<Header />
+<Stage picture={PICTURES.garden} face>
+	<div class="glass">
+		{#if at !== 'sent'}
+			<ProgressBar value={done / PARTS} label="How far you are" />
+		{/if}
+		{#if at === 'name' && SIGNIN === 'handoff'}
+			<Auth onSignedIn={() => {}} />
+		{:else if at === 'name'}
+			<Ask
+				{...ask}
+				label="What shall we call you?"
+				hint="First your account. No password: this device keeps your key."
+				bind:value={name}
+				go="Create my key"
+				field={{ placeholder: 'Your name', maxlength: 40, autocomplete: 'nickname' }}
+				onnext={signUp}
+			/>
+			<p>Already in? <a href={`${resolve('/')}?v=signin`}>Sign in</a></p>
+		{:else if status.error}
+			<p class="error" role="alert">{status.error}</p>
+		{:else if status.value === undefined}
+			<p role="status">Loading…</p>
+		{:else if at === 'email'}
+			<Ask
+				{...ask}
+				label="Where can we write to you, {me?.name}?"
+				hint="We send a code to check it is yours."
+				bind:value={email}
+				go="Send me the code"
+				field={{ ...{ type: 'email', autocomplete: 'email' }, placeholder: 'you@example.org' }}
+				onnext={send}
+			/>
+		{:else if at === 'code'}
+			<Ask
+				{...ask}
+				label="Which code did you get?"
+				hint="It is in the mail to {email}."
+				bind:value={code}
+				go="Confirm"
+				field={{
+					...{ autocomplete: 'one-time-code', inputmode: 'numeric' },
+					...{ placeholder: '123456', maxlength: 6 }
+				}}
+				onnext={confirm}
+				onback={() => (coded = false)}
+			/>
+		{:else if at === 'questions'}
+			{#key question.id}
+				<Ask
+					{...ask}
+					label={question.label}
+					hint={question.hint}
+					long={question.long}
+					bind:value={typed}
+					field={{ placeholder: question.placeholder, maxlength: question.most }}
+					onnext={() => next(typed)}
+					onskip={question.skip ? () => next('') : undefined}
+					onback={answered ? () => show(answered - 1) : undefined}
+				/>
+			{/key}
+		{:else if at === 'good'}
+			<GoodFor {...ask} bind:chosen onsubmit={submit} onback={() => show(QUESTIONS.length - 1)} />
+		{:else}
+			<h1 class="text-display">Thank you, {me?.name}!</h1>
+			<p class="text-lg">
+				{answers.startup} is nominated. Maia reads every one, and each month some become a short
+				film.
+			</p>
+			<div class="ways">
+				<Button variant="primary" href={`${resolve('league/')}#board`}>See who leads</Button>
+				<Button onclick={again}>Nominate another</Button>
+			</div>
+		{/if}
 	</div>
-	<label class="label"
-		>What does it make better, in one sentence?<textarea
-			name="line"
-			rows="2"
-			required
-		></textarea></label
-	>
-	<fieldset>
-		<legend class="label">What it is good for, up to {MOST}</legend>
-		{#each all as [id, name] (id)}
-			{@const on = chosen.includes(id)}
-			<button
-				type="button"
-				class="pick edged text-sm"
-				aria-pressed={on}
-				disabled={!on && chosen.length === MOST}
-				onclick={() => (chosen = picked(chosen, id))}
-			>
-				{name}
-			</button>
-		{/each}
-	</fieldset>
-	<div class="send">
-		<Button type="submit" disabled={!chosen.length}>Submit now</Button>
-		<p class="text-sm" role="status">
-			{seen
-				? 'That is how it will feel. Nothing was sent: this is a preview.'
-				: 'A preview: nothing is sent or stored yet.'}
-		</p>
-	</div>
-</form>
+</Stage>
+{#if !me}
+	<LegalLinks />
+{/if}
 
 <style>
-	form {
-		width: min(38rem, 100%);
+	.glass {
+		width: min(34rem, 100%);
 		box-sizing: border-box;
 		display: grid;
-		gap: var(--space-4);
-		padding: var(--space-6) clamp(var(--space-4), 4vw, var(--space-6));
+		gap: var(--space-5);
+		padding: clamp(var(--space-5), 4vw, 2.5rem);
+		--progress-height: 5px;
 	}
-	h2,
+	p a {
+		text-decoration-color: currentColor;
+	}
+	h1,
 	p {
 		margin: 0;
 	}
-	.fields {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
-		gap: var(--space-3) var(--space-4);
-	}
-	.label {
-		display: grid;
-		gap: var(--space-1);
-		color: var(--ink);
-	}
-	:is(input, textarea) {
-		width: 100%;
-		background: color-mix(in srgb, var(--paper) 70%, transparent);
-	}
-	textarea {
-		resize: vertical;
-	}
-	fieldset {
-		border: 0;
-		margin: 0;
-		padding: 0;
+	.ways {
 		display: flex;
 		flex-wrap: wrap;
-		gap: var(--space-2) var(--space-3);
-	}
-	legend {
-		padding: 0 0 var(--space-2);
-	}
-	.pick {
-		padding: var(--space-1) var(--space-3);
-		border-radius: var(--radius-pill);
-		background: color-mix(in srgb, var(--paper) 55%, transparent);
-		font-weight: 600;
-		--edge: var(--paper);
-	}
-	.pick[aria-pressed='true'] {
-		background: var(--ink);
-		color: var(--paper);
-		--edge: var(--light);
-	}
-	.send {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
 		gap: var(--space-3);
 	}
 </style>

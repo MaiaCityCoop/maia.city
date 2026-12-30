@@ -30,12 +30,17 @@ const light = z.strictObject({
 	look: params.optional()
 });
 
+/** What a film is set to, by name: which variant of what lies in it is meant. */
+const settings = z.record(name, z.string().max(40));
+
 /** Where a clip lies: `at` a second of the film, or as far from what it goes with. What it can go
  * with ({ shot }, { line }, { world: a second }) is for the film's cut programs to know. */
 const place = {
 	id: z.string(),
 	at: n.default(0),
-	to: z.record(name, z.union([z.string(), n])).optional()
+	to: z.record(name, z.union([z.string(), n])).optional(),
+	/** It is there only while the film is set so: { founders: one }. */
+	when: settings.optional()
 };
 const line = z.object({
 	...place,
@@ -217,6 +222,7 @@ const KINDS = {
 		)
 	}),
 	timeline: z.object({
+		settings: settings.optional(),
 		/** Without one the film is drawn: see `draws`. */
 		world: link.optional(),
 		/** Which shelf of Timelines it is on, and the shape of its picture: longform and 16:9 if it

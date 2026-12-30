@@ -16,8 +16,8 @@ export const templates: { [K in TemplateName]: (v: Templates[K]) => Rendered } =
 		text: `Your code is ${otp}.\n\nEnter it in Maia City to add this email to your account. It works for 5 minutes. If you did not ask for it, ignore this mail.${SIGN}`
 	}),
 	level2: ({ name }) => ({
-		subject: 'You reached level 2',
-		text: `Hello ${name},\n\nyour email is verified: you are at level 2 now.\n\nYour level 2 budget (a mock for now): 100 HEARTS to spend in the sandbox.\n\nLevel 3 is by invitation: a citizen of Maia City can invite you.${SIGN}`
+		subject: 'You are in: welcome to Maia City',
+		text: `Hello ${name},\n\nyour email is verified and your sign-up is done.\n\nWhich startup builds the tomorrow you want to live in? Nominate it for the Solarpunk League, as many as you like.${SIGN}`
 	}),
 	invite: ({ inviter, expiresAt, url }) => ({
 		subject: `${inviter} invites you to Maia City`,
