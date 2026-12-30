@@ -1,6 +1,7 @@
 // Between a film and the programs that cut it (engine/abi/program.wit): the film as rows, and what
 // they answered as one timetable. Nothing here knows what a shot, a link or a light means: the
 // programs work that out once for each version, and the page looks it up.
+import type { VideoClip } from './clips';
 import type { Lane } from './lanes';
 import type { LightNow } from './light';
 import type { CutAnswer } from './program';
@@ -87,6 +88,7 @@ export class Timetable {
 	readonly seconds: number;
 	readonly lanes: Lane[];
 	readonly cues: Cue[];
+	readonly clips: VideoClip[];
 	/** What the say programs read. */
 	readonly words: string;
 	#shots: string[];
@@ -112,6 +114,10 @@ export class Timetable {
 			...{ sound: s.text('sound'), at: s.num('at'), seconds: s.num('seconds') },
 			...{ skip: s.num('skip'), volume: Math.min(Math.max(s.num('volume', 1), 0), 2) },
 			...{ in: s.num('in'), out: s.num('out') }
+		}));
+		this.clips = [...cut.at('clips').all].map(([id, c]) => ({
+			...{ id, video: c.text('video'), at: c.num('at') },
+			...{ seconds: c.num('seconds'), skip: c.num('skip') }
 		}));
 		const tracks = answers.map((a) => new Track(a));
 		this.#tracks = new Map(tracks.flatMap((t) => t.names.map((name) => [name, t])));

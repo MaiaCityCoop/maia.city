@@ -5,6 +5,8 @@ import { action } from '../data.svelte';
 import type { Clock } from './clock.svelte';
 import type { Timetable } from './cut';
 import type { FilmData } from './film';
+import { clipAt } from './clips';
+import { Filmed } from './filmed';
 import { gathered } from './heard';
 import { mixed, RATE } from './mix';
 import { Programs } from './programs';
@@ -35,7 +37,9 @@ async function drawing(m: Manifest, cut: Timetable, paper: HTMLCanvasElement) {
 	const canvas = document.createElement('canvas');
 	const stage = await Stage.open(canvas, () => {});
 	const programs = new Programs();
+	const filmed = new Filmed();
 	const close = () => {
+		filmed.close();
 		stage.close();
 		programs.close();
 	};
@@ -50,19 +54,25 @@ async function drawing(m: Manifest, cut: Timetable, paper: HTMLCanvasElement) {
 		const draw = async (second: number) => {
 			const now = cut.at(second);
 			const asked = { second, world: now.second, words: cut.words, size, covered: 0 };
-			const [moved, says] = await Promise.all([stage.at(now.second), said(programs, open, asked)]);
+			const clip = clipAt(cut.clips, second);
+			const [moved, says, over] = await Promise.all([
+				clip ? null : stage.at(now.second),
+				said(programs, open, asked),
+				clip && filmed.at(clip, second)
+			]);
 			await Promise.all(says.map((s) => document.fonts.load(fontOf(s, size[1], family), s.text)));
 			return async () => {
 				const drawn = moved && stage.draw(moved, now);
-				if (!drawn) throw new Error('The film was changed');
+				if (!drawn && !over) throw new Error('The film was changed');
 				// At once: what is on that canvas is only there until the browser shows it.
-				pen.drawImage(canvas, 0, 0);
+				pen.drawImage(over ?? canvas, 0, 0, ...size);
+				over?.close();
 				if (small && first-- > 0) {
-					small.drawImage(canvas, 0, 0, 16, 9);
+					small.drawImage(paper, 0, 0, 16, 9);
 					looks(small.getImageData(0, 0, 16, 9).data);
 				}
 				for (const s of says) write(pen, s, size, family);
-				await drawn.gpu;
+				await drawn?.gpu;
 			};
 		};
 		return { draw, close };

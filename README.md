@@ -106,6 +106,8 @@ viewer only show them.
 - What sounds in a film is the film's too (`sounds`: voice, music or effect). `engine.sound`
   takes a finished sound from its public link on fal.media into our storage; the film names it by its
   hash. While something sounds, the picture keeps up with it and never the other way round.
+- A film may show a video over its world for a while (`clips`, silent; its sound is one of `sounds`).
+  `engine.video_add` takes it into our storage as `engine.sound` does a sound.
 - Voices, music, effects, pictures and video are made by any model of fal through `fal.*`: `fal.models`
   finds one, `fal.quote` says what an exact request costs, `fal.make` runs it for at most the agreed
   price, `fal.result` keeps what came out in our storage. All runs together stay under the limit in

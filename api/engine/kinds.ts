@@ -65,6 +65,17 @@ const sound = z.object({
 	out: n.min(0).optional()
 });
 
+/** A video over the world: while it lies there it is what is seen. */
+const clip = z.object({
+	...place,
+	/** The BLAKE3 hash that engine.video_add answered. */
+	video: z.string().regex(/^[0-9a-f]{64}$/, 'the hash of a kept video (engine.video_add)'),
+	title: z.string().max(200),
+	seconds: n.positive().max(600),
+	/** Where in the video it begins. */
+	skip: n.min(0).optional()
+});
+
 const KINDS = {
 	/** grow makes parts once, step places them for a moment in time, shade is a surface in WGSL, gate
 	 * says what is wrong with a run (trace.ts), look is the light and the passes that make the picture,
@@ -161,6 +172,7 @@ const KINDS = {
 		lines: z.array(line).default([]),
 		sounds: z.array(sound).default([]),
 		lights: z.array(lit).default([]),
+		clips: z.array(clip).default([]),
 		shots: z.array(
 			z.object({
 				id: z.string(),
