@@ -10,6 +10,8 @@ mod look;
 pub mod shader;
 pub mod shape;
 #[cfg(target_arch = "wasm32")]
+mod solid;
+#[cfg(target_arch = "wasm32")]
 mod time;
 #[cfg(target_arch = "wasm32")]
 mod tools;

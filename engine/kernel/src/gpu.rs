@@ -2,6 +2,7 @@
 use crate::look::Look;
 use crate::shader;
 use crate::shape::{self, runs, Copy1, Place};
+use crate::solid::{floor, put, shape, Shape, FLOOR};
 use crate::time::Clock;
 use crate::tools::*;
 use crate::world::{in_near, world, Light, World};
@@ -9,14 +10,6 @@ use glam::Vec3;
 use std::collections::HashMap;
 
 /** The floor: a square this many metres from the middle to its edge. */
-const FLOOR: f32 = 120.0;
-
-struct Shape {
-    corners: wgpu::Buffer,
-    faces: wgpu::Buffer,
-    count: u32,
-    reach: f32,
-}
 struct Material {
     /** As it was given, to be made again under another look. */
     given: (String, Vec<String>),
@@ -49,20 +42,6 @@ pub struct Gpu {
     parts: HashMap<u32, Shape>,
     materials: HashMap<u32, Material>,
     pub light: Light,
-}
-
-fn shape(device: &wgpu::Device, corners: &[f32], faces: &[u32]) -> Result<Shape, String> {
-    Ok(Shape {
-        reach: shape::reach(corners, faces)?,
-        corners: buffer(device, bytemuck::cast_slice(corners), wgpu::BufferUsages::VERTEX),
-        faces: buffer(device, bytemuck::cast_slice(faces), wgpu::BufferUsages::INDEX),
-        count: faces.len() as u32,
-    })
-}
-fn floor(device: &wgpu::Device) -> Shape {
-    let at = |x: f32, z: f32| [x * FLOOR, 0.0, z * FLOOR, 0.0, 1.0, 0.0, x * FLOOR, z * FLOOR];
-    let corners = [at(-1.0, -1.0), at(-1.0, 1.0), at(1.0, 1.0), at(1.0, -1.0)].concat();
-    shape(device, &corners, &[0, 1, 2, 0, 2, 3]).expect("the kernel's own floor")
 }
 
 impl Gpu {
@@ -346,7 +325,7 @@ impl Gpu {
                 };
                 // Neighbours that count are still one draw.
                 for on in run.filter(there).collect::<Vec<_>>().chunk_by(|a, b| a + 1 == *b) {
-                    put(&mut pass, shape, on[0]..on[on.len() - 1] + 1);
+                    put(&mut pass, shape, shape.count, on[0]..on[on.len() - 1] + 1);
                 }
             }
         }
@@ -376,21 +355,21 @@ impl Gpu {
             if let (Some(shape), Some(m)) = (self.parts.get(&first.part), self.materials.get(&first.material)) {
                 pass.set_pipeline(&m.pipeline);
                 pass.set_bind_group(1, &m.group, &[]);
-                put(&mut pass, shape, run);
+                // What stands round everything is seen from within only.
+                let count = if places[run.clone()].iter().all(|p| p.around) {
+                    shape.front
+                } else {
+                    shape.count
+                };
+                put(&mut pass, shape, count, run);
             }
         }
         if let Some(m) = self.materials.get(&self.light.floor) {
             pass.set_pipeline(&m.pipeline);
             pass.set_bind_group(1, &m.group, &[]);
-            put(&mut pass, &self.floor, places.len()..places.len() + 1);
+            put(&mut pass, &self.floor, self.floor.front, places.len()..places.len() + 1);
         }
         pass.set_pipeline(&self.above);
         pass.draw(0..3, 0..1);
     }
-}
-
-fn put(pass: &mut wgpu::RenderPass, shape: &Shape, run: std::ops::Range<usize>) {
-    pass.set_vertex_buffer(0, shape.corners.slice(..));
-    pass.set_index_buffer(shape.faces.slice(..), wgpu::IndexFormat::Uint32);
-    pass.draw_indexed(0..shape.count, 0, run.start as u32..run.end as u32);
 }
