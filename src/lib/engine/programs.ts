@@ -2,6 +2,7 @@
 // takes too long.
 import type { Loaded } from '../../../api/shared';
 import { op } from '../data.svelte';
+import { Patience } from './patience';
 import { type Answer, arrived, type Input } from './program';
 import type { Ask, Reply } from './program.worker';
 import ProgramWorker from './program.worker?worker';
@@ -32,12 +33,14 @@ export class Programs {
 	#waiting = new Map<number, { done: (a: Ran) => void; fail: (e: Error) => void }>();
 	#loaded = new Set<string>();
 	#next = 1;
+	#patience = new Patience(PATIENCE_MS, () => this.#end('This program takes too long'));
 
 	#start(): Worker {
 		const worker = new ProgramWorker();
 		worker.onmessage = ({ data }: MessageEvent<Reply>) => {
 			const waiting = this.#waiting.get(data.id);
 			this.#waiting.delete(data.id);
+			this.#patience.answered();
 			if (data.answer) waiting?.done({ answer: data.answer, ms: data.ms ?? 0 });
 			else waiting?.fail(new Error(data.error));
 		};
@@ -50,20 +53,11 @@ export class Programs {
 			(bytes) =>
 				new Promise<Ran>((done, fail) => {
 					const id = this.#next++;
-					const late = setTimeout(() => {
-						fail(new Error('This program takes too long'));
-						this.close();
-					}, PATIENCE_MS);
-					const settle =
-						<T>(fn: (v: T) => void) =>
-						(v: T) => {
-							clearTimeout(late);
-							fn(v);
-						};
-					this.#waiting.set(id, { done: settle(done), fail: settle(fail) });
+					this.#waiting.set(id, { done, fail });
 					this.#worker ??= this.#start();
 					const ask: Ask = { id, key, wasm: bytes, input };
 					this.#worker.postMessage(ask);
+					this.#patience.asked();
 				})
 		);
 	}
@@ -77,10 +71,16 @@ export class Programs {
 
 	/** Ends the worker; whatever still waits is told so. A later run starts another. */
 	close() {
+		this.#end('Stopped');
+	}
+	/** The first that waits is the one it was at: why it ended is about that one. */
+	#end(why: string) {
+		this.#patience.end();
 		this.#worker?.terminate();
 		this.#worker = null;
 		this.#loaded.clear();
-		for (const { fail } of this.#waiting.values()) fail(new Error('Stopped'));
+		const waiting = [...this.#waiting.values()];
 		this.#waiting.clear();
+		waiting.forEach(({ fail }, i) => fail(new Error(i ? 'Stopped' : why)));
 	}
 }
