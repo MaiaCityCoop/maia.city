@@ -3,27 +3,43 @@
 	import { resolve } from '$app/paths';
 	import { count } from '../format';
 	import { FOUNDERS, MONTH, ranked } from './league';
+	import { OPEN } from './open';
 
 	const board = ranked(FOUNDERS);
 </script>
 
 <div class="board glass">
-	<h2 class="text-2xl">Founder of the Month</h2>
-	<p class="text-md">{MONTH}. A like on any platform is a vote. Sample numbers for now.</p>
+	{#if OPEN}
+		<h2 class="text-2xl">Founder of the Month</h2>
+		<p class="text-md">{MONTH}. A like on any platform is a vote. Sample numbers for now.</p>
+	{:else}
+		<h2 class="text-2xl">First nominees</h2>
+		<p class="text-md">Picked by Maia. Voting opens soon.</p>
+	{/if}
 	<ol class="list">
 		{#each board as { founder, place, votes, share } (founder.id)}
 			<li>
-				<span class="place text-xl">{place}</span>
-				<a class="entry edged" class:won={place === 1} href={resolve(`league/${founder.id}/`)}>
+				{#if OPEN}
+					<span class="place text-xl">{place}</span>
+				{/if}
+				<a
+					class="entry edged"
+					class:won={OPEN && place === 1}
+					href={resolve(`league/${founder.id}/`)}
+				>
 					<img class="radius-xs" src={founder.cover} alt="" loading="lazy" />
 					<span class="who">
 						<strong class="text-lg">{founder.short}</strong>
 						<span class="text-sm">{founder.startup}, {founder.country}</span>
 					</span>
-					<span class="votes text-lg">{count(votes)}</span>
+					{#if OPEN}
+						<span class="votes text-lg">{count(votes)}</span>
+					{/if}
 					<span class="about text-sm">
 						<span>{founder.what}</span>
-						<span class="groove"><span style:width="{share * 100}%"></span></span>
+						{#if OPEN}
+							<span class="groove"><span style:width="{share * 100}%"></span></span>
+						{/if}
 					</span>
 				</a>
 			</li>

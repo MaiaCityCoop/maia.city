@@ -6,6 +6,7 @@
 	import Board from './Board.svelte';
 	import Header from './Header.svelte';
 	import { FOUNDERS, PICTURES, shorts } from './league';
+	import { OPEN } from './open';
 	import Shorts from './Shorts.svelte';
 	import Stage from './Stage.svelte';
 
@@ -14,7 +15,7 @@
 
 <svelte:head>
 	<title>Solarpunk League · Maia City</title>
-	<meta name="description" content="The founders who build tomorrow today, voted by you." />
+	<meta name="description" content="The founders who build tomorrow today." />
 </svelte:head>
 
 <Header />
@@ -24,17 +25,20 @@
 		<p class="text-2xl">Tomorrow is being built today.</p>
 		<p class="text-lg">
 			Clean power, food forests, cities full of life: it sounds like a dream. Real founders are
-			laying its first stones right now. Every month Maia nominates them, and you decide who leads.
+			laying its first stones right now. Every month Maia nominates them, and
+			{OPEN ? 'you decide who leads' : 'soon you decide who leads'}.
 		</p>
 		<div class="ways">
 			<Button variant="primary" href={nominate}>Nominate a startup</Button>
-			<Button href={`${resolve('league/')}#board`}>See who leads</Button>
+			<Button href={`${resolve('league/')}#board`}
+				>{OPEN ? 'See who leads' : 'Meet the nominees'}</Button
+			>
 		</div>
 	</div>
 </Stage>
 <Stage picture={PICTURES.hall} id="board"><Board /></Stage>
 <Stage picture={PICTURES.city}>
-	<Shorts title="Watch their stories" of={shorts(FOUNDERS)} />
+	<Shorts title={OPEN ? 'Watch their stories' : 'Their stories'} of={shorts(FOUNDERS)} />
 </Stage>
 <Stage picture={PICTURES.garden} id="nominate" face>
 	<div class="welcome beside glass">

@@ -2,14 +2,21 @@
 	// A short as one sees it before it plays: its cover, and a button nobody overlooks.
 	import Icon from '../Icon.svelte';
 	import type { Founder } from './league';
+	import { OPEN } from './open';
 
-	let { founder, href, label }: { founder: Founder; href: string; label: string } = $props();
+	let { founder, href, label }: { founder: Founder; href?: string; label: string } = $props();
 </script>
 
-<a class="film radius ringed" aria-label={label} {href}>
-	<img src={founder.cover} alt="" loading="lazy" />
-	<span class="play"><Icon name="play" /></span>
-</a>
+{#if href}
+	<a class="film radius ringed" aria-label={label} {href}>
+		<img src={founder.cover} alt="" loading="lazy" />
+		{#if OPEN}
+			<span class="play"><Icon name="play" /></span>
+		{/if}
+	</a>
+{:else}
+	<div class="film radius ringed"><img src={founder.cover} alt="" /></div>
+{/if}
 
 <style>
 	.film,

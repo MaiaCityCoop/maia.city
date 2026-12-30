@@ -4,6 +4,7 @@
 	import Button from '../brand/Button.svelte';
 	import Logo from '../Logo.svelte';
 	import { rememberedMe } from '../session';
+	import { OPEN } from './open';
 
 	const known = !!rememberedMe();
 </script>
@@ -11,7 +12,9 @@
 <header class="glass">
 	<a class="home text-lg" href={resolve('/')}><Logo size="2rem" />Maia City</a>
 	<nav aria-label="League">
-		<a class="board text-md" href={`${resolve('league/')}#board`}>Leaderboard</a>
+		<a class="board text-md" href={`${resolve('league/')}#board`}
+			>{OPEN ? 'Leaderboard' : 'Nominees'}</a
+		>
 		{#if !known}
 			<Button small href={`${resolve('/')}?v=signin`}>Sign in</Button>
 		{/if}

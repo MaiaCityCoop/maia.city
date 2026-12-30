@@ -1,5 +1,6 @@
 // The Solarpunk League: the order of its board, and what a startup may check.
 import { expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
 import {
 	CATEGORIES,
 	FOUNDERS,
@@ -9,7 +10,8 @@ import {
 	PLATFORMS,
 	ranked,
 	SHORTS,
-	shorts
+	shorts,
+	votesIn
 } from '../src/lib/league/league';
 
 test('the board: most likes of all platforms first, each with its share of the first', () => {
@@ -23,6 +25,15 @@ test('the board: most likes of all platforms first, each with its share of the f
 		[a.id, 2, 5, 0.5]
 	]);
 	expect(ranked([])).toEqual([]);
+});
+
+test('live shows no sample numbers: only the first nominees, until the likes are real', () => {
+	expect(['live', 'next', 'localhost'].map(votesIn)).toEqual([false, true, true]);
+	// Whatever shows a place or likes asks first whether there is a vote.
+	for (const file of ['Board', 'FounderPage', 'Film', 'Header', 'League']) {
+		const text = readFileSync(`src/lib/league/${file}.svelte`, 'utf8');
+		expect(text).toContain("import { OPEN } from './open'");
+	}
 });
 
 test('a startup checks up to three categories, and may take one off again', () => {

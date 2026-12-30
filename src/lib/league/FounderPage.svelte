@@ -15,6 +15,7 @@
 		ranked,
 		shorts
 	} from './league';
+	import { OPEN } from './open';
 	import Shorts from './Shorts.svelte';
 	import Stage from './Stage.svelte';
 
@@ -27,10 +28,14 @@
 	<Stage picture={founder.picture}>
 		<div class="both">
 			<div class="film">
-				<Film {founder} href={`${resolve('/')}?v=timelines`} label={`Play ${founder.title}`} />
+				<Film
+					{founder}
+					href={OPEN ? `${resolve('/')}?v=timelines` : undefined}
+					label={`Play ${founder.title}`}
+				/>
 			</div>
 			<article class="glass">
-				<p class="text-md">Place {entry?.place} · {MONTH}</p>
+				<p class="text-md">{OPEN ? `Place ${entry?.place} · ${MONTH}` : 'First nominee'}</p>
 				<h1 class="text-2xl">{founder.names}</h1>
 				<p class="text-lg"><strong>{founder.startup}</strong>, {founder.country}</p>
 				<p class="line text-xl">{founder.line}</p>
@@ -42,23 +47,27 @@
 						<li class="edged text-sm">{CATEGORIES[c]}</li>
 					{/each}
 				</ul>
-				<dl>
-					<div>
-						<dt class="text-sm">All likes</dt>
-						<dd class="text-2xl">{count(entry?.votes ?? 0)}</dd>
-					</div>
-					{#each PLATFORMS as platform, i (platform)}
+				{#if OPEN}
+					<dl>
 						<div>
-							<dt class="text-sm">{platform}</dt>
-							<dd class="text-lg">{count(founder.likes[i])}</dd>
+							<dt class="text-sm">All likes</dt>
+							<dd class="text-2xl">{count(entry?.votes ?? 0)}</dd>
 						</div>
-					{/each}
-				</dl>
+						{#each PLATFORMS as platform, i (platform)}
+							<div>
+								<dt class="text-sm">{platform}</dt>
+								<dd class="text-lg">{count(founder.likes[i])}</dd>
+							</div>
+						{/each}
+					</dl>
+				{/if}
 				<p class="text-sm">
-					Sample numbers. Nominated by Maia; they did not apply themselves. The short plays for the
-					team in Timelines until it is out.
+					{OPEN ? 'Sample numbers. ' : ''}Nominated by Maia; they did not apply themselves.
+					{OPEN ? 'The short plays for the team in Timelines until it is out.' : ''}
 				</p>
-				<Button href={`${resolve('league/')}#board`}>Back to the leaderboard</Button>
+				<Button href={`${resolve('league/')}#board`}
+					>{OPEN ? 'Back to the leaderboard' : 'Back to the nominees'}</Button
+				>
 			</article>
 		</div>
 	</Stage>
