@@ -18,9 +18,8 @@ const load = (id: string | null, picks: Picks) =>
 		: Promise.resolve(null);
 
 export class Viewed {
-	/** The document in view, and the one of all its documents that the aside is about. */
+	/** The document in view. */
 	root = $state<string | null>(null);
-	focus = $state<string | null>(null);
 	picks = $state<Picks>({});
 	/** The state beside it: this document at that version, all else the same. */
 	against = $state<{ doc: string; at: string } | null>(null);
@@ -47,11 +46,10 @@ export class Viewed {
 		const all = [m.docs[m.root], ...Object.values(m.docs)];
 		return all.filter((d, i) => all.findIndex((o) => o.id === d.id) === i);
 	});
-	readonly doc = $derived(this.docs.find((d) => d.id === this.focus) ?? this.docs[0] ?? null);
+	readonly doc = $derived(this.docs[0] ?? null);
 
 	open(id: string) {
 		this.root = id;
-		this.focus = id;
 		this.picks = {};
 		this.against = null;
 	}

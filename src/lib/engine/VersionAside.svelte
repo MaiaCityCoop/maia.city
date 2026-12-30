@@ -1,14 +1,15 @@
 <script lang="ts">
-	// The one version history and branch switcher of the engine, the right aside of every app that
-	// shows a versioned document. It knows nothing of what is in them: a program, an asset, a world
+	// The one version history and branch switcher of the engine, and the list of all that is in what is
+	// in view: the right aside of every app that shows a versioned document. It knows nothing of what is in them: a program, an asset, a world
 	// and a film have the same branches, versions and comparisons. It only chooses what is shown;
 	// branches, versions and merges are made by agents through the ops (Samuel, 2026-12-28).
 	import { type DocRef, MAIN, type Version } from '../../../api/shared';
 	import { op, query } from '../data.svelte';
 	import { ago } from '../format';
 	import AsideSection from '../shell/AsideSection.svelte';
-	import Chips from './Chips.svelte';
 	import Changes from './Changes.svelte';
+	import { partsOf } from './parts';
+	import Tabs from './Tabs.svelte';
 	import VersionRow from './VersionRow.svelte';
 	import type { Viewed } from './viewed.svelte';
 
@@ -43,6 +44,7 @@
 		// The newest version of a branch is the branch itself: it goes on when the branch does.
 		viewed.pick(id, name === head ? branch : name);
 	}
+	const kinds = $derived(id ? partsOf(viewed.docs, id, viewed.at) : []);
 	const compare = (version: string) => {
 		if (!id) return;
 		const same = viewed.against?.doc === id && viewed.against.at === version;
@@ -52,39 +54,36 @@
 </script>
 
 {#if doc && id}
-	{#if viewed.docs.length > 1}
-		<AsideSection heading="Versions of" kind="aside-docs">
-			<Chips
-				label="Versions of"
-				items={viewed.docs.map((d) => ({
-					key: d.id,
-					label: d.title,
-					on: d.id === id,
-					pick: () => (viewed.focus = d.id)
-				}))}
-			/>
-		</AsideSection>
+	<Tabs label={doc.title} names={['History', 'Variants', 'Parts'] as const} {panel} />
+{/if}
+
+{#snippet panel(name: 'History' | 'Variants' | 'Parts')}
+	{#if name === 'History'}
+		{@render history()}
+	{:else if name === 'Variants'}
+		{@render variants()}
+	{:else}
+		{@render list()}
 	{/if}
-	<AsideSection heading="Branches" kind="aside-branches">
-		<ul class="list">
-			{#each refs as r (r.name)}
-				<VersionRow
-					label={r.name}
-					note={r.fixed ? 'fixed' : ''}
-					on={r.name === branch}
-					compared={beside === r.name}
-					pick={() => pick(r.name)}
-					compare={r.version === now ? undefined : () => compare(r.name)}
-				/>
-			{/each}
-		</ul>
-		{#if read.error ?? steps.error}
-			<p class="error text-sm" role="alert">{read.error ?? steps.error}</p>
-		{/if}
-	</AsideSection>
+	{#if name !== 'Parts' && id && beside && now}
+		{@const older = versions.find((v) => v.version === beside)}
+		{@const here = versions.find((v) => v.version === now)}
+		<Changes
+			{id}
+			from={beside}
+			to={now}
+			names={[older?.message ?? beside, at === branch ? branch : (here?.message ?? 'here')]}
+		/>
+	{/if}
+{/snippet}
+
+{#snippet history()}
 	<AsideSection heading={`History of ${branch}`} kind="aside-history">
 		{#if steps.loading && !versions.length}
 			<p class="empty text-sm flush" role="status">Loading…</p>
+		{/if}
+		{#if steps.error}
+			<p class="error text-sm" role="alert">{steps.error}</p>
 		{/if}
 		<ol class="list">
 			{#each versions as v (v.version)}
@@ -99,14 +98,53 @@
 			{/each}
 		</ol>
 	</AsideSection>
-	{#if beside && now}
-		{@const older = versions.find((v) => v.version === beside)}
-		{@const here = versions.find((v) => v.version === now)}
-		<Changes
-			{id}
-			from={beside}
-			to={now}
-			names={[older?.message ?? beside, at === branch ? branch : (here?.message ?? 'here')]}
-		/>
-	{/if}
-{/if}
+{/snippet}
+
+{#snippet variants()}
+	<AsideSection heading="Variants" kind="aside-branches">
+		{#if read.error}
+			<p class="error text-sm" role="alert">{read.error}</p>
+		{/if}
+		<ul class="list">
+			{#each refs as r (r.name)}
+				<VersionRow
+					label={r.name}
+					note={r.fixed ? 'fixed' : ''}
+					on={r.name === branch}
+					compared={beside === r.name}
+					pick={() => pick(r.name)}
+					compare={r.version === now ? undefined : () => compare(r.name)}
+				/>
+			{/each}
+		</ul>
+	</AsideSection>
+{/snippet}
+
+{#snippet list()}
+	{#each kinds as { heading, parts } (heading)}
+		<AsideSection {heading} kind="aside-parts">
+			<ul class="list">
+				{#each parts as part (part.id)}
+					<li class="part text-sm">
+						<span>{part.title}</span>
+						{#if part.at}
+							<span class="hint text-xs">{part.at}</span>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		</AsideSection>
+	{:else}
+		<p class="empty text-sm flush">It is made of nothing else.</p>
+	{/each}
+{/snippet}
+
+<style>
+	.part {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: var(--space-2);
+		padding: 0.3rem 0;
+	}
+</style>
