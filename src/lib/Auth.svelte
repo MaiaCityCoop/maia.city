@@ -77,7 +77,7 @@
 	}
 	.known {
 		padding-top: var(--space-5);
-		background: var(--dots);
+		background: var(--hair);
 		background-position: 0 0;
 	}
 	h2 {

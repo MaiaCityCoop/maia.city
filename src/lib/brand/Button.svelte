@@ -1,9 +1,8 @@
 <script lang="ts">
-	// The one button: a filled pill with its ring of dots. With `href` it is a link that looks the
+	// The one button: a filled pill with its line of light. With `href` it is a link that looks the
 	// same. A submit button is the form's main action, so it is primary unless told otherwise.
 	import type { Snippet } from 'svelte';
 	import type { HTMLAnchorAttributes, HTMLButtonAttributes } from 'svelte/elements';
-	import Ring from './Ring.svelte';
 
 	type Look = {
 		variant?: 'primary' | 'quiet' | 'danger';
@@ -22,9 +21,9 @@
 </script>
 
 {#if rest.href !== undefined}
-	<a {...rest} href={rest.href} class={['btn', look, { small }]}>{@render children()}<Ring /></a>
+	<a {...rest} href={rest.href} class={['btn', look, { small }]}>{@render children()}</a>
 {:else}
 	<button type="button" {...rest} class={['btn', look, { small }]}>
-		{@render children()}<Ring gap={small ? 5 : 6} />
+		{@render children()}
 	</button>
 {/if}

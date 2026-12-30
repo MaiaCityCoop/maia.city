@@ -83,7 +83,7 @@
 		min-height: 0;
 		padding: 0;
 	}
-	/* The mail scrolls inside its card, so the ring stays whole. */
+	/* The mail scrolls inside its card, so its edge stays whole. */
 	article {
 		height: 100%;
 		overflow-y: auto;
@@ -91,7 +91,7 @@
 		box-sizing: border-box;
 	}
 	header {
-		background: var(--dots);
+		background: var(--hair);
 		padding-bottom: var(--space-3);
 		margin-bottom: var(--space-3);
 	}

@@ -1,6 +1,6 @@
 /* Maia City's brand, in one place: the design reference (design/navpill-decision.zip) as tokens,
    element styles and shared primitives. A component writes layout only and names what is here; it
-   writes no colour, font, size or radius of its own. Button, Card and Ring draw the rest. */
+   writes no colour, font, size or radius of its own. Button and Card draw the rest. */
 :root {
 	color-scheme: light;
 	/* surfaces, lightest last */
@@ -13,6 +13,9 @@
 	--ink-lift: #2e3862;
 	--ink-2: #4b4f6c;
 	--pale: #c9c2b4;
+	/* light: the line around every shape, and the hair inside one */
+	--light: #4fcdea;
+	--light-2: #c3e6ea;
 	/* accents: leaf is go and good, sun is attention, coral marks */
 	--leaf: #1b7c62;
 	--sun: #f2b024;
@@ -41,8 +44,8 @@
 	--space-4: 1rem;
 	--space-5: 1.5rem;
 	--space-6: 2rem;
-	/* between two cards, so their rings never touch */
-	--card-gap: 1.75rem;
+	/* between two cards, so each keeps its own light */
+	--card-gap: 1.25rem;
 
 	--radius-xs: 6px;
 	--radius-sm: 12px;
@@ -50,8 +53,8 @@
 	--radius-field: 22px;
 	--radius-pill: 999px;
 
-	/* the brand's one dividing line: a row of small dots, along the bottom of a box */
-	--dots: radial-gradient(circle, var(--pale) 1px, transparent 1.4px) 0 100% / 7px 4px repeat-x;
+	/* the brand's one dividing line: a hair of light, along the bottom of a box */
+	--hair: linear-gradient(var(--light-2), var(--light-2)) 0 100% / 100% 1px no-repeat;
 	/* only what floats over the page casts a shadow */
 	--shadow: 0 12px 40px rgb(34 38 74 / 14%);
 
@@ -152,29 +155,18 @@ textarea {
 	min-width: 0;
 }
 
-/* The ring (Ring.svelte). A shape sets --ring for its colour. */
-.ring {
-	position: absolute;
-	pointer-events: none;
-}
-.ring svg {
-	display: block;
-	width: 100%;
-	height: 100%;
-	overflow: visible;
-}
-.ring rect {
-	fill: none;
-	stroke: var(--ring, var(--ink));
-	stroke-width: var(--ring-dot, 2.6px);
-	stroke-linecap: round;
-	stroke-dasharray: 0 9;
+/* The brand's one border: a thin line of light on the edge of a shape, which glows. A shape sets
+   --edge for its colour and --glow for how far it shines. */
+:is(.card, .btn, .lit) {
+	box-shadow:
+		0 0 0 1.5px var(--edge, var(--light)),
+		0 0 var(--glow, 10px) color-mix(in srgb, var(--edge, var(--light)) 45%, transparent);
 	transition:
-		stroke 0.25s,
-		stroke-width 0.25s;
+		background 0.2s,
+		box-shadow 0.25s;
 }
 
-/* The button (Button.svelte). Beside another shape it keeps room for both rings. */
+/* The button (Button.svelte). Beside another shape it keeps room for its light. */
 .btn {
 	position: relative;
 	box-sizing: border-box;
@@ -185,7 +177,7 @@ textarea {
 	flex: none;
 	min-height: 2.75rem;
 	max-width: 100%;
-	margin: 6px;
+	margin: 4px;
 	padding: 0.4rem 1.25rem;
 	border-radius: var(--radius-pill);
 	background: var(--sand);
@@ -195,28 +187,26 @@ textarea {
 	line-height: 1.2;
 	text-align: center;
 	text-decoration: none;
-	transition: background 0.2s;
-	--ring: var(--ink);
+	--glow: 6px;
 }
 .btn.small {
 	min-height: 2rem;
-	margin: 5px;
+	margin: 3px;
 	padding: 0.2rem 0.85rem;
 	font-size: var(--text-sm);
 }
 .btn.primary {
 	background: var(--ink);
 	color: var(--paper);
-	--ring: var(--leaf);
 }
 .btn.danger {
 	background: var(--serious);
 	color: var(--paper);
-	--ring: var(--serious);
+	--edge: var(--serious);
 }
 .btn:hover:not(:disabled) {
 	background: var(--sand-2);
-	--ring-dot: 3.6px;
+	--glow: 14px;
 }
 .btn.primary:hover:not(:disabled) {
 	background: var(--ink-lift);
@@ -231,17 +221,17 @@ textarea {
 .btn:focus-visible {
 	outline: none;
 	border-radius: var(--radius-pill);
-	--ring: var(--leaf);
-	--ring-dot: 4.4px;
+	--edge: var(--leaf);
+	--glow: 20px;
 }
 .btn.primary:focus-visible {
-	--ring: var(--sun);
+	--edge: var(--sun);
 }
 .btn:active:not(:disabled) {
 	transform: scale(0.98);
 }
 
-/* The card (Card.svelte), and the surfaces without a ring: a sheet floats, a panel holds. */
+/* The card (Card.svelte), and the surfaces without its light: a sheet floats, a panel holds. */
 .card {
 	position: relative;
 	box-sizing: border-box;
@@ -252,12 +242,11 @@ textarea {
 .card:focus-visible {
 	outline: none;
 	border-radius: var(--radius);
-	--ring: var(--leaf);
-	--ring-dot: 4.4px;
+	--edge: var(--leaf);
+	--glow: 20px;
 }
 button.card:hover {
-	--ring: var(--leaf);
-	--ring-dot: 3.4px;
+	--glow: 22px;
 }
 .panel {
 	border-radius: var(--radius);
@@ -337,8 +326,8 @@ button.control:hover:not(:disabled) {
 	margin: 0;
 	padding: 0;
 }
-.dotted > li:not(:last-child) {
-	background: var(--dots);
+.lined > li:not(:last-child) {
+	background: var(--hair);
 }
 .text-2xs {
 	font-size: var(--text-2xs);

@@ -51,7 +51,7 @@
 	.md :global(td) {
 		text-align: left;
 		padding: 0.35rem 0.5rem;
-		background: var(--dots);
+		background: var(--hair);
 		vertical-align: top;
 	}
 	.md :global(th) {

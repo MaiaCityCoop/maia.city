@@ -2,7 +2,6 @@
 	// The front page, signed out: a welcome, the one way in, and the legal links.
 	import { resolve } from '$app/paths';
 	import Button from './brand/Button.svelte';
-	import Ring from './brand/Ring.svelte';
 	import Logo from './Logo.svelte';
 
 	let { onEnter }: { onEnter: () => void } = $props();
@@ -14,7 +13,7 @@
 
 <main class="landing">
 	<div class="welcome">
-		<span class="mark"><Logo size="clamp(7rem, 22vw, 10rem)" large /><Ring gap={10} /></span>
+		<span class="mark lit"><Logo size="clamp(7rem, 22vw, 10rem)" large /></span>
 		<h1 class="text-display">Welcome to Maia City</h1>
 		<Button variant="primary" onclick={onEnter}>Sign up or sign in</Button>
 	</div>
@@ -40,7 +39,8 @@
 		gap: var(--space-6);
 	}
 	.mark {
-		position: relative;
+		border-radius: var(--radius-pill);
+		--glow: 24px;
 	}
 	h1 {
 		margin: 0;

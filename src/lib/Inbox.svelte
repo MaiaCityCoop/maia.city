@@ -198,7 +198,7 @@
 		align-items: center;
 		gap: var(--space-3);
 		padding: var(--space-3);
-		background: var(--dots);
+		background: var(--hair);
 	}
 	.count {
 		margin: 0;

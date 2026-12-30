@@ -1,9 +1,8 @@
 <script lang="ts">
-	// The one card: a soft paper surface with its ring of dots, no outline and no shadow. `as` names
+	// The one card: a soft paper surface with its line of light. `as` names
 	// the element (a section, a list item, a button that is a whole card).
 	import type { Snippet } from 'svelte';
 	import type { ClassValue, HTMLButtonAttributes } from 'svelte/elements';
-	import Ring from './Ring.svelte';
 
 	let {
 		as = 'section',
@@ -23,5 +22,5 @@
 	{...rest}
 	class={['card', cls]}
 >
-	{@render children()}<Ring gap={8} radius={26} />
+	{@render children()}
 </svelte:element>

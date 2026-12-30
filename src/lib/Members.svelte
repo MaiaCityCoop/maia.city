@@ -106,7 +106,7 @@
 		<p class="error" role="alert">{error}</p>
 	{/if}
 	<!-- One row per person that wraps on a phone, not a five-column table. -->
-	<ul class="list dotted">
+	<ul class="list lined">
 		{#each data.members as m (m.id)}
 			{@const why = locked(m)}
 			<li class="member">

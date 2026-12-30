@@ -155,7 +155,7 @@
 		Every author an artifact can name: people, agents and coops, each with the accounts it speaks
 		from. Ask avenMAIA to add one, link an account, or merge two that are the same.
 	</p>
-	<ul class="list dotted" aria-busy={!loaded}>
+	<ul class="list lined" aria-busy={!loaded}>
 		{#each shown as i (i.id)}
 			<li class="identity">
 				<button type="button" class="who" onclick={() => onOpen(i.id)}>
