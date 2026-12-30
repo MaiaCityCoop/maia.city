@@ -37,6 +37,7 @@ export class Filling {
 	#clock: Clock;
 	#shape: () => Shape | undefined;
 	#kit: Kit | null = null;
+	#ink: HTMLCanvasElement | null = null;
 	#over: { clip: VideoClip; video: HTMLVideoElement } | null = null;
 	#says: Said[] = [];
 
@@ -114,6 +115,11 @@ export class Filling {
 	covered(clip: VideoClip | undefined, video: HTMLVideoElement | undefined) {
 		this.#over = clip && video ? { clip, video } : null;
 	}
+	/** What the film's draw programs put over the world. */
+	inked(canvas: HTMLCanvasElement | null) {
+		this.#ink = canvas;
+		this.#words();
+	}
 	said(says: Said[]) {
 		this.#says = says;
 		this.#words();
@@ -124,6 +130,7 @@ export class Filling {
 		const { size, words } = this.#kit;
 		const { pen } = words;
 		pen.clearRect(0, 0, ...size);
+		if (this.#ink) pen.drawImage(this.#ink, 0, 0, ...size);
 		const { fontFamily } = getComputedStyle(document.body);
 		for (const s of this.#says) write(pen, s, size, fontFamily);
 	}
@@ -138,7 +145,7 @@ export class Filling {
 				video?.videoWidth && share
 					? { from: video, share, size: [video.videoWidth, video.videoHeight] }
 					: null,
-			words: this.#says.length ? kit.words.canvas : null
+			words: this.#ink || this.#says.length ? kit.words.canvas : null
 		});
 	}
 }

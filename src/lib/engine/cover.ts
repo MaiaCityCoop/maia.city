@@ -18,7 +18,11 @@ export type StillData = {
 	lines: Line[];
 };
 /** `cut` goes from one share of the picture's width at its top to another at its foot. */
-export type CoverData = StillData & { beside?: StillData & { cut: number[] } };
+export type CoverData = StillData & {
+	beside?: StillData & { cut: number[] };
+	/** Somebody at its foot: the picture's hash, their middle and height as shares of the cover's. */
+	cutout?: { picture: string; title: string; at?: number; high: number };
+};
 
 type Still = Moment & { cover?: boolean };
 export function covering({

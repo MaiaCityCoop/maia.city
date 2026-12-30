@@ -8,7 +8,7 @@
 	import { Halves } from './cover';
 	import { Cuts } from './cuts.svelte';
 	import EngineView from './EngineView.svelte';
-	import { type FilmData, momentAt } from './film';
+	import { type FilmData, momentAt, drawsOver } from './film';
 	import { hand, space } from './hand';
 	import Lanes from './Lanes.svelte';
 	import type { VideoClip } from './clips';
@@ -17,6 +17,7 @@
 	import Save from './Save.svelte';
 	import { Saving } from './saving.svelte';
 	import { dataOf } from './scene';
+	import Over from './Over.svelte';
 	import Says from './Says.svelte';
 	import { Sounding } from './sounding.svelte';
 	import { inShape } from './shape';
@@ -62,14 +63,22 @@
 	const halvesOf = (m: Manifest) => (m === viewed.beside ? covers.there : covers.here);
 	/** What a drawn film is on, and how often a video that lies in it changed while it stood. */
 	const papers = new Map<string, Paper>();
+	/** The video in view: paper that is new gets it too. */
+	const lying = new Map<string, HTMLVideoElement | undefined>();
+	const lay = (hash: string) => {
+		const [paper, video] = [papers.get(hash), lying.get(hash)];
+		if (paper) paper.clip = video ? () => clipOf(video) : null;
+		return !!paper;
+	};
 	let again = 0;
 	/** A video over the world hides it; in a drawn film it is a part of the drawing. */
 	const covered = (m: Manifest, clip?: VideoClip, video?: HTMLVideoElement) => {
-		const paper = papers.get(m.hash);
-		if (paper) paper.clip = video ? () => clipOf(video) : null;
-		else if (clip) hidden.set(m.hash, clip.at);
+		lying.set(m.hash, video);
+		const drawn = lay(m.hash);
+		if (drawn) return false;
+		if (clip) hidden.set(m.hash, clip.at);
 		else hidden.delete(m.hash);
-		return !paper;
+		return true;
 	};
 	const momentOf = (m: Manifest) => {
 		const cut = cuts.of(m);
@@ -89,6 +98,7 @@
 		const cut = cuts.take(m);
 		await put(on, m, filmOf(m), cut);
 		if (on instanceof Paper) papers.set(m.hash, on);
+		lay(m.hash);
 		halvesOf(m).forget();
 	};
 </script>
@@ -141,6 +151,16 @@
 						if (covered(manifest, clip, video)) mine?.covered(clip, video);
 					}}
 				/>
+				{#if drawsOver(filmOf(manifest))}
+					<Over
+						{manifest}
+						film={filmOf(manifest)}
+						rows={cut.rows}
+						second={clock.second}
+						exact={mine?.size}
+						inked={mine && ((canvas) => mine.inked(canvas))}
+					/>
+				{/if}
 				<Says
 					{manifest}
 					film={filmOf(manifest)}

@@ -47,6 +47,29 @@ test('a film may have a cover, and a broken one is refused', async () => {
 	).rejects.toThrow('cover.lines');
 });
 
+test('a cut-out stands before a cover: a kept picture, where and how high', async () => {
+	const film = (id: string, cutout: object) =>
+		run('engine.create', {
+			...{ id, kind: 'timeline', title: id },
+			data: { world: { doc: 'w', at: 'main' }, shots: [], cover: { ...cover, cutout } }
+		});
+	const cutout = { picture: 'a'.repeat(64), title: 'Maia, surprised', at: 0.5, high: 0.72 };
+	await film('cut-out', cutout);
+	expect((await run('engine.read', { id: 'cut-out' })).data).toMatchObject({ cover: { cutout } });
+	await expect(film('cut-out-b', { ...cutout, picture: 'maia.png' })).rejects.toThrow('picture');
+	await expect(film('cut-out-c', { ...cutout, high: 3 })).rejects.toThrow('cutout.high');
+});
+
+test('a film may have a thumbnail, a kept picture', async () => {
+	const film = (id: string, thumbnail: string) =>
+		run('engine.create', {
+			...{ id, kind: 'timeline', title: id },
+			data: { world: { doc: 'w', at: 'main' }, shots: [], thumbnail }
+		});
+	await film('thumbnail', 'c'.repeat(64));
+	await expect(film('thumbnail-b', 'cover.png')).rejects.toThrow('thumbnail');
+});
+
 const plate = () => ({
 	took: 0,
 	shown: 0,
