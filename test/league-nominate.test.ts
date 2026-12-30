@@ -73,6 +73,20 @@ test('we keep a list of our own: a name is enough, the rest is filled in later',
 	await expect(run('league.remove', { id })).rejects.toThrow('not_found');
 });
 
+test('a long summary with its sources is ours to write, never part of a nomination', async () => {
+	const summary = '## The project\nLight for every village ([source](https://sun.org/)).';
+	await run('league.nominate', { ...sun, summary }, tom);
+	const read = async () => (await run('league.nominations', {})).nominations[0];
+	const { id, summary: sent } = await read();
+	expect(sent).toBeNull();
+	await run('league.edit', { id, summary });
+	await run('league.edit', { id, stage: 'reviewed' });
+	expect(await read()).toMatchObject({ summary, stage: 'reviewed' });
+	await run('league.add', { startup: 'Two', summary: 'Known already.' });
+	expect(await read()).toMatchObject({ startup: 'Two', summary: 'Known already.' });
+	await expect(run('league.edit', { id, summary: 'x'.repeat(20_001) })).rejects.toThrow();
+});
+
 test('nobody is on the list twice, nameless, or put there by a traveler', async () => {
 	const { id } = await run('league.add', { startup: 'Bright', founders: 'Grace Example' });
 	await expect(run('league.add', { startup: ' bright ' })).rejects.toThrow(`already_there: ${id}`);

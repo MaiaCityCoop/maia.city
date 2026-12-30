@@ -8,8 +8,14 @@
 	let {
 		list,
 		busy,
-		onmove
-	}: { list: Listed[]; busy: boolean; onmove: (id: string, stage: Stage) => void } = $props();
+		onmove,
+		onopen
+	}: {
+		list: Listed[];
+		busy: boolean;
+		onmove: (id: string, stage: Stage) => void;
+		onopen: (id: string) => void;
+	} = $props();
 
 	let held = $state<Listed | null>(null);
 	let over = $state<Stage | null>(null);
@@ -67,7 +73,9 @@
 						ondragend={() => ([held, over] = [null, null])}
 					>
 						<span class="eyebrow">{e.country ?? 'Country open'} · {ago(e.created_at)}</span>
-						<strong class="text-lg">{nameOf(e)}</strong>
+						<button type="button" class="name text-lg" onclick={() => onopen(e.id)}>
+							{nameOf(e)}
+						</button>
 						{#if e.startup && e.founders}
 							<span class="text-sm">{e.founders}</span>
 						{/if}
@@ -81,12 +89,9 @@
 								{/each}
 							</span>
 						{/if}
-						{#if e.note}
-							<details class="text-sm">
-								<summary>Note</summary>
-								<p>{e.note}</p>
-							</details>
-						{/if}
+						<button type="button" class="read text-sm" onclick={() => onopen(e.id)}>
+							{e.summary ? 'Read the summary' : 'Open, no summary yet'}
+						</button>
 						<span class="text-xs">
 							From {e.by ?? 'somebody'}
 							{#if e.site}
@@ -145,9 +150,22 @@
 		cursor: grab;
 		overflow-wrap: anywhere;
 	}
-	.entry strong {
+	.name,
+	.read {
+		padding: 0;
+		border: 0;
+		background: none;
+		color: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+	.name {
 		font-family: var(--heading);
+		font-weight: 700;
 		line-height: 1.2;
+	}
+	.read {
+		text-decoration: underline;
 	}
 	.good,
 	.steps {
@@ -170,12 +188,6 @@
 	}
 	.step:not(.back) {
 		margin-left: auto;
-	}
-	details p {
-		white-space: pre-line;
-	}
-	summary {
-		cursor: pointer;
 	}
 	@media (max-width: 760px) {
 		.board {

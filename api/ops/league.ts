@@ -25,12 +25,14 @@ const entry = {
 	country: words(60),
 	line: words(200),
 	site,
-	note: words(4000)
+	note: words(4000),
+	/** Markdown: the project and its founders at length, each fact with a link to its source. */
+	summary: words(20_000)
 };
 const goodFor = z.array(z.enum(GOOD_FOR)).max(3);
 const stage = z.enum(LIST_STAGES);
 const FIELDS = [
-	...(['startup', 'founders', 'country', 'line', 'site', 'note'] as const),
+	...(['startup', 'founders', 'country', 'line', 'site', 'note', 'summary'] as const),
 	...(['categories', 'stage'] as const)
 ];
 
@@ -44,6 +46,7 @@ type Nomination = {
 	site: string | null;
 	stage: string;
 	note: string | null;
+	summary: string | null;
 	created_at: string;
 	updated_at: string;
 	by: string | null;
@@ -91,13 +94,13 @@ export const leagueOps = [
 		name: 'league.nominations',
 		kind: 'query',
 		description:
-			"The league's list, newest first: every startup people nominated and every founder we put there ourselves, with all that is known, the note, the stage (submitted, reviewed, draft, posted) and who it came from. `stage` shows only those." +
+			"The league's list, newest first: every startup people nominated and every founder we put there ourselves, with all that is known, the long summary (Markdown), the note, the stage (submitted, reviewed, draft, posted) and who it came from. `stage` shows only those." +
 			PAGING(200),
 		input: z.object({ ...paged(200, 500), stage: stage.optional() }),
 		run: async (ctx, i) => ({
 			nominations: await ctx.db.query<Nomination>(
 				`SELECT n.id, n.startup, n.country, n.line, n.categories, n.founders, n.site, n.stage, n.note,
-				        n.created_at, n.updated_at,
+				        n.summary, n.created_at, n.updated_at,
 				        m.name AS by, m.email
 				 FROM nomination n LEFT JOIN member m ON m.user_id = n.user_id
 				 WHERE $3::text IS NULL OR n.stage = $3
@@ -110,7 +113,7 @@ export const leagueOps = [
 		name: 'league.add',
 		kind: 'mutation',
 		description:
-			"Put a founder or startup we like on the league's list, as submitted unless `stage` says otherwise. A name (startup or founders) is enough; add country, line (what it makes better, one sentence), up to three categories, site and a note (why, sources, open questions) as they become known. Refused with already_there and the id when that name is on the list: use league.edit then. Only public facts about people.",
+			"Put a founder or startup we like on the league's list, as submitted unless `stage` says otherwise. A name (startup or founders) is enough; add country, line (what it makes better, one sentence), up to three categories, site, a summary (long, in Markdown: the project, its founders, what is proven and what is only claimed, with a link to the source of each fact) and a note (why, open questions, for us) as they become known. Refused with already_there and the id when that name is on the list: use league.edit then. Only public facts about people.",
 		input: z
 			.object({
 				...z.object(entry).partial().shape,
@@ -127,8 +130,8 @@ export const leagueOps = [
 			if (there) throw new OpError(400, `already_there: ${there.id}`);
 			const [row] = await ctx.db.query<{ id: string }>(
 				`INSERT INTO nomination
-				   (user_id, startup, founders, country, line, site, note, categories, stage)
-				 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+				   (user_id, startup, founders, country, line, site, note, summary, categories, stage)
+				 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
 				[ctx.user.id, ...FIELDS.map((k) => i[k] ?? null)]
 			);
 			return { id: row.id };
@@ -138,7 +141,7 @@ export const leagueOps = [
 		name: 'league.edit',
 		kind: 'mutation',
 		description:
-			"Change an entry of the league's list, whoever sent it: any of its fields, its note, or its stage (submitted, reviewed, draft: its short is being made, posted). What is not named stays; null empties a field. The startup or the founders must stay named.",
+			"Change an entry of the league's list, whoever sent it: any of its fields, its summary, its note, or its stage (submitted, reviewed, draft: its short is being made, posted). What is not named stays; null empties a field. The startup or the founders must stay named.",
 		input: z
 			.object({
 				id: z.uuid(),
@@ -148,6 +151,7 @@ export const leagueOps = [
 				line: entry.line.nullish(),
 				site: entry.site.nullish(),
 				note: entry.note.nullish(),
+				summary: entry.summary.nullish(),
 				categories: goodFor.optional(),
 				stage: stage.optional()
 			})
@@ -155,7 +159,7 @@ export const leagueOps = [
 		run: async (ctx, { id, ...change }) => {
 			const now = await one(
 				ctx.db.query<Pick<Nomination, (typeof FIELDS)[number]>>(
-					`SELECT startup, founders, country, line, site, note, categories, stage
+					`SELECT startup, founders, country, line, site, note, summary, categories, stage
 					 FROM nomination WHERE id = $1`,
 					[id]
 				)
@@ -164,7 +168,7 @@ export const leagueOps = [
 			if (!after.startup && !after.founders) throw new OpError(400, 'nameless');
 			await ctx.db.query(
 				`UPDATE nomination SET startup = $2, founders = $3, country = $4, line = $5, site = $6,
-				   note = $7, categories = $8, stage = $9, updated_at = now()
+				   note = $7, summary = $8, categories = $9, stage = $10, updated_at = now()
 				 WHERE id = $1`,
 				[id, ...FIELDS.map((k) => after[k])]
 			);

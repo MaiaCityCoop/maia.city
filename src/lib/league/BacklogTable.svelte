@@ -1,10 +1,10 @@
 <script lang="ts">
 	// The backlog as a table: everything known about everybody, one row each.
 	import { day } from '../format';
-	import { host, type Listed, STAGES } from './backlog';
+	import { host, type Listed, nameOf, STAGES } from './backlog';
 	import { CATEGORIES } from './league';
 
-	let { list }: { list: Listed[] } = $props();
+	let { list, onopen }: { list: Listed[]; onopen: (id: string) => void } = $props();
 	const HEAD = ['Startup', 'Built by', 'Stage', 'What it makes better', 'Good for', 'Country'];
 </script>
 
@@ -12,7 +12,7 @@
 	<table class="text-md">
 		<thead>
 			<tr>
-				{#each [...HEAD, 'Website', 'From', 'When', 'Note'] as h (h)}
+				{#each [...HEAD, 'Website', 'From', 'When', 'Summary', 'Note'] as h (h)}
 					<th class="label" scope="col">{h}</th>
 				{/each}
 			</tr>
@@ -35,6 +35,20 @@
 					</td>
 					<td>{e.by ?? 'somebody'}{e.email ? `, ${e.email}` : ''}</td>
 					<td>{day(e.created_at)}</td>
+					<td>
+						{#if e.summary}
+							<button
+								type="button"
+								class="read"
+								aria-label={`Read the summary of ${nameOf(e)}`}
+								onclick={() => onopen(e.id)}
+							>
+								Read
+							</button>
+						{:else}
+							–
+						{/if}
+					</td>
 					<td class="wide">{e.note ?? '–'}</td>
 				</tr>
 			{/each}
@@ -59,6 +73,15 @@
 	}
 	tr {
 		background: var(--hair);
+	}
+	.read {
+		padding: 0;
+		border: 0;
+		background: none;
+		color: inherit;
+		font: inherit;
+		text-decoration: underline;
+		cursor: pointer;
 	}
 	td.wide {
 		min-width: 14rem;
