@@ -64,51 +64,54 @@ def spec : Spec where
     ⟨false, false, none⟩, -- 55 job.actors
     ⟨false, false, none⟩, -- 56 league.nominate
     ⟨false, false, none⟩, -- 57 league.nominations
-    ⟨false, false, none⟩, -- 58 maia.chat
-    ⟨false, false, none⟩, -- 59 maia.history
-    ⟨false, false, none⟩, -- 60 mail.code
-    ⟨false, false, none⟩, -- 61 mail.flows
-    ⟨true, false, none⟩, -- 62 mail.get
-    ⟨true, false, none⟩, -- 63 mail.list
-    ⟨false, false, none⟩, -- 64 mcp.use
-    ⟨false, false, none⟩, -- 65 members.list
-    ⟨true, true, none⟩, -- 66 members.role_challenge
-    ⟨true, true, none⟩, -- 67 members.set_role
-    ⟨false, false, none⟩, -- 68 onboarding.invite
-    ⟨false, false, none⟩, -- 69 onboarding.invite.self
-    ⟨false, false, none⟩, -- 70 onboarding.invite.without_citizenship
-    ⟨false, false, none⟩, -- 71 onboarding.status
-    ⟨true, false, none⟩, -- 72 outside.unfenced
-    ⟨false, false, none⟩, -- 73 storage.test_upload
-    ⟨true, false, none⟩, -- 74 stories.approve
-    ⟨false, false, none⟩, -- 75 stories.cancel
-    ⟨false, false, none⟩, -- 76 stories.create_story
-    ⟨false, false, none⟩, -- 77 stories.destinations
-    ⟨false, false, none⟩, -- 78 stories.draft
-    ⟨false, false, none⟩, -- 79 stories.drop
-    ⟨false, false, none⟩, -- 80 stories.edit
-    ⟨false, false, none⟩, -- 81 stories.publish
-    ⟨false, false, none⟩, -- 82 stories.reconcile
-    ⟨false, false, none⟩, -- 83 stories.reschedule
-    ⟨false, false, none⟩, -- 84 stories.stories
-    ⟨false, false, none⟩, -- 85 stories.story
-    ⟨false, false, none⟩, -- 86 stories.submit
-    ⟨false, false, none⟩, -- 87 stories.update_story
-    ⟨false, false, none⟩, -- 88 village.join
-    ⟨false, false, none⟩, -- 89 webhook.polar
-    ⟨false, false, none⟩, -- 90 webhook.postmark
-    ⟨false, false, none⟩, -- 91 webhook.postmark_inbound
-    ⟨false, false, none⟩ -- 92 webhook.zernio
+    ⟨false, false, none⟩, -- 58 league.add
+    ⟨false, false, none⟩, -- 59 league.edit
+    ⟨false, false, none⟩, -- 60 league.remove
+    ⟨false, false, none⟩, -- 61 maia.chat
+    ⟨false, false, none⟩, -- 62 maia.history
+    ⟨false, false, none⟩, -- 63 mail.code
+    ⟨false, false, none⟩, -- 64 mail.flows
+    ⟨true, false, none⟩, -- 65 mail.get
+    ⟨true, false, none⟩, -- 66 mail.list
+    ⟨false, false, none⟩, -- 67 mcp.use
+    ⟨false, false, none⟩, -- 68 members.list
+    ⟨true, true, none⟩, -- 69 members.role_challenge
+    ⟨true, true, none⟩, -- 70 members.set_role
+    ⟨false, false, none⟩, -- 71 onboarding.invite
+    ⟨false, false, none⟩, -- 72 onboarding.invite.self
+    ⟨false, false, none⟩, -- 73 onboarding.invite.without_citizenship
+    ⟨false, false, none⟩, -- 74 onboarding.status
+    ⟨true, false, none⟩, -- 75 outside.unfenced
+    ⟨false, false, none⟩, -- 76 storage.test_upload
+    ⟨true, false, none⟩, -- 77 stories.approve
+    ⟨false, false, none⟩, -- 78 stories.cancel
+    ⟨false, false, none⟩, -- 79 stories.create_story
+    ⟨false, false, none⟩, -- 80 stories.destinations
+    ⟨false, false, none⟩, -- 81 stories.draft
+    ⟨false, false, none⟩, -- 82 stories.drop
+    ⟨false, false, none⟩, -- 83 stories.edit
+    ⟨false, false, none⟩, -- 84 stories.publish
+    ⟨false, false, none⟩, -- 85 stories.reconcile
+    ⟨false, false, none⟩, -- 86 stories.reschedule
+    ⟨false, false, none⟩, -- 87 stories.stories
+    ⟨false, false, none⟩, -- 88 stories.story
+    ⟨false, false, none⟩, -- 89 stories.submit
+    ⟨false, false, none⟩, -- 90 stories.update_story
+    ⟨false, false, none⟩, -- 91 village.join
+    ⟨false, false, none⟩, -- 92 webhook.polar
+    ⟨false, false, none⟩, -- 93 webhook.postmark
+    ⟨false, false, none⟩, -- 94 webhook.postmark_inbound
+    ⟨false, false, none⟩ -- 95 webhook.zernio
   ]
   groups := [
-    ⟨false, [], [5, 13, 14, 15, 16, 17, 19, 21, 47, 56, 68, 71, 88]⟩, -- 0 traveler
-    ⟨false, [0], [0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 18, 20, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 48, 49, 50, 51, 52, 53, 54, 57, 58, 59, 61, 62, 63, 64, 65, 66, 67, 69, 70, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87]⟩, -- 1 admin
+    ⟨false, [], [5, 13, 14, 15, 16, 17, 19, 21, 47, 56, 71, 74, 91]⟩, -- 0 traveler
+    ⟨false, [0], [0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 18, 20, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 48, 49, 50, 51, 52, 53, 54, 57, 58, 59, 60, 61, 62, 64, 65, 66, 67, 68, 69, 70, 72, 73, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90]⟩, -- 1 admin
     ⟨true, [], [6, 7, 8, 9, 10, 11, 12, 25, 48, 49, 50, 51, 52, 53, 54]⟩, -- 2 avenmaia
-    ⟨false, [], [89]⟩, -- 3 webhook-polar
-    ⟨false, [], [90, 91]⟩, -- 4 webhook-postmark
-    ⟨false, [], [92]⟩, -- 5 webhook-zernio
+    ⟨false, [], [92]⟩, -- 3 webhook-polar
+    ⟨false, [], [93, 94]⟩, -- 4 webhook-postmark
+    ⟨false, [], [95]⟩, -- 5 webhook-zernio
     ⟨false, [], [55]⟩, -- 6 system-schedule
-    ⟨false, [], [60]⟩ -- 7 system-accounts
+    ⟨false, [], [63]⟩ -- 7 system-accounts
   ]
   roles := [
     [1], -- 0 admin
@@ -120,29 +123,29 @@ def spec : Spec where
 
 /-- Each group's closure as a bit mask, by group index: Ladder.Access.masks_checked proves them. -/
 def closureMasks : List Nat := [
-    309487666224690014429372448, -- 0 traveler
-    618970018453739835823751167, -- 1 admin
+    2475901329292131794730868768, -- 0 traveler
+    4951760147882120265722757119, -- 1 admin
     35747322075815872, -- 2 avenmaia
-    618970019642690137449562112, -- 3 webhook-polar
-    3713820117856140824697372672, -- 4 webhook-postmark
-    4951760157141521099596496896, -- 5 webhook-zernio
+    4951760157141521099596496896, -- 3 webhook-polar
+    29710560942849126597578981376, -- 4 webhook-postmark
+    39614081257132168796771975168, -- 5 webhook-zernio
     36028797018963968, -- 6 system-schedule
-    1152921504606846976 -- 7 system-accounts
+    9223372036854775808 -- 7 system-accounts
 ]
 
 /-- How many capabilities are declared: indexes below this one. -/
-def declared : Nat := 93
+def declared : Nat := 96
 
 /-- What the TypeScript authorize allowed each principal kind: bit i for capability i. -/
 def allowedByTypescript : List (Principal × Nat) := [
-    (⟨some 0, false, none⟩, 618970018453739835823751167), -- 87 allowed: admin, person
+    (⟨some 0, false, none⟩, 4951760147882120265722757119), -- 90 allowed: admin, person
     (⟨some 0, true, some 0⟩, 35747322075815872), -- 15 allowed: admin, agent avenMAIA
-    (⟨some 0, true, none⟩, 618946171425338547800899583), -- 81 allowed: admin, agent Some Other Agent
-    (⟨some 0, true, none⟩, 618946171425338547800899583), -- 81 allowed: admin, agent with no client
-    (⟨some 1, false, none⟩, 309487666224690014429372448), -- 13 allowed: traveler, person
+    (⟨some 0, true, none⟩, 4951569371654909961539944447), -- 84 allowed: admin, agent Some Other Agent
+    (⟨some 0, true, none⟩, 4951569371654909961539944447), -- 84 allowed: admin, agent with no client
+    (⟨some 1, false, none⟩, 2475901329292131794730868768), -- 13 allowed: traveler, person
     (⟨some 1, true, some 0⟩, 0), -- 0 allowed: traveler, agent avenMAIA
-    (⟨some 1, true, none⟩, 309487666224690014429372448), -- 13 allowed: traveler, agent Some Other Agent
-    (⟨some 1, true, none⟩, 309487666224690014429372448), -- 13 allowed: traveler, agent with no client
+    (⟨some 1, true, none⟩, 2475901329292131794730868768), -- 13 allowed: traveler, agent Some Other Agent
+    (⟨some 1, true, none⟩, 2475901329292131794730868768), -- 13 allowed: traveler, agent with no client
     (⟨none, false, none⟩, 0), -- 0 allowed: no role, person
     (⟨none, true, some 0⟩, 0), -- 0 allowed: no role, agent avenMAIA
     (⟨none, true, none⟩, 0), -- 0 allowed: no role, agent Some Other Agent

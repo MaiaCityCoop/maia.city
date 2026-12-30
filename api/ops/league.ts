@@ -1,8 +1,8 @@
 // The Solarpunk League: anybody with a finished sign-up (a passkey and a verified email) nominates
-// a startup; the admins read what came in.
+// a startup; the admins read what came in and keep the list, with ideas of their own.
 import * as z from 'zod';
 import { offsetOf, paged, PAGING } from './page';
-import { defineOp, OpError } from './registry';
+import { defineOp, one, OpError } from './registry';
 
 /** What a startup is good for; the words for each are in src/lib/league/league.ts. */
 export const GOOD_FOR = [
@@ -12,17 +12,40 @@ export const GOOD_FOR = [
 /** As many as one person may send in a day. */
 export const A_DAY = 10;
 
+/** From a submission to a posted film; the words for each are in src/lib/league/backlog.ts. */
+export const LIST_STAGES = ['submitted', 'reviewed', 'draft', 'posted'] as const;
+
 const words = (most: number) => z.string().trim().min(1).max(most);
+
+const site = z.url({ protocol: /^https?$/ }).max(300);
+/** What the list may say about somebody; all of it can wait. */
+const entry = {
+	startup: words(80),
+	founders: words(120),
+	country: words(60),
+	line: words(200),
+	site,
+	note: words(4000)
+};
+const goodFor = z.array(z.enum(GOOD_FOR)).max(3);
+const stage = z.enum(LIST_STAGES);
+const FIELDS = [
+	...(['startup', 'founders', 'country', 'line', 'site', 'note'] as const),
+	...(['categories', 'stage'] as const)
+];
 
 type Nomination = {
 	id: string;
-	startup: string;
-	country: string;
-	line: string;
+	startup: string | null;
+	country: string | null;
+	line: string | null;
 	categories: string[];
 	founders: string | null;
 	site: string | null;
+	stage: string;
+	note: string | null;
 	created_at: string;
+	updated_at: string;
 	by: string | null;
 	email: string | null;
 };
@@ -39,10 +62,7 @@ export const leagueOps = [
 			line: words(200),
 			categories: z.array(z.enum(GOOD_FOR)).min(1).max(3),
 			founders: words(120).optional(),
-			site: z
-				.url({ protocol: /^https?$/ })
-				.max(300)
-				.optional()
+			site: site.optional()
 		}),
 		run: async (ctx, i) => {
 			if (!ctx.user.email) throw new OpError(400, 'email_required');
@@ -71,17 +91,93 @@ export const leagueOps = [
 		name: 'league.nominations',
 		kind: 'query',
 		description:
-			'Every startup nominated for the Solarpunk League, newest first, with all answers, who sent it and when.' +
+			"The league's list, newest first: every startup people nominated and every founder we put there ourselves, with all that is known, the note, the stage (submitted, reviewed, draft, posted) and who it came from. `stage` shows only those." +
 			PAGING(200),
-		input: z.object(paged(200, 500)),
+		input: z.object({ ...paged(200, 500), stage: stage.optional() }),
 		run: async (ctx, i) => ({
 			nominations: await ctx.db.query<Nomination>(
-				`SELECT n.id, n.startup, n.country, n.line, n.categories, n.founders, n.site, n.created_at,
+				`SELECT n.id, n.startup, n.country, n.line, n.categories, n.founders, n.site, n.stage, n.note,
+				        n.created_at, n.updated_at,
 				        m.name AS by, m.email
 				 FROM nomination n LEFT JOIN member m ON m.user_id = n.user_id
+				 WHERE $3::text IS NULL OR n.stage = $3
 				 ORDER BY n.created_at DESC, n.id DESC LIMIT $1 OFFSET $2`,
-				[i.limit, offsetOf(i.cursor)]
+				[i.limit, offsetOf(i.cursor), i.stage ?? null]
 			)
 		})
+	}),
+	defineOp({
+		name: 'league.add',
+		kind: 'mutation',
+		description:
+			"Put a founder or startup we like on the league's list, as submitted unless `stage` says otherwise. A name (startup or founders) is enough; add country, line (what it makes better, one sentence), up to three categories, site and a note (why, sources, open questions) as they become known. Refused with already_there and the id when that name is on the list: use league.edit then. Only public facts about people.",
+		input: z
+			.object({
+				...z.object(entry).partial().shape,
+				categories: goodFor.default([]),
+				stage: stage.default('submitted')
+			})
+			.refine((i) => i.startup || i.founders, 'startup or founders'),
+		run: async (ctx, i) => {
+			const [there] = await ctx.db.query<{ id: string }>(
+				`SELECT id FROM nomination
+				 WHERE lower(startup) = lower($1) OR lower(founders) = lower($2) LIMIT 1`,
+				[i.startup ?? null, i.founders ?? null]
+			);
+			if (there) throw new OpError(400, `already_there: ${there.id}`);
+			const [row] = await ctx.db.query<{ id: string }>(
+				`INSERT INTO nomination
+				   (user_id, startup, founders, country, line, site, note, categories, stage)
+				 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+				[ctx.user.id, ...FIELDS.map((k) => i[k] ?? null)]
+			);
+			return { id: row.id };
+		}
+	}),
+	defineOp({
+		name: 'league.edit',
+		kind: 'mutation',
+		description:
+			"Change an entry of the league's list, whoever sent it: any of its fields, its note, or its stage (submitted, reviewed, draft: its short is being made, posted). What is not named stays; null empties a field. The startup or the founders must stay named.",
+		input: z
+			.object({
+				id: z.uuid(),
+				startup: entry.startup.nullish(),
+				founders: entry.founders.nullish(),
+				country: entry.country.nullish(),
+				line: entry.line.nullish(),
+				site: entry.site.nullish(),
+				note: entry.note.nullish(),
+				categories: goodFor.optional(),
+				stage: stage.optional()
+			})
+			.refine((i) => Object.keys(i).length > 1, 'nothing to change'),
+		run: async (ctx, { id, ...change }) => {
+			const now = await one(
+				ctx.db.query<Pick<Nomination, (typeof FIELDS)[number]>>(
+					`SELECT startup, founders, country, line, site, note, categories, stage
+					 FROM nomination WHERE id = $1`,
+					[id]
+				)
+			);
+			const after = { ...now, ...change };
+			if (!after.startup && !after.founders) throw new OpError(400, 'nameless');
+			await ctx.db.query(
+				`UPDATE nomination SET startup = $2, founders = $3, country = $4, line = $5, site = $6,
+				   note = $7, categories = $8, stage = $9, updated_at = now()
+				 WHERE id = $1`,
+				[id, ...FIELDS.map((k) => after[k])]
+			);
+			return { id };
+		}
+	}),
+	defineOp({
+		name: 'league.remove',
+		kind: 'mutation',
+		description:
+			"Take an entry off the league's list for good: a test, spam, somebody we pass on or who asks for it.",
+		input: z.object({ id: z.uuid() }),
+		run: async (ctx, { id }) =>
+			one(ctx.db.query<{ id: string }>('DELETE FROM nomination WHERE id = $1 RETURNING id', [id]))
 	})
 ];

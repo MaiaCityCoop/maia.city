@@ -6,5 +6,17 @@
 	"league.nominations": {
 		"description": "Every nomination, and who sent it",
 		"groups": ["admin"]
+	},
+	"league.add": {
+		"description": "Put a founder on the league's list ourselves",
+		"groups": ["admin"]
+	},
+	"league.edit": {
+		"description": "Change what the league's list says about a founder",
+		"groups": ["admin"]
+	},
+	"league.remove": {
+		"description": "Take a founder off the league's list for good",
+		"groups": ["admin"]
 	}
 }
