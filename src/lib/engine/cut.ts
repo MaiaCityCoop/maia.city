@@ -117,7 +117,7 @@ export class Timetable {
 		}));
 		this.clips = [...cut.at('clips').all].map(([id, c]) => ({
 			...{ id, video: c.text('video'), at: c.num('at') },
-			...{ seconds: c.num('seconds'), skip: c.num('skip') }
+			...{ seconds: c.num('seconds'), skip: c.num('skip'), in: c.num('in'), out: c.num('out') }
 		}));
 		const tracks = answers.map((a) => new Track(a));
 		this.#tracks = new Map(tracks.flatMap((t) => t.names.map((name) => [name, t])));

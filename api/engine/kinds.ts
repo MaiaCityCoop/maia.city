@@ -72,8 +72,10 @@ const clip = z.object({
 	video: z.string().regex(/^[0-9a-f]{64}$/, 'the hash of a kept video (engine.video_add)'),
 	title: z.string().max(200),
 	seconds: n.positive().max(600),
-	/** Where in the video it begins. */
-	skip: n.min(0).optional()
+	/** Where in the video it begins, and how long it comes and goes, over what the world shows then. */
+	skip: n.min(0).optional(),
+	in: n.min(0).optional(),
+	out: n.min(0).optional()
 });
 
 const KINDS = {

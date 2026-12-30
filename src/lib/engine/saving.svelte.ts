@@ -5,7 +5,7 @@ import { action } from '../data.svelte';
 import type { Clock } from './clock.svelte';
 import type { Timetable } from './cut';
 import type { FilmData } from './film';
-import { clipAt } from './clips';
+import { clipAt, shareOf } from './clips';
 import { Filmed } from './filmed';
 import { gathered } from './heard';
 import { mixed, RATE } from './mix';
@@ -55,18 +55,24 @@ async function drawing(m: Manifest, cut: Timetable, paper: HTMLCanvasElement) {
 			const now = cut.at(second);
 			const asked = { second, world: now.second, words: cut.words, size, covered: 0 };
 			const clip = clipAt(cut.clips, second);
+			const share = clip ? shareOf(clip, second) : 0;
 			const [moved, says, over] = await Promise.all([
-				clip ? null : stage.at(now.second),
+				share < 1 ? stage.at(now.second) : null,
 				said(programs, open, asked),
 				clip && filmed.at(clip, second)
 			]);
 			await Promise.all(says.map((s) => document.fonts.load(fontOf(s, size[1], family), s.text)));
 			return async () => {
 				const drawn = moved && stage.draw(moved, now);
-				if (!drawn && !over) throw new Error('The film was changed');
+				if (!drawn && share < 1) throw new Error('The film was changed');
 				// At once: what is on that canvas is only there until the browser shows it.
-				pen.drawImage(over ?? canvas, 0, 0, ...size);
-				over?.close();
+				if (drawn) pen.drawImage(canvas, 0, 0, ...size);
+				if (over) {
+					pen.globalAlpha = share;
+					pen.drawImage(over, 0, 0, ...size);
+					pen.globalAlpha = 1;
+					over.close();
+				}
 				if (small && first-- > 0) {
 					small.drawImage(paper, 0, 0, 16, 9);
 					looks(small.getImageData(0, 0, 16, 9).data);

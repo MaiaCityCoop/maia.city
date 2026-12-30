@@ -3,7 +3,7 @@
 	// that is not here yet, or cannot be shown, leaves the world in view.
 	import { untrack } from 'svelte';
 	import { action } from '../data.svelte';
-	import { clipAt, follow, inClip, type VideoClip } from './clips';
+	import { clipAt, follow, inClip, shareOf, type VideoClip } from './clips';
 	import { videoUrl } from './filmed';
 
 	let {
@@ -68,7 +68,7 @@
 			disablepictureinpicture
 			preload="auto"
 			aria-hidden="true"
-			class:seen={seen?.id === clip.id}
+			style:opacity={seen?.id === clip.id ? shareOf(clip, second) : 0}
 			onloadeddata={here(clip.id)}
 			{@attach keeps(clip)}
 		></video>
@@ -85,11 +85,7 @@
 		width: 100%;
 		height: 100%;
 		object-fit: cover;
-		opacity: 0;
 		pointer-events: none;
-	}
-	.seen {
-		opacity: 1;
 	}
 	p {
 		position: absolute;
