@@ -1,6 +1,6 @@
 // A scene that is far too much for a GPU: fewer pixels at once, and all of them again once it is over.
 import { expect, test } from 'bun:test';
-import { ALL, Pace, pixels } from '../src/lib/engine/pace';
+import { ALL, Pace, pixels, shrunk } from '../src/lib/engine/pace';
 
 /** A GPU that takes as long as it has pixels to draw: `whole` ms for all of them. */
 function plays(pace: Pace, whole: number, pictures: number) {
@@ -58,4 +58,16 @@ test('a picture has its share of the pixels, even both ways', () => {
 	expect(pixels([1440, 810], 2, [1920, 1080], false)).toEqual([1920, 1080]);
 	const [w, h] = pixels([1441, 811], 2, undefined, true, 0.8);
 	expect([w % 2, h % 2]).toEqual([0, 0]);
+});
+
+test('a film that fills a phone, always so many pixels, is drawn in fewer too and scaled up', () => {
+	expect(shrunk([1920, 1080], 1)).toEqual([1920, 1080]);
+	expect(shrunk([1920, 1080], 0.5)).toEqual([960, 540]);
+	expect(shrunk([1080, 1920], 0.64)).toEqual([692, 1228]);
+});
+
+test('a film that is saved has every pass and every pixel, however slow the device was', () => {
+	const pace = Pace.whole();
+	plays(pace, 400, 200);
+	expect([pace.level, pace.share]).toEqual([ALL, 1]);
 });

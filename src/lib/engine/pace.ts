@@ -67,6 +67,12 @@ export class Pace {
 	get share() {
 		return SHARES[this.#share];
 	}
+	/** For a film that is saved: it may take as long as it takes, and leaves nothing out. */
+	static whole() {
+		const pace = new Pace();
+		pace.tell = () => {};
+		return pace;
+	}
 	#keep() {
 		this.#memory?.write(this.fine ? '' : String(this.level));
 	}
@@ -160,7 +166,8 @@ export class Flight {
 export type Size = readonly [number, number];
 /** How many pixels a picture gets: what its place on the screen shows, two for each of the page's
  * at most, and no more than `most` in its own shape. With a `most`, `fine` is every pixel there is.
- * `share` of them each way where a scene is too much. Even both ways, so that a pass at half the size lies on whole pixels. */
+ * `share` of them each way where a scene is too much. Even both ways, so that a pass at half the
+ * size lies on whole pixels. */
 export function pixels(
 	shown: Size,
 	ratio: number,
@@ -170,6 +177,10 @@ export function pixels(
 ): [number, number] {
 	const dense = fine && most ? ratio : Math.min(ratio, 2);
 	const fits = most ? Math.min(dense, most[0] / shown[0], most[1] / shown[1]) : dense;
-	const of = (n: number) => Math.max(Math.round((n * fits * share) / 2), 1) * 2;
-	return [of(shown[0]), of(shown[1])];
+	return shrunk(shown, fits * share);
+}
+/** That share of a size each way. */
+export function shrunk([w, h]: Size, share: number): [number, number] {
+	const of = (n: number) => Math.max(Math.round((n * share) / 2), 1) * 2;
+	return [of(w), of(h)];
 }
