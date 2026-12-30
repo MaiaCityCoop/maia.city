@@ -3,7 +3,16 @@
 	// that is not here yet, or cannot be shown, leaves the world in view.
 	import { untrack } from 'svelte';
 	import { action } from '../data.svelte';
-	import { clipAt, follow, inClip, mayBeOld, shareOf, type VideoClip } from './clips';
+	import {
+		ahead,
+		clipAt,
+		follow,
+		inClip,
+		mayBeOld,
+		shareOf,
+		turnOf,
+		type VideoClip
+	} from './clips';
 	import { videoUrl } from './filmed';
 
 	let {
@@ -66,12 +75,12 @@
 	});
 
 	const videos = new Map<string, HTMLVideoElement>();
-	/** Before its turn it waits at its first picture. */
+	/** Before its turn it waits where it will start. */
 	const keeps = (clip: VideoClip) => (video: HTMLVideoElement) => {
 		videos.set(clip.id, video);
 		$effect(() => {
-			const mine = now?.id === clip.id;
-			follow(video, mine ? inClip(clip, second) : clip.skip, mine && playing);
+			const mine = turnOf(clip, second);
+			follow(video, mine ? inClip(clip, second) : clip.skip - ahead(clip), mine && playing);
 		});
 	};
 	const here = (id: string) => () => (ready = new Set([...ready, id]));

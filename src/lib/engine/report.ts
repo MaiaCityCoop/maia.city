@@ -66,8 +66,10 @@ export class Reporter {
 		const mark = { id: this.#id, about: this.#about, second: this.#second };
 		sessionStorage.setItem(MARK, JSON.stringify(mark));
 	}
-	loaded(ms: number) {
+	loaded(ms: number, made?: Record<string, number>) {
 		this.#recorder.load = ms;
+		// As it is now: the kernel's own count goes on while the film plays.
+		this.#recorder.loading = made && { ...made };
 	}
 	picture(picture: Picture): number {
 		const ms = this.#recorder.picture(picture);

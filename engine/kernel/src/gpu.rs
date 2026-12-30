@@ -218,7 +218,12 @@ impl Gpu {
         self.look.tune(&self.queue, values)
     }
 
+    /** How a surface is drawn. Many materials differ in their numbers only: they share it, for a GPU
+     * works on each new one for a good part of a second. */
     fn surface(&self, text: &str) -> Drawn {
+        if let Some(same) = self.materials.values().find(|m| m.text == text) {
+            return same.drawn.clone();
+        }
         Drawn::new(&self.device, &[Some(&self.layouts[0]), Some(&self.layouts[1])], text)
     }
 

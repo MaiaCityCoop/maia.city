@@ -49,6 +49,7 @@ pub enum Turn {
 }
 pub const TURNS: [Turn; 3] = [Turn::Only, Turn::Outline, Turn::Filled];
 /** How a surface is drawn. */
+#[derive(Clone)]
 pub struct Drawn {
     whole: wgpu::RenderPipeline,
     outline: Option<wgpu::RenderPipeline>,

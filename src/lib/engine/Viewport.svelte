@@ -69,7 +69,7 @@
 		const size = (): [number, number] => [canvas?.width || 1, canvas?.height || 1];
 		reporter = new Reporter(m, size, () => clock?.sound?.went());
 		await prepare(on, m);
-		reporter.loaded(performance.now() - began);
+		reporter.loaded(performance.now() - began, on.loading);
 		shown++;
 	});
 	const working = action((on: Screen, now: Shown) => on.at(now.second, now.cover));

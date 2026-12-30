@@ -37,6 +37,8 @@ function add(to: Map<string, number[]>, took: Record<string, number>) {
 }
 const spreads = (all: Map<string, number[]>): Record<string, Spread> =>
 	Object.fromEntries([...all].flatMap(([id, took]) => [[id, spread(took)]]).filter((p) => p[1]));
+const rounded = (all: Record<string, number>) =>
+	Object.fromEntries(Object.entries(all).map(([name, n]) => [name, round(n)]));
 const average = (all: readonly number[]) => all.reduce((n, v) => n + v, 0) / all.length;
 
 export class Recorder {
@@ -49,6 +51,7 @@ export class Recorder {
 	#work: Trace['work'] = { places: 0, triangles: 0 };
 	#level: number | undefined;
 	load = 0;
+	loading: Record<string, number> | undefined;
 
 	/** Seconds that moved since the last trace. */
 	get seconds() {
@@ -90,6 +93,7 @@ export class Recorder {
 			ended,
 			...(error ? { error: error.slice(0, 2_000) } : {}),
 			load: round(this.load),
+			...(this.loading ? { loading: rounded(this.loading) } : {}),
 			seconds: round(this.seconds),
 			frames: all.length,
 			frame: spread(all),

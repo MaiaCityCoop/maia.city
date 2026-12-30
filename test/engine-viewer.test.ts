@@ -327,3 +327,17 @@ test('a late picture says whether the browser itself came late', () => {
 		{ second: 0.22, ms: 100, beat: 17 }
 	]);
 });
+
+test('a trace says what its loading was made of, and only where that is known', () => {
+	const recorder = new Recorder();
+	const about = {
+		...{ docs: {}, size: [1920, 1080] as [number, number] },
+		device: { kind: 'mac', browser: 'Safari 27.2', gpu: 'apple', screen: '1440x900@2' }
+	};
+	expect('loading' in recorder.take(about)).toBe(false);
+	recorder.load = 900;
+	recorder.loading = { grown: 400.123, kernel: 300 };
+	const trace = recorder.take(about);
+	expect(trace.loading).toEqual({ grown: 400.12, kernel: 300 });
+	expect(TRACE.parse(trace).loading).toEqual(trace.loading);
+});
