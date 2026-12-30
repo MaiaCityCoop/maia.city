@@ -251,7 +251,8 @@ textarea {
 .btn.danger:hover:not(:disabled) {
 	background: color-mix(in srgb, var(--serious) 90%, var(--ink));
 }
-.btn[aria-pressed='true'] {
+.btn[aria-pressed='true'],
+.btn[aria-pressed='true']:hover {
 	background: var(--ink);
 	color: var(--paper);
 }
