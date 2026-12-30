@@ -84,6 +84,9 @@ export type Trace = {
 	error?: string;
 	/** From the first request to the first picture. */
 	load: number;
+	/** What of it the programs took to grow things (`grown`) and the kernel to make them ready with
+	 * their shaders (`kernel`); the rest is waiting for files. */
+	loading?: Record<string, number>;
 	/** Seconds that moved, and the pictures drawn in them. */
 	seconds: number;
 	frames: number;

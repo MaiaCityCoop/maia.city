@@ -38,6 +38,8 @@ export type Moved = { of: Built; places: Float32Array[]; programs: Record<string
 export interface Screen<Moment = unknown> {
 	exact: Size | null;
 	readonly pace: Pace;
+	/** What the last show() was made of, in milliseconds (api/shared/engine.ts, Trace). */
+	readonly loading?: Record<string, number>;
 	/** Whether it can take another picture. */
 	readonly free: boolean;
 	at(second: number, cover?: boolean): Promise<Moment | null>;
@@ -66,6 +68,7 @@ export class Stage implements Screen<Moved> {
 	/** The look's settings as the world has them, and as the kernel has them. */
 	#look = { own: {} as Record<string, number>, sent: '' };
 	#passes: string[] = [];
+	loading = { grown: 0, kernel: 0 };
 	/** Why the kernel broke. After that it answers nothing sensible, so this is said instead. */
 	#broken: Error | null = null;
 
@@ -78,8 +81,10 @@ export class Stage implements Screen<Moved> {
 	/** Asks the kernel. What it refuses it says as text; an Error is its own end, told with `at`. */
 	#ask(what: (kernel: Kernel) => void, at = 'a picture') {
 		if (this.#broken) throw this.#broken;
+		const began = performance.now();
 		try {
 			what(this.kernel);
+			this.loading.kernel += performance.now() - began;
 		} catch (e) {
 			if (!(e instanceof Error)) throw new Error(String(e));
 			this.#broken = broke(at, e);
@@ -148,7 +153,8 @@ export class Stage implements Screen<Moved> {
 		let grown = this.#grown.get(at);
 		if (grown?.name !== name) {
 			const input = { seed: data.seed, tick: 0, params, text: '' };
-			const { answer } = await this.#programs.run(key, wasm, input);
+			const { answer, ms } = await this.#programs.run(key, wasm, input);
+			this.loading.grown += ms;
 			if (!('parts' in answer)) throw new Error(`${program.title} grows nothing`);
 			const boxes = answer.parts.map((p) => {
 				const part = this.#numbers.parts.of(`${at} ${parts[p.name]}`);
@@ -170,9 +176,22 @@ export class Stage implements Screen<Moved> {
 		return all;
 	}
 
+	/** All that a world is made of, asked for at once: one waits for another's file no longer. */
+	async #ahead(m: Manifest, world: s.WorldData) {
+		const used = new Set([...world.nodes, ...world.steps].map(({ asset }) => asset));
+		const links = [...used].map((name) => world.assets[name]);
+		const assets = new Map(links.map((link) => [linkKey(link), s.linked(m, link)]));
+		await Promise.all([
+			...[...assets].map(([at, doc]) => this.#asset(m, at, doc)),
+			...world.steps.map((step) => wasmOf(s.linked(m, step.program), this.say))
+		]);
+	}
+
 	/** Makes everything this world needs; what was there before stays until all of it is. */
 	async show(m: Manifest, world: s.WorldData) {
+		this.loading = { grown: 0, kernel: 0 };
 		this.#looks(m, world.look);
+		await this.#ahead(m, world);
 		const still: number[] = [];
 		const steps: Built['steps'] = [];
 		for (const node of world.nodes) {

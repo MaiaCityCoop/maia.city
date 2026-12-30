@@ -3,7 +3,7 @@
 import { expect, test } from 'bun:test';
 import { blobHash } from '../api/ops/blob-store';
 import { useNetwork } from '../api/services/transport';
-import { clipAt, follow, inClip, mayBeOld, shareOf } from '../src/lib/engine/clips';
+import { ahead, clipAt, follow, inClip, mayBeOld, shareOf, turnOf } from '../src/lib/engine/clips';
 import { cutBy } from '../src/lib/engine/cut';
 import { useLocal } from './helpers/local';
 
@@ -216,4 +216,21 @@ test('what a picture still waits for is said large, over all of it', async () =>
 	const look = /\.busy \{([^}]*)\}/.exec(page)?.[1] ?? '';
 	for (const part of ['inset: 0', 'place-items: center', 'var(--text-display)', 'var(--ink)'])
 		expect(look).toContain(part);
+});
+
+test('a video runs already when it comes into view, as far as it has something before that', () => {
+	const clip = { id: 'a', video: 'x', at: 10, seconds: 4, skip: 0.8, in: 0, out: 0 };
+	expect(ahead(clip)).toBe(0.5);
+	expect(ahead({ ...clip, skip: 0.2 })).toBe(0.2);
+	expect(ahead({ ...clip, skip: 0 })).toBe(0);
+	expect([9.4, 9.6, 10, 13.9, 14].map((s) => turnOf(clip, s))).toEqual([
+		false,
+		true,
+		true,
+		true,
+		false
+	]);
+	// It goes on without a jump from before its turn into it.
+	expect(inClip(clip, 9.5)).toBeCloseTo(0.3);
+	expect(clipAt([clip], 9.6)).toBeUndefined();
 });

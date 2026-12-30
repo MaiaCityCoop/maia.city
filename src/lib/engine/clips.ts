@@ -14,6 +14,14 @@ export const clipAt = (clips: readonly VideoClip[], second: number): VideoClip |
 /** The video's own second at a second of the film. */
 export const inClip = ({ at, skip }: VideoClip, second: number) => skip + second - at;
 
+/** A browser takes a while to start a video, and one that speaks must be on time from its first
+ * picture on: it starts so many seconds before it is seen, if it has a beginning that is left out. */
+const AHEAD = 0.5;
+export const ahead = ({ skip }: VideoClip) => Math.min(skip, AHEAD);
+/** Whether its video runs at a second of the film, seen or about to be. */
+export const turnOf = (clip: VideoClip, second: number) =>
+	second >= clip.at - ahead(clip) && second < clip.at + clip.seconds;
+
 /** An address that broke may only be too old, unless it is this page's own or was just asked for. */
 export const mayBeOld = (url: string, asked: number, now: number) =>
 	!url.startsWith('blob:') && now - asked > 60_000;

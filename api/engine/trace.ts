@@ -20,6 +20,7 @@ export const TRACE = z.object({
 	ended: z.enum(['left', 'error', 'killed']),
 	error: z.string().max(2_000).optional(),
 	load: ms,
+	loading: upTo(10, z.record(z.string().max(40), ms)).optional(),
 	seconds: z.number().min(0).max(3_600),
 	frames: z.number().int().min(0).max(1_000_000),
 	frame: spread.nullable(),
