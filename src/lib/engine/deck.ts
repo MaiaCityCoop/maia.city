@@ -23,6 +23,8 @@ export class Deck {
 	/** It says it plays and no time passes: it was opened anew for that. */
 	deaf = false;
 	starts = 0;
+	/** How often it was sent to another second while it was heard: each time is a gap. */
+	jumps = 0;
 	#plays = false;
 	#asked = Number.NEGATIVE_INFINITY;
 	#moved = { time: -1, at: 0 };
@@ -80,6 +82,7 @@ export class Deck {
 		} else if (now - this.#moved.at > STANDS) return this.#anew(second);
 		if (this.#sent !== null) return null;
 		if (Math.abs(time - second) <= FAR) return time - second;
+		this.jumps++;
 		this.#send(second);
 		return null;
 	}
