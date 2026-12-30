@@ -8,7 +8,7 @@
 	let { entry: e, onback }: { entry: Listed; onback: () => void } = $props();
 </script>
 
-<Button small onclick={onback}>Back to the list</Button>
+<div class="back"><Button small onclick={onback}>Back to the list</Button></div>
 <article class="panel">
 	<h2 class="text-2xl">{nameOf(e)}</h2>
 	{#if e.startup && e.founders}
@@ -38,6 +38,9 @@
 </article>
 
 <style>
+	.back {
+		display: flex;
+	}
 	article {
 		display: grid;
 		gap: var(--space-3);
