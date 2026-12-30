@@ -1,6 +1,6 @@
 <script lang="ts">
 	// The source and settings behind what is in view, to read. The document is the one the version
-	// aside is about; agents write it through the ops.
+	// app has in view; agents write it through the ops.
 	import type { Loaded } from '../../../api/shared';
 	import Chips from './Chips.svelte';
 
