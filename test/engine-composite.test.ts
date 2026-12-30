@@ -86,8 +86,59 @@ test('composites hold composites, and one that holds itself is refused', () => {
 	expect(() => unfolded(manifest({ ring }, 'ring'))).toThrow('holds itself');
 });
 
+test('settings are words, checked where they are said and where they are asked for', () => {
+	const line = { id: 'l', at: 0, seconds: 1, voice: 'maia', text: 'x' };
+	const check =
+		(settings: Record<string, string | number>, when: Record<string, string | boolean>) => () =>
+			checkKind('timeline', {
+				data: { ...outro, clips: [], settings, lines: [{ ...line, when }] },
+				files: {}
+			});
+	expect(check({ founders: 'one' }, { founders: 'one' })).not.toThrow();
+	expect(check({ founders: 1 }, {})).toThrow('data.settings.founders');
+	expect(check({}, { founders: true })).toThrow('data.lines.0.when');
+});
+
 test('a shot is checked as a leaf or as a composite', () => {
 	expect(() => checkKind('timeline', { data: short, files: {} })).not.toThrow();
 	const wrong = { ...short, shots: [{ ...shot('one', 10), seconds: 0 }] };
 	expect(() => checkKind('timeline', { data: wrong, files: {} })).toThrow('data.shots.0.seconds');
+});
+
+test('one timeline has variants: what says `when` is there only with that setting', () => {
+	const line = (id: string, when?: object) => ({
+		id,
+		at: 1,
+		seconds: 1,
+		voice: 'maia',
+		text: id,
+		when
+	});
+	const ending = {
+		...outro,
+		settings: { founders: 'many' },
+		lines: [line('one', { founders: 'one' }), line('many', { founders: 'many' }), line('all')],
+		sounds: [{ id: 'one', at: 0, seconds: 1, when: { founders: 'one' } }]
+	};
+	const said = (docs: Record<string, object>, root: string) => {
+		const f = film(unfolded(manifest(docs, root)));
+		return [f.lines, f.sounds ?? []].map((all: any[]) => all.map((l) => l.id.split('-').pop()));
+	};
+	// By itself it shows its own setting; in a film that says another, that one, however deep.
+	expect(said({ ending }, 'ending')).toEqual([['many', 'all'], []]);
+	const inside = (doc: string, more = {}) => ({
+		...{ shots: [{ id: 'end', timeline: { doc, at: 'main' } }], voices: {} },
+		...more
+	});
+	expect(said({ film: inside('ending'), ending }, 'film')).toEqual([['many', 'all'], []]);
+	const one = inside('middle', { settings: { founders: 'one' } });
+	const docs = { film: one, middle: inside('ending'), ending };
+	expect(said(docs, 'film')).toEqual([['one', 'all'], ['one']]);
+});
+
+test('each setting left out is the one of the timeline that asks for it', () => {
+	const ending = { ...outro, settings: { founders: 'many', mood: 'warm' } };
+	const f = { ...short, settings: { founders: 'one' } };
+	const data = film(unfolded(manifest({ f, 'short-outro': ending }, 'f')));
+	expect(data.settings).toEqual({ founders: 'one', mood: 'warm' });
 });

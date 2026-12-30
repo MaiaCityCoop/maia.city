@@ -68,7 +68,7 @@ test('the page is rows that wrap on a phone and says why someone cannot be invit
 });
 
 test("a new passkey is saved under the person's name, the site stays the relying party", () => {
-	const auth = readFileSync('src/lib/Auth.svelte', 'utf8');
+	const auth = readFileSync('src/lib/api.ts', 'utf8');
 	expect(auth).not.toMatch(/addPasskey\(\{\s*name:\s*'Maia City'/);
 	expect(auth).toMatch(/addPasskey\(\{\s*name:\s*name\.trim\(\)/);
 	expect(readFileSync('api/auth.ts', 'utf8')).toMatch(/rpName:\s*'Maia City'/);

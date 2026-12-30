@@ -4,7 +4,7 @@
 // the aside buttons and the nav pill. Counts, in src, outside src/lib/shell:
 //   - an <aside> (hand the view's side content to the shell: useShell({ left, right }));
 //   - an <h1> (the top bar's title is the page's only one; signed-out pages keep their own:
-//     the landing, the league, the legal pages, login and consent);
+//     the league (the front page), the legal pages, login and consent);
 //   - a page header: an eyebrow followed by an <h1>/<h2> title ('MAIA CITY · LAW / Skills');
 //   - a NavPill or BottomBar drawn anywhere but the page and the shell, and a BackButton;
 //   - the environment's name shown anywhere but the account menu (no badge in the top bar).
@@ -15,7 +15,6 @@ const SHELL = 'src/lib/shell/';
 const PAGE = 'src/routes/+page.svelte';
 /** Signed-out pages draw their own page (left out on purpose). */
 const OWN_PAGE = [
-	'src/lib/Landing.svelte',
 	'src/lib/Legal.svelte',
 	'src/lib/league/',
 	'src/routes/login/',

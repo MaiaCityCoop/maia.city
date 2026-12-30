@@ -36,7 +36,8 @@ test('the header is sticky at the top', () => {
 });
 
 test('the Dashboard hides the top bar, and only from sight', () => {
-	expect(page).toContain("bare={isAdmin && !handoffTo && view === 'home'}");
+	// So do the league's pages, which have their own bar.
+	expect(page).toContain('bare={wide || (isAdmin && !handoffTo && home)}');
 	const bare = rule(shell, '.top.bare');
 	expect(decl(bare, 'clip-path')).toBe('inset(50%)');
 	expect(bare).not.toContain('display: none');

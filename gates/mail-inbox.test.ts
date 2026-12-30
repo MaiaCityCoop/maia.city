@@ -104,7 +104,7 @@ test('a sent mail is kept with its flow and user; the stored code is redacted on
 	expect(kept).toMatchObject({ direction: 'out', flow: 'level-2', status: 'sent' });
 	const full = await run('mail.get', { id: kept.id }, sam);
 	expect(full).toMatchObject({ user_id: 'u-tom', template: 'level2' });
-	expect(full.text).toMatch(/level 2/);
+	expect(full.text).toMatch(/your sign-up is done/);
 
 	// Live stores the code mail without its code; next keeps it for testers (its sandbox never delivers).
 	const live = m.storedCopy('otp', { otp: '424242' }, false);

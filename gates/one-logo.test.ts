@@ -14,7 +14,7 @@ test('one component draws the logo, used wherever the brand shows', () => {
 		expect(svg).toContain('<g fill="#deb354">');
 		expect(svg).not.toMatch(/<(path|rect|polygon)\b/);
 	}
-	for (const f of ['Landing', 'shell/Shell', 'NavPill', 'Waitlist', 'MaiaChat'])
+	for (const f of ['league/Header', 'shell/Shell', 'NavPill', 'MaiaChat'])
 		expect(read(`src/lib/${f}.svelte`)).toContain('<Logo ');
 	expect(read('src/routes/+layout.svelte')).toContain('assets/mark.svg');
 });

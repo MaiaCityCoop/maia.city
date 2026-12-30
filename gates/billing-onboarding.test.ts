@@ -119,7 +119,9 @@ test('a passkey traveler is at level 1; a verified email is level 2', async () =
 	await run('onboarding.status', {}, tomMail);
 	const sent = (await mail()).outbox();
 	expect(sent.map((m) => [m.to, m.flow])).toEqual([['tom@example.org', 'level-2']]);
-	expect(sent[0].text).toMatch(/level 2/i);
+	expect(sent[0].text).toMatch(/your sign-up is done/);
+	// What is parked is not promised.
+	expect(sent[0].text).not.toMatch(/level|HEARTS|citizen/i);
 });
 
 test('only a citizen or an admin invites, and the invite is mailed for 24 hours', async () => {
@@ -262,10 +264,13 @@ test('the journey view: buttons only, its own chunk; the email step is EmailLeve
 	expect(view).toMatch(/<EmailLevel\b/);
 	const page = readFileSync('src/routes/+page.svelte', 'utf8');
 	expect(page).toMatch(/import\('#lib\/Journey\.svelte'\)/);
-	// The email and code fields: one component, the only one the no-inputs rule names besides sign-in.
+	// The email and code fields: one component, shared by the profile and the journey.
 	const level = readFileSync('src/lib/EmailLevel.svelte', 'utf8');
-	expect(level).toMatch(/emailOtp\.requestEmailChange/);
-	expect(level).toMatch(/emailOtp\.changeEmail/);
+	expect(level).toMatch(/sendEmailCode\(email\)/);
+	expect(level).toMatch(/confirmEmail\(email, code\)/);
+	const api = readFileSync('src/lib/api.ts', 'utf8');
+	expect(api).toMatch(/emailOtp\.requestEmailChange/);
+	expect(api).toMatch(/emailOtp\.changeEmail/);
 	expect(readFileSync('src/lib/Auth.svelte', 'utf8')).not.toMatch(/emailOtp/);
 	expect(readFileSync('src/lib/api.ts', 'utf8')).toMatch(/emailOTPClient\(\)/);
 });

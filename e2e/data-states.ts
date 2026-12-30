@@ -9,7 +9,8 @@ export async function checkDataStates(page: Page) {
 		['stories.stories', 'stories', 'Loading stories…'],
 		['stories.story', 'stories&c=one', 'Loading…'],
 		['artifact.get', 'artifacts&r=one', 'Loading artifact…'],
-		['game.hello', 'game', 'Loading…']
+		// The game is parked with the stages after traveler: its address leads home.
+		['league.nominations', 'nominations', 'Loading…']
 	]) {
 		const route = `**/api/op/${op}`;
 		let release!: () => void;

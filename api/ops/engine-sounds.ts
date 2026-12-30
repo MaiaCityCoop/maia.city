@@ -7,6 +7,7 @@ import { fetchedParts, storeParts } from './blob-parts';
 import { MAX_BLOB, storeBlob } from './blob-store';
 import { origin, SAID, told } from './recipes';
 import { defineOp, OpError, type OpContext } from './registry';
+import { holes } from './sound-holes';
 
 const HOST = 'fal.media';
 const isTheirs = (url: string) => {
@@ -45,6 +46,12 @@ async function small(ctx: OpContext, url: string, { name, is }: Wanted) {
 		throw new OpError(400, wrong ? `bad_input: ${type} is no ${name}` : 'too_large');
 	}
 	const bytes = new Uint8Array(await res.arrayBuffer());
+	const missing = holes(bytes);
+	if (missing > 0.02)
+		throw new OpError(
+			400,
+			`bad_input: ${missing.toFixed(2)} s are missing in its times, and a browser closes such a gap. Write them as silence (ffmpeg: -af aresample=async=1:first_pts=0)`
+		);
 	return { hash: await storeBlob(ctx, bytes, type, most), size: bytes.length };
 }
 /** However large it is, only one piece of it is in memory at a time. */
