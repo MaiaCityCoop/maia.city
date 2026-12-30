@@ -6,6 +6,7 @@
 // The order below is the reading order and is packed without holes at every grid width (BENTO).
 
 export type AppView =
+	| 'league'
 	| 'artifacts'
 	| 'stories'
 	| 'members'
@@ -51,6 +52,15 @@ export type App = {
 };
 
 export const APPS: readonly App[] = [
+	{
+		view: 'league',
+		title: 'Solarpunk League',
+		icon: 'people',
+		group: 'League',
+		line: 'The new front page, as visitors see it.',
+		size: 'feature',
+		who: 'admin'
+	},
 	{
 		view: 'playground',
 		title: 'Playground',

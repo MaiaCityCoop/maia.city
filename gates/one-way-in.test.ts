@@ -92,6 +92,14 @@ test('the Dashboard draws one card per app the person may open, for their role',
 	for (const a of APPS) expect(a.title.length).toBeGreaterThan(2);
 });
 
+test('an admin reaches the front page visitors see from the Dashboard, edge to edge', () => {
+	expect(appsFor('admin').find((a) => a.title === 'Solarpunk League')?.view as string).toBe(
+		'league'
+	);
+	expect(markup(page)).toMatch(/view === 'league'\}\s*(<!--[^>]*-->\s*)?<League \/>/);
+	expect(page).toMatch(/const wide = \$derived\([^;]*view === 'league'/);
+});
+
 test('the home button always leads to the Dashboard; back still works inside an app', () => {
 	const shown = markup(page);
 	expect(shown).toMatch(/<NavPill[\s\S]*?onHome=\{\(\) => go\(\{ v: 'home' \}\)\}/);
