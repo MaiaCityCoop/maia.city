@@ -2,7 +2,7 @@
 // a startup; the admins read what came in and keep the list, with ideas of their own.
 import * as z from 'zod';
 import { offsetOf, paged, PAGING } from './page';
-import { defineOp, one, OpError } from './registry';
+import { defineOp, one, OpError, type OpContext } from './registry';
 
 /** What a startup is good for; the words for each are in src/lib/league/league.ts. */
 export const GOOD_FOR = [
@@ -62,6 +62,35 @@ type Nomination = {
 	by: string | null;
 	email: string | null;
 };
+
+/** What somebody we put on the list ourselves comes with. */
+export const listed = z
+	.object({
+		...z.object(entry).partial().shape,
+		categories: goodFor.default([]),
+		stage: stage.default('submitted'),
+		kind: kind.default('founder'),
+		topics: topics.default([])
+	})
+	.refine((i) => i.startup || i.founders, 'startup or founders');
+
+/** Puts them on the list; whoever is there under that name already stays as they are. */
+export async function addTo({ db, user }: OpContext, i: z.output<typeof listed>) {
+	const [there] = await db.query<{ id: string }>(
+		`SELECT id FROM nomination
+		 WHERE lower(startup) = lower($1) OR lower(founders) = lower($2) LIMIT 1`,
+		[i.startup ?? null, i.founders ?? null]
+	);
+	if (there) return { id: there.id, there: true };
+	const [row] = await db.query<{ id: string }>(
+		`INSERT INTO nomination
+		   (user_id, startup, founders, country, line, site, note, summary, categories, stage,
+		    kind, topics)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id`,
+		[user.id, ...FIELDS.map((k) => i[k] ?? null)]
+	);
+	return { id: row.id, there: false };
+}
 
 export const leagueOps = [
 	defineOp({
@@ -130,30 +159,11 @@ export const leagueOps = [
 		kind: 'mutation',
 		description:
 			"Put a founder or startup we like on the league's list, as submitted unless `stage` says otherwise. A name (startup or founders) is enough; add country, line (what it makes better, one sentence), up to three categories, site, a summary (long, in Markdown: the project, its founders, what is proven and what is only claimed, with a link to the source of each fact) and a note (why, open questions, for us) as they become known; `kind` says whether it is a founder, or an investor, network or voice that leads to founders, `topics` what it is about in short words of our own. Refused with already_there and the id when that name is on the list: use league.edit then. Only public facts about people.",
-		input: z
-			.object({
-				...z.object(entry).partial().shape,
-				categories: goodFor.default([]),
-				stage: stage.default('submitted'),
-				kind: kind.default('founder'),
-				topics: topics.default([])
-			})
-			.refine((i) => i.startup || i.founders, 'startup or founders'),
+		input: listed,
 		run: async (ctx, i) => {
-			const [there] = await ctx.db.query<{ id: string }>(
-				`SELECT id FROM nomination
-				 WHERE lower(startup) = lower($1) OR lower(founders) = lower($2) LIMIT 1`,
-				[i.startup ?? null, i.founders ?? null]
-			);
-			if (there) throw new OpError(400, `already_there: ${there.id}`);
-			const [row] = await ctx.db.query<{ id: string }>(
-				`INSERT INTO nomination
-				   (user_id, startup, founders, country, line, site, note, summary, categories, stage,
-				    kind, topics)
-				 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id`,
-				[ctx.user.id, ...FIELDS.map((k) => i[k] ?? null)]
-			);
-			return { id: row.id };
+			const { id, there } = await addTo(ctx, i);
+			if (there) throw new OpError(400, `already_there: ${id}`);
+			return { id };
 		}
 	}),
 	defineOp({
