@@ -316,7 +316,8 @@ export class Stage {
 		if (all.length % PLACE) throw new Error('A place is not whole');
 		const box = this.canvas.getBoundingClientRect();
 		const [w, h] =
-			this.exact ?? pixels([box.width, box.height], devicePixelRatio, most, this.pace.fine);
+			this.exact ??
+			pixels([box.width, box.height], devicePixelRatio, most, this.pace.fine, this.pace.share);
 		if (this.canvas.width !== w) this.canvas.width = w;
 		if (this.canvas.height !== h) this.canvas.height = h;
 		this.#ask((k) => k.draw(w, h, new Float32Array([...camera, second]), all, this.pace.level));
