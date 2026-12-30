@@ -10,7 +10,7 @@ import type { Q } from './tx';
 
 const HASH = /^[0-9a-f]{64}$/;
 const hash = z.string().regex(HASH, 'a BLAKE3 hash');
-const how = z.string().trim().min(1).max(4000);
+const how = z.string().trim().min(1).max(20_000);
 const sources = z.array(hash).max(50);
 export const SAID = {
 	how: how
