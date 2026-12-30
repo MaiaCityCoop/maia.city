@@ -1,7 +1,16 @@
 // Nominating a startup: only with a finished sign-up, a few a day, and only the admins read them.
 import { beforeEach, expect, test } from 'bun:test';
-import { A_DAY, GOOD_FOR, LIST_STAGES } from '../api/ops/league';
-import { beside, host, nameOf, STAGES } from '../src/lib/league/backlog';
+import { A_DAY, GOOD_FOR, LIST_KINDS, LIST_STAGES } from '../api/ops/league';
+import {
+	beside,
+	host,
+	KINDS,
+	type Listed,
+	nameOf,
+	sift,
+	STAGES,
+	topicsOf
+} from '../src/lib/league/backlog';
 import { CATEGORIES } from '../src/lib/league/league';
 import { ada, useApp } from './helpers/app';
 
@@ -87,6 +96,57 @@ test('a long summary with its sources is ours to write, never part of a nominati
 	await expect(run('league.edit', { id, summary: 'x'.repeat(20_001) })).rejects.toThrow();
 });
 
+test('a long list comes in short, by kind and topic, and one entry whole', async () => {
+	const whole = { summary: 'Long.', note: 'Ask them.', topics: ['co-ops', 'solarpunk'] };
+	const { id } = await run('league.add', { startup: 'Fund', kind: 'investor', ...whole });
+	await run('league.nominate', sun, tom);
+	const { nominations } = await run('league.nominations', { brief: true });
+	expect(nominations.map((n: Listed) => [n.kind, n.topics, n.told])).toEqual([
+		['founder', [], false],
+		['investor', ['co-ops', 'solarpunk'], true]
+	]);
+	for (const n of nominations) expect([n.summary, n.note]).toEqual([null, null]);
+	const one = (await run('league.nominations', { id })).nominations;
+	expect(one).toHaveLength(1);
+	expect(one[0]).toMatchObject({ kind: 'investor', ...whole });
+	await run('league.edit', { id, kind: 'network', topics: [] });
+	expect((await run('league.nominations', { id })).nominations[0]).toMatchObject({
+		...{ kind: 'network', topics: [], summary: 'Long.' }
+	});
+	await expect(run('league.add', { startup: 'Odd', kind: 'friend' })).rejects.toThrow();
+});
+
+test('the list is sifted by words in any order, kind, category and topic', () => {
+	const of = (startup: string, more: Partial<Listed>) =>
+		({
+			startup,
+			founders: null,
+			line: null,
+			country: null,
+			categories: [],
+			topics: [],
+			...more
+		}) as Listed;
+	const a = of('Sun & Co', {
+		country: 'Kenya',
+		kind: 'founder',
+		categories: ['energy'],
+		topics: ['co-ops']
+	});
+	const b = of('Água Viva', { country: 'Brazil', kind: 'investor', topics: ['co-ops', 'commons'] });
+	const names = (by: Parameters<typeof sift>[1]) => sift([a, b], by).map((e) => e.startup);
+	expect(names({})).toEqual(['Sun & Co', 'Água Viva']);
+	expect(names({ q: ' kenya SUN ' })).toEqual(['Sun & Co']);
+	expect(names({ q: 'agua' })).toEqual(['Água Viva']);
+	expect(names({ kind: 'investor' })).toEqual(['Água Viva']);
+	expect(names({ good: 'energy', topic: 'co-ops' })).toEqual(['Sun & Co']);
+	expect(names({ topic: 'commons', q: 'kenya' })).toEqual([]);
+	expect(topicsOf([a, b])).toEqual([
+		['co-ops', 2],
+		['commons', 1]
+	]);
+});
+
 test('nobody is on the list twice, nameless, or put there by a traveler', async () => {
 	const { id } = await run('league.add', { startup: 'Bright', founders: 'Grace Example' });
 	await expect(run('league.add', { startup: ' bright ' })).rejects.toThrow(`already_there: ${id}`);
@@ -117,4 +177,5 @@ test('the board: one stage back or on, a name for everybody, a short address', (
 test('the page names every category the server takes', () => {
 	expect(Object.keys(CATEGORIES)).toEqual(GOOD_FOR);
 	expect(Object.keys(STAGES)).toEqual([...LIST_STAGES]);
+	expect(Object.keys(KINDS)).toEqual([...LIST_KINDS]);
 });

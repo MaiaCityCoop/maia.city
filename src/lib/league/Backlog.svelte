@@ -17,6 +17,10 @@
 		onopen: (id: string) => void;
 	} = $props();
 
+	/** So many cards a column shows at first, and more at each tap. */
+	const STEP = 40;
+	let most = $state<Partial<Record<Stage, number>>>({});
+
 	let held = $state<Listed | null>(null);
 	let over = $state<Stage | null>(null);
 	function drop(stage: Stage) {
@@ -49,6 +53,7 @@
 <div class="board">
 	{#each ORDER as stage (stage)}
 		{@const here = list.filter((e) => e.stage === stage)}
+		{@const upTo = most[stage] ?? STEP}
 		<div
 			class="column panel"
 			class:over={over === stage}
@@ -65,7 +70,7 @@
 				<span class="text-sm">{here.length}</span>
 			</header>
 			<ul class="list">
-				{#each here as e (e.id)}
+				{#each here.slice(0, upTo) as e (e.id)}
 					<li
 						class="entry"
 						draggable="true"
@@ -90,7 +95,7 @@
 							</span>
 						{/if}
 						<button type="button" class="read text-sm" onclick={() => onopen(e.id)}>
-							{e.summary ? 'Read the summary' : 'Open, no summary yet'}
+							{e.told ? 'Read the summary' : 'Open, no summary yet'}
 						</button>
 						<span class="text-xs">
 							From {e.by ?? 'somebody'}
@@ -108,6 +113,15 @@
 					</li>
 				{/each}
 			</ul>
+			{#if here.length > upTo}
+				<button
+					type="button"
+					class="read more text-sm"
+					onclick={() => (most = { ...most, [stage]: upTo + STEP })}
+				>
+					Show more, {here.length - upTo} left
+				</button>
+			{/if}
 		</div>
 	{/each}
 </div>
@@ -163,6 +177,9 @@
 		font-family: var(--heading);
 		font-weight: 700;
 		line-height: 1.2;
+	}
+	.more {
+		padding: var(--space-3) var(--space-4);
 	}
 	.read {
 		text-decoration: underline;
