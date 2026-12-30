@@ -1,0 +1,135 @@
+<script lang="ts">
+	// One nominee's own page: the short, who they are, what they build and what it is good for.
+	import { resolve } from '$app/paths';
+	import Button from '../brand/Button.svelte';
+	import { count } from '../format';
+	import Icon from '../Icon.svelte';
+	import Header from './Header.svelte';
+	import { CATEGORIES, type Founder, FOUNDERS, MONTH, PLATFORMS, ranked } from './league';
+	import Stage from './Stage.svelte';
+
+	let { founder }: { founder: Founder } = $props();
+	const entry = $derived(ranked(FOUNDERS).find((e) => e.founder.id === founder.id));
+</script>
+
+<Header />
+<main>
+	<Stage picture={founder.picture}>
+		<div class="both">
+			<a
+				class="film radius ringed"
+				aria-label={`Play ${founder.title}`}
+				href={`${resolve('/')}?v=timelines`}
+			>
+				<img src={founder.cover} alt="" />
+				<span class="play control"><Icon name="play" size={28} /></span>
+			</a>
+			<article class="glass">
+				<p class="text-md">Place {entry?.place} · {MONTH}</p>
+				<h1 class="text-2xl">{founder.names}</h1>
+				<p class="text-lg"><strong>{founder.startup}</strong>, {founder.country}</p>
+				<p class="line text-xl">{founder.line}</p>
+				{#each founder.brief as part (part)}
+					<p>{part}</p>
+				{/each}
+				<ul class="list good" aria-label="What it is good for">
+					{#each founder.categories as c (c)}
+						<li class="edged text-sm">{CATEGORIES[c]}</li>
+					{/each}
+				</ul>
+				<dl>
+					<div>
+						<dt class="text-sm">All likes</dt>
+						<dd class="text-2xl">{count(entry?.votes ?? 0)}</dd>
+					</div>
+					{#each PLATFORMS as platform, i (platform)}
+						<div>
+							<dt class="text-sm">{platform}</dt>
+							<dd class="text-lg">{count(founder.likes[i])}</dd>
+						</div>
+					{/each}
+				</dl>
+				<p class="text-sm">
+					Sample numbers. Nominated by Maia; they did not apply themselves. The short plays for the
+					team in Timelines until it is out.
+				</p>
+				<Button href={`${resolve('league/')}#board`}>Back to the leaderboard</Button>
+			</article>
+		</div>
+	</Stage>
+</main>
+
+<style>
+	.both {
+		display: grid;
+		grid-template-columns: minmax(0, 22rem) minmax(0, 36rem);
+		justify-content: center;
+		align-items: center;
+		gap: var(--space-6);
+	}
+	.film {
+		position: relative;
+		display: block;
+	}
+	.film img {
+		display: block;
+		width: 100%;
+		border-radius: var(--radius);
+		aspect-ratio: 9 / 16;
+		object-fit: cover;
+	}
+	.play {
+		position: absolute;
+		left: 50%;
+		top: 42%;
+		translate: -50% -50%;
+		display: grid;
+		place-items: center;
+		width: 4.5rem;
+		height: 4.5rem;
+	}
+	article {
+		padding: clamp(var(--space-5), 3vw, 2.25rem);
+	}
+	h1,
+	p {
+		margin: 0 0 var(--space-3);
+	}
+	.line {
+		font-family: var(--heading);
+		font-weight: 600;
+	}
+	.good {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-3);
+		margin: var(--space-4) 0;
+	}
+	.good li {
+		padding: var(--space-1) var(--space-3);
+		border-radius: var(--radius-pill);
+		font-weight: 600;
+		--edge: var(--paper);
+	}
+	dl {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: end;
+		gap: var(--space-3) var(--space-5);
+		margin: 0 0 var(--space-4);
+	}
+	dd {
+		margin: 0;
+		font-weight: 700;
+		font-variant-numeric: tabular-nums;
+	}
+	@media (max-width: 800px) {
+		.both {
+			grid-template-columns: minmax(0, 36rem);
+		}
+		.film {
+			width: min(18rem, 100%);
+			margin: 0 auto;
+		}
+	}
+</style>

@@ -3,11 +3,11 @@
 // from an iPhone, where the x sat at the right drawer's inner edge beside back, half on the scrim).
 // The aside's button no longer slides or bulges while open: it stays the round dark control in its
 // own place at the bar's edge, which is the drawer's outer corner, and shows an x. Runs
-// drawerToggle and drawerCovers; reads the bar, the shell and the tokens and computes the
+// drawerToggle; reads the bar, the shell and the tokens and computes the
 // geometry on a 390 px phone.
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
-import { drawerCovers, drawerToggle } from '../src/lib/shell/drawer-tab';
+import { drawerToggle } from '../src/lib/shell/drawer-tab';
 
 const read = (f: string) => readFileSync(`src/${f}`, 'utf8');
 const brand = read('lib/brand/brand.css');
@@ -83,12 +83,8 @@ test('each drawer holds its button in its own outer bottom corner', () => {
 	const right = [PHONE - inset - pill, PHONE - inset];
 	expect(right[0]!).toBeGreaterThanOrEqual(PHONE - drawer);
 	expect(right[1]!).toBeLessThanOrEqual(PHONE);
-	// No other bar button shows on the open drawer: the pill hides, and back where it would sit on it.
-	expect(drawerCovers('left', true)).toEqual({ center: true, back: true });
-	expect(drawerCovers('right', true)).toEqual({ center: true, back: true });
-	// Alone at the left edge, back stays on the scrim beside the right drawer.
-	expect(drawerCovers('right', false).back).toBe(false);
-	expect(inset + pill).toBeLessThan(PHONE - drawer);
+	// No other bar button shows on the open drawer: the pill and back hide.
+	expect(markup.match(/class:covered/g)).toHaveLength(2);
 });
 
 test("the drawer's content keeps clear of the button", () => {

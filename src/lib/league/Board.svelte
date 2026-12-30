@@ -1,0 +1,112 @@
+<script lang="ts">
+	// The leaderboard of the month: each row leads to a founder's own page.
+	import { resolve } from '$app/paths';
+	import { count } from '../format';
+	import { FOUNDERS, MONTH, ranked } from './league';
+
+	const board = ranked(FOUNDERS);
+</script>
+
+<div class="board glass">
+	<h2 class="text-2xl">Founder of the Month</h2>
+	<p class="text-md">{MONTH}. A like on any platform is a vote. Sample numbers for now.</p>
+	<ol class="list">
+		{#each board as { founder, place, votes, share } (founder.id)}
+			<li>
+				<span class="place text-xl">{place}</span>
+				<a class="entry edged" class:won={place === 1} href={resolve(`league/${founder.id}/`)}>
+					<img class="radius-xs" src={founder.cover} alt="" loading="lazy" />
+					<span class="who">
+						<strong class="text-lg">{founder.short}</strong>
+						<span class="text-sm">{founder.startup}, {founder.country}</span>
+						<span class="groove"><span style:width="{share * 100}%"></span></span>
+					</span>
+					<span class="votes text-lg">{count(votes)}</span>
+				</a>
+			</li>
+		{/each}
+	</ol>
+</div>
+
+<style>
+	.board {
+		width: min(44rem, 100%);
+		box-sizing: border-box;
+		margin: 0 auto;
+		padding: var(--space-6) clamp(var(--space-4), 4vw, var(--space-6));
+	}
+	h2,
+	p {
+		margin: 0;
+		text-align: center;
+	}
+	ol {
+		display: grid;
+		gap: var(--space-4);
+		margin-top: var(--space-5);
+	}
+	li {
+		display: flex;
+		align-items: center;
+		gap: var(--space-4);
+	}
+	.place {
+		flex: none;
+		width: 1.5rem;
+		text-align: center;
+		font-family: var(--heading);
+		font-weight: 700;
+	}
+	.entry {
+		flex: 1;
+		display: flex;
+		align-items: center;
+		gap: var(--space-4);
+		padding: var(--space-2) var(--space-4) var(--space-2) var(--space-2);
+		border-radius: var(--radius);
+		background: color-mix(in srgb, var(--paper) 25%, transparent);
+		text-decoration: none;
+		--edge: var(--paper);
+	}
+	.entry:hover {
+		background: color-mix(in srgb, var(--paper) 65%, transparent);
+	}
+	.won {
+		box-shadow:
+			0 0 0 1.5px var(--paper),
+			0 0 14px var(--warm);
+		background: color-mix(in srgb, var(--warm) 80%, transparent);
+	}
+	.won:hover {
+		background: color-mix(in srgb, var(--warm) 95%, transparent);
+	}
+	img {
+		width: 3rem;
+		height: 4rem;
+		object-fit: cover;
+	}
+	.who {
+		flex: 1;
+		min-width: 0;
+		display: grid;
+		gap: var(--space-1);
+	}
+	.groove {
+		height: 5px;
+		border-radius: var(--radius-pill);
+		background: color-mix(in srgb, var(--ink) 16%, transparent);
+	}
+	.groove span {
+		display: block;
+		height: 100%;
+		border-radius: inherit;
+		background: var(--light-ink);
+	}
+	.won .groove span {
+		background: var(--paper);
+	}
+	.votes {
+		font-weight: 700;
+		font-variant-numeric: tabular-nums;
+	}
+</style>

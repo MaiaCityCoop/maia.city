@@ -7,7 +7,8 @@ const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split('}')[0
 
 test('cards and buttons have the line of light, and a shape sets its colour', () => {
 	expect(css).toMatch(/--light: #[0-9a-f]{6};/);
-	expect(rule(':is(.card, .btn, .lit)')).toContain('1.5px var(--edge, var(--light))');
+	expect(css).toMatch(/:is\(\.card, \.glass, \.ringed\)::after \{[^}]*conic-gradient/);
+	expect(rule(':is(.btn, .edged)')).toContain('1.5px var(--edge, var(--light))');
 });
 
 test('no ring of dots is left', () => {

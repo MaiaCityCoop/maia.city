@@ -35,6 +35,7 @@ test('one formatter: format.ts formats dates, durations, hashes, plurals and siz
 	expect(f.plural(2, 'experience')).toBe('2 experiences');
 	expect(f.bytes(2048)).toBe('2.0 KB');
 	expect(f.bytes(null)).toBe('');
+	expect(f.count(29550)).toBe('29,550');
 });
 
 test('tokens and global primitives live in brand.css', () => {
@@ -58,7 +59,7 @@ test('tokens and global primitives live in brand.css', () => {
 		'.panel',
 		'.sheet',
 		'.control',
-		'.lit',
+		'.ringed',
 		'.btn',
 		'.list',
 		'.label',

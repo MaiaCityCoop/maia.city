@@ -1,0 +1,115 @@
+// The Solarpunk League: who is nominated this month, for what, and how many likes their short has.
+// The votes are samples until the numbers come from the platforms themselves.
+/// <reference types="vite/client" />
+import air from '../assets/league/air.webp';
+import city from '../assets/league/city.webp';
+import garden from '../assets/league/garden.webp';
+import hall from '../assets/league/hall.webp';
+import planet from '../assets/league/planet.webp';
+import sand from '../assets/league/sand.webp';
+import sky from '../assets/league/sky.webp';
+
+export const PICTURES = { city, garden, hall };
+export const MONTH = 'December 2026';
+
+/** What a startup is good for, after the UN's goals: each checks up to three. */
+export const CATEGORIES = {
+	energy: 'Clean energy',
+	food: 'Food & soil',
+	water: 'Water',
+	homes: 'Homes & cities',
+	nature: 'Nature & oceans',
+	health: 'Health & care',
+	learning: 'Learning',
+	making: 'Circular making',
+	moving: 'Moving around',
+	work: 'Fair work & money',
+	community: 'Community & democracy',
+	climate: 'Climate repair'
+} as const;
+export type Category = keyof typeof CATEGORIES;
+export const MOST = 3;
+
+export const PLATFORMS = ['YouTube', 'Instagram', 'TikTok', 'LinkedIn', 'X'] as const;
+
+export type Founder = {
+	id: string;
+	/** As one calls them. */
+	short: string;
+	names: string;
+	startup: string;
+	country: string;
+	title: string;
+	cover: string;
+	/** The world behind their page. */
+	picture: string;
+	line: string;
+	brief: string[];
+	categories: Category[];
+	/** Likes, in the order of PLATFORMS. */
+	likes: number[];
+};
+
+export const FOUNDERS: Founder[] = [
+	{
+		...{ id: 'sand', short: 'Tommi & Markku', names: 'Tommi Eronen and Markku Ylönen' },
+		...{ startup: 'Polar Night Energy', country: 'Finland', title: 'They buried the sun' },
+		...{ cover: sand, picture: hall, line: 'Summer sun, kept in sand until winter.' },
+		brief: [
+			'When there is more wind and sun than anybody needs, they turn it into heat and keep it in a tower of sand. It stays hot for months.',
+			'When the snow comes, the tower warms the homes of a town. No fuel is burned for it.'
+		],
+		categories: ['energy', 'homes', 'climate'],
+		likes: [4120, 6310, 8840, 1260, 540]
+	},
+	{
+		...{ id: 'air', short: 'Pasi & Juha-Pekka', names: 'Pasi Vainikka and Juha-Pekka Pitkänen' },
+		...{ startup: 'Solar Foods', country: 'Finland', title: 'They harvested the air' },
+		...{ cover: air, picture: city, line: 'Food, grown out of thin air.' },
+		brief: [
+			'They feed a tiny microbe with air and clean electricity. It grows into a golden flour that is rich in protein.',
+			'No field, no rain and no animal is needed for it, so forests can stay forests.'
+		],
+		categories: ['food', 'nature', 'climate'],
+		likes: [5230, 9470, 12180, 1910, 760]
+	},
+	{
+		...{ id: 'planet', short: 'Tim & Jack', names: 'Tim Latimer and Jack Norbeck' },
+		...{ startup: 'Fervo Energy', country: 'United States', title: 'They plugged in the planet' },
+		...{ cover: planet, picture: city, line: 'Power from the heat under our feet.' },
+		brief: [
+			'They took the drilling of the oil fields and point it at something better: hot rock, deep below us.',
+			'Water goes down cold and comes up hot, and makes electricity by day and by night, in any weather.'
+		],
+		categories: ['energy', 'work', 'climate'],
+		likes: [4810, 7020, 9650, 2240, 910]
+	},
+	{
+		...{ id: 'sky', short: 'Omar', names: 'Omar Yaghi' },
+		...{ startup: 'Atoco', country: 'Jordan', title: 'The child who drank the sky' },
+		...{ cover: sky, picture: hall, line: 'Water, out of dry desert air.' },
+		brief: [
+			'As a child in Amman he waited for water that came only every other week. He became a chemist.',
+			'His crystals catch water from the air, even in a desert, and give it back with nothing but the warmth of the sun. In 2025 he shared the Nobel Prize in Chemistry.'
+		],
+		categories: ['water', 'health', 'community'],
+		likes: [5010, 8230, 10940, 1720, 830]
+	}
+];
+
+export const founderOf = (id: string) => FOUNDERS.find((f) => f.id === id);
+export const votesOf = ({ likes }: Pick<Founder, 'likes'>) => likes.reduce((a, b) => a + b, 0);
+
+/** Most likes first. `share`: of what the first has. */
+export function ranked(founders: Founder[]) {
+	const all = founders.map((founder) => ({ founder, votes: votesOf(founder) }));
+	all.sort((a, b) => b.votes - a.votes);
+	const most = Math.max(all[0]?.votes ?? 0, 1);
+	return all.map((entry, i) => ({ ...entry, place: i + 1, share: entry.votes / most }));
+}
+
+/** Checks a category, or takes it off again; a fourth is not taken. */
+export function picked(chosen: Category[], one: Category): Category[] {
+	if (chosen.includes(one)) return chosen.filter((c) => c !== one);
+	return chosen.length < MOST ? [...chosen, one] : chosen;
+}

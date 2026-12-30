@@ -13,7 +13,7 @@
 
 <main class="landing">
 	<div class="welcome">
-		<span class="mark lit"><Logo size="clamp(7rem, 22vw, 10rem)" large /></span>
+		<span class="mark ringed"><Logo size="clamp(7rem, 22vw, 10rem)" large /></span>
 		<h1 class="text-display">Welcome to Maia City</h1>
 		<Button variant="primary" onclick={onEnter}>Sign up or sign in</Button>
 	</div>
@@ -40,7 +40,7 @@
 	}
 	.mark {
 		border-radius: var(--radius-pill);
-		--glow: 24px;
+		--round: var(--radius-pill);
 	}
 	h1 {
 		margin: 0;
