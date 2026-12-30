@@ -22,6 +22,8 @@ export type Listed = {
 	site: string | null;
 	stage: Stage;
 	note: string | null;
+	/** Long, in Markdown, with links to its sources. */
+	summary: string | null;
 	created_at: string;
 	by: string | null;
 	email: string | null;
