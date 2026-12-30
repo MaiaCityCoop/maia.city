@@ -144,6 +144,20 @@ export const standing = (
 	around = false
 ) => [...[part, material, x, y, z], ...[0, 0, 0, 1], ...[1, 0, around ? 1 : 0]];
 
+type Some = readonly (number | undefined)[];
+/** Every part and every material that programs may place, each at least once, in the middle. A GPU
+ * takes its time over what it draws for the first time: it is to do so before the film begins. */
+export function eachOnce(all: readonly { parts: Some; materials: Some }[]): number[] {
+	const there = (some: Some) => some.filter((n) => n !== undefined);
+	return all.flatMap((one) => {
+		const [parts, materials] = [there(one.parts), there(one.materials)];
+		if (!parts.length || !materials.length) return [];
+		return Array.from({ length: Math.max(parts.length, materials.length) }, (_, i) =>
+			standing(parts[i % parts.length], materials[i % materials.length], [0, 0, 0])
+		).flat();
+	});
+}
+
 type Places = Float32Array;
 /** Where in a place its size stands, and its seed. */
 const [SIZE, SEED] = [9, 10];
