@@ -143,10 +143,11 @@
 					clips={cut.clips}
 					second={clock.second}
 					playing={clock.playing}
+					goes={clock.goes}
+					late={(video, is) => clock.late(video, is)}
 					watch={clock.clips}
 					under={!filmOf(manifest).world}
 					moved={() => again++}
-					waits={(video, is) => clock.wait(video, is)}
 					covers={(clip, video) => {
 						if (covered(manifest, clip, video)) mine?.covered(clip, video);
 					}}

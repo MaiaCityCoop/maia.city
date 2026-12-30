@@ -3,7 +3,6 @@
 	// that is not here yet, or cannot be shown, leaves the world in view.
 	import { untrack } from 'svelte';
 	import { action } from '../data.svelte';
-	import { Arriving } from './arriving';
 	import {
 		ahead,
 		clipAt,
@@ -21,22 +20,25 @@
 		clips,
 		second,
 		playing,
+		goes,
+		late,
 		watch,
 		under = false,
 		covers,
-		moved,
-		waits
+		moved
 	}: {
 		clips: VideoClip[];
 		second: number;
 		playing: boolean;
+		/** Whether the film goes just now: to play, it may still stand for its sound. */
+		goes: boolean;
+		/** Whether this video, in view, is on its way to where the film is. */
+		late: (video: HTMLVideoElement, is: boolean) => void;
 		watch: ClipWatch;
 		/** Never seen itself: the film draws its picture where it wants it. */
 		under?: boolean;
 		/** A video that stands shows another picture. */
 		moved?: () => void;
-		/** The film stands until this video is where the film is. */
-		waits: (video: HTMLVideoElement, is: boolean) => void;
 		/** Told which clip hides the world now, if one does. */
 		covers: (clip: VideoClip | undefined, video: HTMLVideoElement | undefined) => void;
 	} = $props();
@@ -85,22 +87,21 @@
 	/** Before its turn it waits where it will start. */
 	const keeps = (clip: VideoClip) => (video: HTMLVideoElement) => {
 		videos.set(clip.id, video);
-		const arriving = new Arriving((is) => waits(video, is));
-		const there = () => arriving.end();
+		const there = () => late(video, false);
 		video.addEventListener('seeked', there);
 		$effect(() => {
 			const mine = turnOf(clip, second);
 			const inView = mine && second >= clip.at;
 			const to = mine ? inClip(clip, second) : clip.skip - ahead(clip);
-			follow(video, to, mine && playing, inView);
-			arriving.on(playing && inView && video.seeking);
+			follow(video, to, mine && playing && goes, inView);
+			late(video, playing && inView && video.seeking);
 			if (playing) watch.kept(video, inView);
 		});
-		const unwatch = watched(video, () => playing && turnOf(clip, second) && second >= clip.at);
+		const unwatch = watched(video, () => goes && turnOf(clip, second) && second >= clip.at);
 		return () => {
 			unwatch?.();
 			video.removeEventListener('seeked', there);
-			arriving.end();
+			there();
 		};
 	};
 	/** Tells of each picture the browser puts there, where it says so. */

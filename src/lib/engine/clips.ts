@@ -62,7 +62,9 @@ export function follow(video: Video, to: number, moving: boolean, seen = true) {
 	const runs = moving && to < end;
 	if (!runs) {
 		if (!video.paused) video.pause();
-		if (Math.abs(off) > STILL && !video.seeking) video.currentTime = goal;
+		// One that played to its end is there already, as near as anybody sees.
+		const near = moving ? FAR : STILL;
+		if (Math.abs(off) > near && !video.seeking) video.currentTime = goal;
 		return;
 	}
 	// A browser that will not play it shows it picture by picture: it is sent there each time.
