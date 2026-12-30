@@ -3,6 +3,7 @@
 // and the version aside share this one state. It only shows: every change is an agent's, by op.
 import { type DocKind, type DocRow, linkKey, MAIN, type Manifest } from '../../../api/shared';
 import { op, query } from '../data.svelte';
+import { unfolded } from './composite';
 
 /** Names a branch or version for some documents, by id; every other one is as its link says. */
 export type Picks = Record<string, string>;
@@ -14,7 +15,7 @@ export const docsOf = (kind?: DocKind) =>
 
 const load = (id: string | null, picks: Picks) =>
 	id
-		? op<Manifest>('engine.load', { id, at: picks[id] ?? MAIN, with: picks })
+		? op<Manifest>('engine.load', { id, at: picks[id] ?? MAIN, with: picks }).then(unfolded)
 		: Promise.resolve(null);
 
 export class Viewed {

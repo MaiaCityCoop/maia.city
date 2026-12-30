@@ -6,7 +6,7 @@ import type { Shown, Timetable } from './cut';
 import type { Shape } from './shape';
 
 type Use = { id: string; program: Link; params: Record<string, number> };
-export type Form = 'longform' | 'short';
+export type Form = 'longform' | 'short' | 'snippet';
 export type FilmData = {
 	/** Without one the film is drawn, by `draws`. */
 	world?: Link;

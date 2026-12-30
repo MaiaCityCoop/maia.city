@@ -28,9 +28,10 @@ export function shelvesOf(docs: readonly DocRow[]): Shelf[] {
 
 const FORMS: [Form, string][] = [
 	['longform', 'Longform'],
-	['short', 'Shorts']
+	['short', 'Shorts'],
+	['snippet', 'Snippets']
 ];
-/** Both shelves, always: an empty one says so. */
+/** Every shelf, always: an empty one says so. */
 export const filmShelves = <F extends { title: string; form?: Form }>(films: readonly F[]) =>
 	FORMS.map(([form, name]) => ({
 		name,
