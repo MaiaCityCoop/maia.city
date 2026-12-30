@@ -44,7 +44,7 @@
 		/** Just this many pixels, whatever the page shows. */
 		exact?: Size | null;
 		/** Told of each picture at once, while it is still on the canvas. */
-		drawn?: (canvas: HTMLCanvasElement) => void;
+		drawn?: (canvas: HTMLCanvasElement, shown: Shown) => void;
 		/** What lies over the picture. */
 		children?: Snippet;
 	} = $props();
@@ -72,7 +72,7 @@
 	const drawing = action(async (on: Stage, moved: Moved, now: Shown) => {
 		on.exact = exact ?? null;
 		const did = on.draw(moved, now, most);
-		if (did && canvas) drawn?.(canvas);
+		if (did && canvas) drawn?.(canvas, now);
 		return did;
 	});
 	const error = $derived(opening.error ?? showing.error ?? working.error ?? drawing.error);

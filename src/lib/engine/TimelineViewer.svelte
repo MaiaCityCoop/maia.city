@@ -5,7 +5,7 @@
 	import { Clock, runs } from './clock.svelte';
 	import Clips from './Clips.svelte';
 	import Cover from './Cover.svelte';
-	import { covering } from './cover';
+	import { Halves } from './cover';
 	import { Cuts } from './cuts.svelte';
 	import EngineView from './EngineView.svelte';
 	import type { FilmData } from './film';
@@ -52,10 +52,14 @@
 		clock.second === 0 && !clock.playing ? filmOf(m).cover : undefined;
 	/** Where the world stands while a clip hides it: the GPU has better things to do. */
 	const hidden = new Map<string, number>();
+	const covers = { here: new Halves<HTMLCanvasElement>(), there: new Halves<HTMLCanvasElement>() };
+	const halvesOf = (m: Manifest) => (m === viewed.beside ? covers.there : covers.here);
 	const momentOf = (m: Manifest) => {
 		const cut = cuts.of(m);
 		const cover = coverOf(m);
-		return cut && cover ? covering(cover) : (cut?.at(hidden.get(m.hash) ?? clock.second) ?? null);
+		return cut && cover
+			? halvesOf(m).next(cover, m.hash)
+			: (cut?.at(hidden.get(m.hash) ?? clock.second) ?? null);
 	};
 	const prepare = async (stage: Stage, m: Manifest) => {
 		if (filmOf(m).cover && met !== m.root) {
@@ -66,6 +70,7 @@
 		met = m.root;
 		const world = dataOf<WorldData>(linked(m, filmOf(m).world));
 		await Promise.all([cuts.take(m), stage.show(m, world)]);
+		halvesOf(m).forget();
 	};
 </script>
 
@@ -82,7 +87,10 @@
 			hand={moves}
 			most={FULL}
 			exact={mine?.size}
-			drawn={mine && ((canvas) => mine.drawn(canvas))}
+			drawn={(canvas, shown) => {
+				halvesOf(manifest).drawn(canvas, shown);
+				mine?.drawn(canvas);
+			}}
 			label={manifest.docs[manifest.root].title}
 			moment={() => momentOf(manifest)}
 		>
@@ -93,7 +101,7 @@
 				<video class="filling" muted playsinline aria-hidden="true" {@attach mine.holds}></video>
 			{/if}
 			{#if cut && cover}
-				<Cover {cover} />
+				<Cover {cover} halves={halvesOf(manifest)} />
 			{:else if cut}
 				<Clips
 					clips={cut.clips}
