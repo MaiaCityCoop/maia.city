@@ -71,8 +71,25 @@ export async function open(wasm: BufferSource | Response): Promise<Program> {
 			program = start(); // what it left half done is not used again
 			throw new Error(why);
 		}
-		return read(program, head);
+		try {
+			return read(program, head);
+		} catch (e) {
+			throw e instanceof RangeError ? unread(program, head, e) : e;
+		}
 	};
+}
+/** It points out of its own memory: with where, or nobody can tell it from a GPU without room. */
+function unread({ memory }: Door, head: number, cause: RangeError) {
+	const bytes = memory.buffer.byteLength;
+	const inside = head >= 0 && head + 12 <= bytes;
+	const [kind, n, first] = inside ? new Uint32Array(memory.buffer, head, 3) : [];
+	const what = inside ? `kind ${kind}, ${n} at ${first}` : `its head is at ${head}`;
+	return new Error(
+		`A program's answer cannot be read (${what}, ${bytes} bytes): ${cause.message}`,
+		{
+			cause
+		}
+	);
 }
 
 const words = (p: Door, at: number, n: number) => new Uint32Array(p.memory.buffer, at, n);
