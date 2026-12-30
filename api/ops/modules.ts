@@ -16,6 +16,7 @@ export { falOps } from './fal';
 export { identityOps } from './identities';
 export { jobOps } from './jobs';
 export { leagueOps } from './league';
+export { leagueLoadOps } from './league-load';
 export { libraryOps } from './library';
 export { maiaOps } from './maia';
 export { mailOps } from './mail';
