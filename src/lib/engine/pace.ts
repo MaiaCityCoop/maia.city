@@ -14,6 +14,12 @@ const PLAIN = SLOW.pictures / 2;
 const CALM = { first: 6, most: 96 };
 const middle = (all: number[]) => all.toSorted((a, b) => a - b)[all.length >> 1] ?? 0;
 
+/** What a scene needs that is too much even without the passes: this share of the pixels each way. */
+const SHARES = [1, 0.8, 0.64, 0.5, 0.4];
+/** The passes come and go slowly, the pixels at once: a film shows such a scene for seconds only. After
+ * so many pictures it is known what one takes; the first after a change were begun before it. */
+const FEW = { late: 16, pictures: 5, begun: 2, aim: 14, back: 11, calm: 45 };
+
 /** What a device could keep up with the last time: its level, or nothing if that was all. */
 export type Memory = { read(): string | null; write(now: string): void };
 
@@ -45,6 +51,9 @@ export class Pace {
 	#wait = CALM.first;
 	#tried = false;
 	#told: { picture: number[]; gpu: number[] } = { picture: [], gpu: [] };
+	#share = 0;
+	#light = 0;
+	#took: number[] = [];
 	#memory?: Memory;
 
 	/** Begins where the device was the last time: learning it anew costs a film its first seconds. */
@@ -54,12 +63,23 @@ export class Pace {
 		if (!/^[0-3]$/.test(kept)) return;
 		[this.level, this.fine] = [Number(kept), false];
 	}
+	/** The share of its pixels a picture has, each way. */
+	get share() {
+		return SHARES[this.#share];
+	}
+	/** For a film that is saved: it may take as long as it takes, and leaves nothing out. */
+	static whole() {
+		const pace = new Pace();
+		pace.tell = () => {};
+		return pace;
+	}
 	#keep() {
 		this.#memory?.write(this.fine ? '' : String(this.level));
 	}
 
 	/** Milliseconds between two pictures, or until the GPU was done with one. */
 	tell(kind: 'picture' | 'gpu', ms: number) {
+		if (kind === 'gpu') this.#pixels(ms);
 		const { picture, gpu } = this.#told;
 		this.#told[kind].push(ms);
 		const plain = picture.length === PLAIN && middle(picture) > SLOW.late && middle(gpu) > SLOW.gpu;
@@ -75,6 +95,30 @@ export class Pace {
 		this.#before = slow && !again;
 		this.#told = { picture: [], gpu: [] };
 	}
+	/** How long it takes goes with the number of pixels: so few that it is on time, in one step. */
+	#pixels(ms: number) {
+		this.#took.push(ms);
+		if (this.#took.length < FEW.begun + FEW.pictures) return;
+		this.#took = this.#took.slice(-FEW.begun - FEW.pictures);
+		const took = middle(this.#took.slice(FEW.begun));
+		const at = (n: number) => took * (SHARES[n] / this.share) ** 2;
+		if (took > FEW.late) {
+			this.#light = 0;
+			if (this.level > 0) {
+				if (took < SLOW.late * 1.5) return;
+				[this.level, this.fine] = [0, false];
+				this.#keep();
+			} else if (this.#share < SHARES.length - 1) {
+				const fits = SHARES.findIndex((_, n) => n > this.#share && at(n) <= FEW.aim);
+				this.#share = fits < 0 ? SHARES.length - 1 : fits;
+			} else return;
+			this.#took = [];
+		} else if (this.#share > 0 && at(this.#share - 1) <= FEW.back) {
+			if (++this.#light < FEW.calm) return;
+			this.#share--;
+			[this.#light, this.#took] = [0, []];
+		} else this.#light = 0;
+	}
 	#less() {
 		if (this.fine) this.fine = false;
 		else if (this.level > 0) this.level--;
@@ -85,6 +129,7 @@ export class Pace {
 	}
 	#more() {
 		this.#calm = 0;
+		if (this.#share > 0) return;
 		if (this.level === ALL && this.fine) return;
 		if (this.level < ALL) this.level++;
 		else this.fine = true;
@@ -121,10 +166,21 @@ export class Flight {
 export type Size = readonly [number, number];
 /** How many pixels a picture gets: what its place on the screen shows, two for each of the page's
  * at most, and no more than `most` in its own shape. With a `most`, `fine` is every pixel there is.
- * Even both ways, so that a pass at half the size lies on whole pixels. */
-export function pixels(shown: Size, ratio: number, most?: Size, fine = false): [number, number] {
+ * `share` of them each way where a scene is too much. Even both ways, so that a pass at half the
+ * size lies on whole pixels. */
+export function pixels(
+	shown: Size,
+	ratio: number,
+	most?: Size,
+	fine = false,
+	share = 1
+): [number, number] {
 	const dense = fine && most ? ratio : Math.min(ratio, 2);
 	const fits = most ? Math.min(dense, most[0] / shown[0], most[1] / shown[1]) : dense;
-	const of = (n: number) => Math.max(Math.round((n * fits) / 2), 1) * 2;
-	return [of(shown[0]), of(shown[1])];
+	return shrunk(shown, fits * share);
+}
+/** That share of a size each way. */
+export function shrunk([w, h]: Size, share: number): [number, number] {
+	const of = (n: number) => Math.max(Math.round((n * share) / 2), 1) * 2;
+	return [of(w), of(h)];
 }

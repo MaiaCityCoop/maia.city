@@ -14,6 +14,7 @@ import { type Form, formOf, recorder } from './recorder';
 import { lit, pictures, remains, saved, RATE as PICTURES } from './save';
 import { opened, said } from './sayings';
 import { dataOf, linked, type WorldData } from './scene';
+import { Pace } from './pace';
 import { Stage } from './stage';
 import { fontOf, write } from './written';
 
@@ -46,6 +47,7 @@ async function drawing(m: Manifest, cut: Timetable, paper: HTMLCanvasElement) {
 	try {
 		stage.exact = size;
 		await stage.show(m, dataOf<WorldData>(linked(m, film.world)));
+		stage.pace = Pace.whole();
 		const open = await opened(m, film);
 		const family = getComputedStyle(document.body).fontFamily;
 		const small = new OffscreenCanvas(16, 9).getContext('2d', { willReadFrequently: true });
