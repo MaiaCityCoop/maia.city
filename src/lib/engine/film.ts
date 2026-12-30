@@ -30,6 +30,9 @@ export const openedBy =
 /** Whether its draw programs lie over a world, instead of being all there is to see. */
 export const drawsOver = ({ world, draws }: FilmData) => !!world && !!draws?.length;
 
-/** A moment of the film as what shows it takes it: what is drawn goes by the film's own time. */
-export const momentAt = ({ world }: FilmData, cut: Timetable, second: number): Shown =>
-	world ? cut.at(second) : { ...cut.at(second), second };
+/** A moment of the film as what shows it takes it: what is drawn goes by the film's own time, and is
+ * seen whole unless the film has a camera. */
+export function momentAt({ world }: FilmData, cut: Timetable, second: number): Shown {
+	const now = cut.at(second);
+	return world ? now : { ...now, second, camera: cut.hasCamera ? now.camera : [] };
+}

@@ -14,7 +14,7 @@ struct Material {
     /** As it was given, to be made again under another look. */
     given: (String, Vec<String>),
     text: String,
-    pipeline: wgpu::RenderPipeline,
+    drawn: Drawn,
     params: wgpu::Buffer,
     group: wgpu::BindGroup,
 }
@@ -173,13 +173,13 @@ impl Gpu {
                 resource: params.as_entire_binding(),
             }],
         });
-        let pipeline = self.surface(&text);
+        let drawn = self.surface(&text);
         self.materials.insert(
             id,
             Material {
                 given: (wgsl.to_string(), names.to_vec()),
                 text,
-                pipeline,
+                drawn,
                 params,
                 group,
             },
@@ -206,7 +206,7 @@ impl Gpu {
         for (id, text) in texts {
             let made = self.surface(&text);
             if let Some(m) = self.materials.get_mut(&id) {
-                (m.text, m.pipeline) = (text, made);
+                (m.text, m.drawn) = (text, made);
             }
         }
         self.look = next;
@@ -218,16 +218,8 @@ impl Gpu {
         self.look.tune(&self.queue, values)
     }
 
-    fn surface(&self, text: &str) -> wgpu::RenderPipeline {
-        let pass = Pass {
-            text,
-            vertex: "corner",
-            fragment: Some(("shaded", &KEPT)),
-            shapes: true,
-            deep: true,
-            groups: &[Some(&self.layouts[0]), Some(&self.layouts[1])],
-        };
-        pipeline(&self.device, pass)
+    fn surface(&self, text: &str) -> Drawn {
+        Drawn::new(&self.device, &[Some(&self.layouts[0]), Some(&self.layouts[1])], text)
     }
 
     fn resize(&mut self, size: [u32; 2]) {
@@ -335,6 +327,13 @@ impl Gpu {
         }
     }
 
+    /** Puts a material on for this turn, if it has anything to do in it. */
+    fn wear(&self, pass: &mut wgpu::RenderPass, id: u32, turn: Turn) -> Option<&wgpu::BindGroup> {
+        let m = self.materials.get(&id)?;
+        pass.set_pipeline(m.drawn.at(turn)?);
+        Some(&m.group)
+    }
+
     fn main_pass(
         &self,
         encoder: &mut wgpu::CommandEncoder,
@@ -360,11 +359,15 @@ impl Gpu {
         });
         pass.set_bind_group(0, &self.groups[1], &[]);
         pass.set_vertex_buffer(1, given.slice(..));
-        for run in runs(places) {
-            let first = &places[run.start];
-            if let (Some(shape), Some(m)) = (self.parts.get(&first.part), self.materials.get(&first.material)) {
-                pass.set_pipeline(&m.pipeline);
-                pass.set_bind_group(1, &m.group, &[]);
+        for turn in TURNS {
+            for run in runs(places) {
+                let first = &places[run.start];
+                let (Some(shape), Some(group)) =
+                    (self.parts.get(&first.part), self.wear(&mut pass, first.material, turn))
+                else {
+                    continue;
+                };
+                pass.set_bind_group(1, group, &[]);
                 // What stands round everything is seen from within only.
                 let count = if places[run.clone()].iter().all(|p| p.around) {
                     shape.front
@@ -373,11 +376,10 @@ impl Gpu {
                 };
                 put_seen(&mut pass, shape, count, (run.start as u32, &copies[run]), sight);
             }
-        }
-        if let Some(m) = self.materials.get(&self.light.floor) {
-            pass.set_pipeline(&m.pipeline);
-            pass.set_bind_group(1, &m.group, &[]);
-            put(&mut pass, &self.floor, self.floor.front, places.len()..places.len() + 1);
+            if let Some(group) = self.wear(&mut pass, self.light.floor, turn) {
+                pass.set_bind_group(1, group, &[]);
+                put(&mut pass, &self.floor, self.floor.front, places.len()..places.len() + 1);
+            }
         }
         pass.set_pipeline(&self.above);
         pass.draw(0..3, 0..1);

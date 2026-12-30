@@ -1,5 +1,6 @@
 //! What gpu.rs and look.rs make on the device: pipelines, pictures, buffers, layouts.
 use crate::grain;
+use crate::shader;
 use crate::shape::Copy1;
 use wgpu::util::DeviceExt;
 
@@ -35,6 +36,58 @@ pub struct Pass<'a> {
     /** Whether it stands in the world, with a distance. */
     pub deep: bool,
     pub groups: &'a [Option<&'a wgpu::BindGroupLayout>],
+    pub turn: Turn,
+}
+/** What has parts cut out of it is drawn twice: only its distance first, and then lit where that is
+ * what one sees. A GPU can hide what lies behind something, before it is worked out, only if that has
+ * no holes; so each pixel is lit once, however many leaves hang behind each other. */
+#[derive(Clone, Copy, PartialEq)]
+pub enum Turn {
+    Only,
+    Outline,
+    Filled,
+}
+pub const TURNS: [Turn; 3] = [Turn::Only, Turn::Outline, Turn::Filled];
+/** How a surface is drawn. */
+pub struct Drawn {
+    whole: wgpu::RenderPipeline,
+    outline: Option<wgpu::RenderPipeline>,
+}
+impl Drawn {
+    pub fn new(device: &wgpu::Device, groups: &[Option<&wgpu::BindGroupLayout>], text: &str) -> Drawn {
+        let of = |text, fragment, turn| {
+            let (vertex, fragment) = ("corner", Some((fragment, &KEPT[..])));
+            pipeline(
+                device,
+                Pass {
+                    text,
+                    vertex,
+                    fragment,
+                    shapes: true,
+                    deep: true,
+                    groups,
+                    turn,
+                },
+            )
+        };
+        match shader::uncut(text) {
+            None => Drawn {
+                whole: of(text, "shaded", Turn::Only),
+                outline: None,
+            },
+            Some(filled) => Drawn {
+                whole: of(&filled, "shaded", Turn::Filled),
+                outline: Some(of(text, "kernel_outline", Turn::Outline)),
+            },
+        }
+    }
+    /** What it does in this turn, if anything. */
+    pub fn at(&self, turn: Turn) -> Option<&wgpu::RenderPipeline> {
+        match turn {
+            Turn::Outline => self.outline.as_ref(),
+            _ => Some(&self.whole).filter(|_| (turn == Turn::Only) == self.outline.is_none()),
+        }
+    }
 }
 pub fn pipeline(device: &wgpu::Device, p: Pass) -> wgpu::RenderPipeline {
     let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -50,7 +103,18 @@ pub fn pipeline(device: &wgpu::Device, p: Pass) -> wgpu::RenderPipeline {
         .fragment
         .map_or(&[][..], |(_, formats)| formats)
         .iter()
-        .map(|format| Some(wgpu::ColorTargetState::from(*format)))
+        .map(|format| {
+            let none = p.turn == Turn::Outline;
+            let write_mask = if none {
+                wgpu::ColorWrites::empty()
+            } else {
+                wgpu::ColorWrites::ALL
+            };
+            Some(wgpu::ColorTargetState {
+                write_mask,
+                ..(*format).into()
+            })
+        })
         .collect();
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some(p.vertex),
@@ -68,8 +132,12 @@ pub fn pipeline(device: &wgpu::Device, p: Pass) -> wgpu::RenderPipeline {
         },
         depth_stencil: p.deep.then(|| wgpu::DepthStencilState {
             format: if p.fragment.is_none() { SHADE } else { DEPTH },
-            depth_write_enabled: Some(p.shapes),
-            depth_compare: Some(wgpu::CompareFunction::LessEqual),
+            depth_write_enabled: Some(p.shapes && p.turn != Turn::Filled),
+            depth_compare: Some(if p.turn == Turn::Filled {
+                wgpu::CompareFunction::Equal
+            } else {
+                wgpu::CompareFunction::LessEqual
+            }),
             stencil: Default::default(),
             bias: wgpu::DepthBiasState {
                 constant: 0,
@@ -192,6 +260,7 @@ pub fn own_passes(
         shapes,
         deep: true,
         groups,
+        turn: Turn::Only,
     };
     [
         pipeline(device, pass("whole", Some(("above", &KEPT[..])), false, &[Some(world)])),

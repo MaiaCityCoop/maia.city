@@ -13,7 +13,8 @@ struct Corner {
 	@location(5) seed: f32,
 }
 struct Point {
-	@builtin(position) clip: vec4f,
+	/// The same in every pipeline to the last bit: what is lit is found again by its distance.
+	@builtin(position) @invariant clip: vec4f,
 	@location(0) world: vec3f,
 	@location(1) normal: vec3f,
 	@location(2) uv: vec2f,

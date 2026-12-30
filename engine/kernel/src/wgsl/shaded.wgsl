@@ -26,3 +26,8 @@
 	// Under a clear coat it is the coat that mirrors.
 	return kept(light(s, look), s.far, mix(s.normal, n, s.coat), mix(s.rough, 0.08, s.coat), s.metal);
 }
+
+/// Only what a surface cuts out of itself: its colour is asked for by nobody, so no GPU works it out.
+@fragment fn kernel_outline(p: Point) {
+	_ = surface(SurfaceIn(p.place, p.world, normalize(p.normal), p.uv, p.seed), params);
+}
