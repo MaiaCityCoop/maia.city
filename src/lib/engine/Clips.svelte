@@ -1,0 +1,101 @@
+<script lang="ts">
+	// The clips of a film over its picture, each a silent video that keeps to the film's clock. One
+	// that is not here yet, or cannot be shown, leaves the world in view.
+	import { untrack } from 'svelte';
+	import { action } from '../data.svelte';
+	import { clipAt, follow, inClip, type VideoClip } from './clips';
+	import { videoUrl } from './filmed';
+
+	let {
+		clips,
+		second,
+		playing,
+		covers
+	}: {
+		clips: VideoClip[];
+		second: number;
+		playing: boolean;
+		/** Told which clip hides the world now, if one does. */
+		covers: (clip: VideoClip | undefined) => void;
+	} = $props();
+
+	let urls = $state.raw<ReadonlyMap<string, string>>(new Map());
+	/** Those that have a picture to show. */
+	let ready = $state.raw<ReadonlySet<string>>(new Set());
+	const now = $derived(clipAt(clips, second));
+	const seen = $derived(now && ready.has(now.id) ? now : undefined);
+
+	const loading = action(async (hashes: string[], old: () => boolean) => {
+		for (const hash of hashes) {
+			const url = await videoUrl(hash);
+			if (old()) return URL.revokeObjectURL(url);
+			urls = new Map([...urls, [hash, url]]);
+		}
+	});
+	const hashes = $derived([...new Set(clips.map((c) => c.video))].join(' '));
+	$effect(() => {
+		const all = hashes.split(' ').filter(Boolean);
+		let old = false;
+		void loading.run(all, () => old);
+		return () => {
+			old = true;
+			for (const url of untrack(() => urls).values()) URL.revokeObjectURL(url);
+			[urls, ready] = [new Map(), new Set()];
+		};
+	});
+	$effect(() => {
+		covers(seen);
+		return () => covers(undefined);
+	});
+
+	/** Before its turn it waits at its first picture. */
+	const keeps = (clip: VideoClip) => (video: HTMLVideoElement) => {
+		$effect(() => {
+			const mine = now?.id === clip.id;
+			follow(video, mine ? inClip(clip, second) : clip.skip, mine && playing);
+		});
+	};
+	const here = (id: string) => () => (ready = new Set([...ready, id]));
+</script>
+
+{#each clips as clip (clip.id)}
+	{@const url = urls.get(clip.video)}
+	{#if url}
+		<video
+			src={url}
+			muted
+			playsinline
+			disablepictureinpicture
+			preload="auto"
+			aria-hidden="true"
+			class:seen={seen?.id === clip.id}
+			onloadeddata={here(clip.id)}
+			{@attach keeps(clip)}
+		></video>
+	{/if}
+{/each}
+{#if loading.error}
+	<p class="error text-sm radius-sm" role="alert">{loading.error}</p>
+{/if}
+
+<style>
+	video {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		opacity: 0;
+		pointer-events: none;
+	}
+	.seen {
+		opacity: 1;
+	}
+	p {
+		position: absolute;
+		inset: auto var(--space-3) var(--space-3);
+		margin: 0;
+		padding: var(--space-3);
+		background: var(--paper);
+	}
+</style>

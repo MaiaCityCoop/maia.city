@@ -3,6 +3,7 @@
 	// run beside each other on one clock.
 	import type { Manifest } from '../../../api/shared';
 	import { Clock, runs } from './clock.svelte';
+	import Clips from './Clips.svelte';
 	import Cover from './Cover.svelte';
 	import { covering } from './cover';
 	import { Cuts } from './cuts.svelte';
@@ -47,10 +48,12 @@
 	let met: string | undefined;
 	const coverOf = (m: Manifest) =>
 		clock.second === 0 && !clock.playing ? filmOf(m).cover : undefined;
+	/** Where the world stands while a clip hides it: the GPU has better things to do. */
+	const hidden = new Map<string, number>();
 	const momentOf = (m: Manifest) => {
 		const cut = cuts.of(m);
 		const cover = coverOf(m);
-		return cut && cover ? covering(cover) : (cut?.at(clock.second) ?? null);
+		return cut && cover ? covering(cover) : (cut?.at(hidden.get(m.hash) ?? clock.second) ?? null);
 	};
 	const prepare = async (stage: Stage, m: Manifest) => {
 		if (filmOf(m).cover && met !== m.root) {
@@ -83,6 +86,13 @@
 			{#if cut && cover}
 				<Cover {cover} />
 			{:else if cut}
+				<Clips
+					clips={cut.clips}
+					second={clock.second}
+					playing={clock.playing}
+					covers={(clip) =>
+						clip ? hidden.set(manifest.hash, clip.at) : hidden.delete(manifest.hash)}
+				/>
 				<Says
 					{manifest}
 					film={filmOf(manifest)}

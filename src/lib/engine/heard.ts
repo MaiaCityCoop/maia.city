@@ -1,5 +1,5 @@
-// The sounds a film is made of, kept on this device: a sound under its hash never changes, so it is
-// fetched once and not again with every visit.
+// The sounds and videos a film is made of, kept on this device: what is under a hash never changes,
+// so it is fetched once and not again with every visit.
 import { blobUrl } from '../blobs';
 import { RATE } from './mix';
 
@@ -13,13 +13,14 @@ const at = (hash: string) => `/sound/${hash}`;
 /** A browser that keeps nothing, as in a private window, has none: then a sound is fetched. */
 const shelf = () => globalThis.caches?.open(KEPT).catch(() => undefined);
 
-async function bytes(hash: string): Promise<ArrayBuffer> {
+/** What a film needs, whole: from this device if it is kept here. */
+export async function bytes(hash: string): Promise<ArrayBuffer> {
 	const kept = await shelf();
 	// Not readable is the same as not kept: it is fetched.
 	const here = await kept?.match(at(hash)).catch(() => undefined);
 	if (here) return here.arrayBuffer();
 	const res = await fetch(await blobUrl(hash));
-	if (!res.ok) throw new Error(`A sound did not arrive (${res.status})`);
+	if (!res.ok) throw new Error(`A part of the film did not arrive (${res.status})`);
 	const all = await res.arrayBuffer();
 	// No room to keep it: it plays all the same and is fetched again next time.
 	await kept?.put(at(hash), new Response(all.slice(0))).catch(() => {});

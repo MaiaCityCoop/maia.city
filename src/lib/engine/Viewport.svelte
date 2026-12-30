@@ -189,7 +189,7 @@
 	{#if error}
 		<p class="error said text-sm radius-sm" role="alert">{error}</p>
 	{:else if said}
-		<p class="said text-sm radius-sm" role="status">{said}</p>
+		<p class="busy" role="status">{said}</p>
 	{/if}
 </figure>
 
@@ -224,6 +224,23 @@
 		left: var(--space-3);
 		max-width: calc(100% - 2 * var(--space-3));
 		overflow-wrap: anywhere;
+	}
+	/* Over all of the picture, so that nobody takes one that is still being made for a broken one. */
+	.busy {
+		position: absolute;
+		inset: 0;
+		display: grid;
+		place-items: center;
+		margin: 0;
+		padding: var(--space-5);
+		font: 600 var(--text-display) / 1.12 var(--heading);
+		letter-spacing: var(--tracking-tight);
+		text-align: center;
+		text-wrap: balance;
+		overflow-wrap: anywhere;
+		color: var(--paper);
+		background: color-mix(in srgb, var(--ink) 68%, transparent);
+		pointer-events: none;
 	}
 	.said {
 		position: absolute;

@@ -1,0 +1,104 @@
+// Clips: what was filmed or made elsewhere, shown over the world for a while of the film. They
+// follow the film's clock, whoever moves it, and never push it.
+import { expect, test } from 'bun:test';
+import { useNetwork } from '../api/services/transport';
+import { clipAt, follow, inClip } from '../src/lib/engine/clips';
+import { cutBy } from '../src/lib/engine/cut';
+import { useLocal } from './helpers/local';
+
+const { run, actors } = useLocal('engine-clips');
+const HASH = 'b'.repeat(64);
+const clip = { id: 'maia', video: HASH, at: 10, seconds: 4, skip: 1 };
+
+test('a video is taken from where it was made and kept as ours, and nothing else is', async () => {
+	const type = (is: string) => async () =>
+		new Response('film', { headers: { 'content-type': is } });
+	try {
+		useNetwork(type('video/mp4'));
+		const kept = await run('engine.video_add', { url: 'https://v3b.fal.media/files/b/a.mp4' });
+		expect(kept).toEqual({ video: expect.stringMatching(/^[0-9a-f]{64}$/), size: 4 });
+		const elsewhere = run('engine.video_add', { url: 'https://example.org/a.mp4' });
+		await expect(elsewhere).rejects.toThrow('fal.media');
+		const guest = run('engine.video_add', { url: 'https://v3.fal.media/a' }, actors.traveler);
+		await expect(guest).rejects.toThrow('forbidden');
+		useNetwork(type('audio/mpeg'));
+		const sound = run('engine.video_add', { url: 'https://v3.fal.media/files/a/beep.mp3' });
+		await expect(sound).rejects.toThrow('audio/mpeg is no video');
+	} finally {
+		useNetwork(null);
+	}
+});
+
+test('a film names its clips by their hash', async () => {
+	const film = (id: string, clip: object) =>
+		run('engine.create', {
+			...{ id, kind: 'timeline', title: id },
+			data: { world: { doc: 'w', at: 'main' }, shots: [], clips: [clip] }
+		});
+	const { video, ...rest } = clip;
+	await film('clipped', { ...rest, title: 'Maia', video });
+	await expect(film('clipped-b', { ...rest, title: 'M', video: 'a.mp4' })).rejects.toThrow(
+		'clips.0.video'
+	);
+});
+
+test('when each is seen is for the programs that cut the film to say', async () => {
+	const rows = ['at\t10', 'seconds\t4', 'skip\t1', `video\t${HASH}`];
+	const answer = {
+		...{ rows: rows.map((r) => `cut\tclips\tmaia\t${r}`).join('\n'), names: [] },
+		track: new Float32Array()
+	};
+	const cut = await cutBy([], [async () => answer]);
+	expect(cut.clips).toEqual([clip]);
+	expect(clipAt(cut.clips, 9.99)).toBeUndefined();
+	expect(clipAt(cut.clips, 10)).toEqual(clip);
+	expect(clipAt(cut.clips, 14)).toBeUndefined();
+	// Of two at once the one that began last is seen.
+	expect(clipAt([clip, { ...clip, id: 'b', at: 12 }], 13)?.id).toBe('b');
+	expect(inClip(clip, 12.5)).toBe(3.5);
+});
+
+/** A video as a browser has it. */
+const video = (now: number, paused: boolean) => ({
+	...{ currentTime: now, paused, playbackRate: 1, seeking: false, duration: 5, plays: 0 },
+	async play() {
+		this.plays++;
+		this.paused = false;
+	},
+	pause() {
+		this.paused = true;
+	}
+});
+
+test('it stands where the film stands, and runs where it runs', () => {
+	const v = video(0, false);
+	follow(v, 2, false);
+	expect([v.paused, v.currentTime]).toEqual([true, 2]);
+	follow(v, 2, true);
+	expect([v.paused, v.plays]).toEqual([false, 1]);
+	// A little off, it runs a little faster or slower instead of jumping.
+	v.currentTime = 2.0;
+	follow(v, 2.1, true);
+	expect(v.currentTime).toBe(2.0);
+	expect(v.playbackRate).toBeGreaterThan(1);
+	follow(v, 2.0, true);
+	expect(v.playbackRate).toBe(1);
+	// Far off, somebody went elsewhere in the film.
+	follow(v, 4, true);
+	expect(v.currentTime).toBe(4);
+	// While it still goes there it is not sent again.
+	const going = { ...video(1, false), seeking: true };
+	follow(going, 4, true);
+	expect(going.currentTime).toBe(1);
+	// The last picture stays when the film's clip is longer than the video.
+	follow(v, 9, false);
+	expect(v.currentTime).toBeLessThan(5);
+});
+
+test('what a picture still waits for is said large, over all of it', async () => {
+	const page = await Bun.file('src/lib/engine/Viewport.svelte').text();
+	expect(page).toContain('<p class="busy" role="status">{said}</p>');
+	const look = /\.busy \{([^}]*)\}/.exec(page)?.[1] ?? '';
+	for (const part of ['inset: 0', 'place-items: center', 'var(--text-display)', 'var(--ink)'])
+		expect(look).toContain(part);
+});

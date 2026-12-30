@@ -226,6 +226,8 @@ fn checked(all: String) -> Result<String, String> {
     Ok(all)
 }
 
+/** Where a look says nothing, all of it takes the sun. */
+const SUNNY: &str = "fn takes_sun(s: Lit, k: Look) -> bool { return true; }";
 /** A look's light, checked, as it stands before every surface. */
 pub struct Light {
     /** Before every surface, and before every pass, which may ask for the sky too. */
@@ -235,9 +237,14 @@ pub struct Light {
 pub fn light(text: &str, names: &[String]) -> Result<Light, String> {
     let told = format!("{SURFACE}{NOISE}{}{LIGHT}", numbers("Look", names)?);
     let module = alone(&told, text, &["sky", "light"])?;
-    let own = own_names(text, &module, &told, &["sky", "light"]);
+    let own = own_names(text, &module, &told, &["sky", "light", "takes_sun"]);
+    let says = module
+        .functions
+        .iter()
+        .any(|(_, f)| f.name.as_deref() == Some("takes_sun"));
+    let sunny = if says { "" } else { SUNNY };
     let look = numbers("Look", names)?;
-    let passes = format!("{look}{LIGHT}{own}\n");
+    let passes = format!("{look}{LIGHT}{own}\n{sunny}\n");
     Ok(Light {
         lit: format!("{passes}{WORLD}{LIT}"),
         passes,
@@ -324,6 +331,23 @@ mod tests {
             "for (var i = 0; i < 64; i++) { for (var j = 0; j < 64; j++) { for (var l = 0; l < 64; l++) { n += 1.0; } } }",
         ] {
             assert!(body(wrong).is_err(), "{wrong}");
+        }
+    }
+    #[test]
+    fn a_light_may_say_where_it_takes_no_sun() {
+        let says = format!("{PLAIN}\nfn takes_sun(s: Lit, k: Look) -> bool {{ return s.world.y < 1.0; }}");
+        let mine = whole(OK, &["tone".to_string()], &light(&says, &[]).unwrap()).unwrap();
+        assert_eq!(mine.matches("-> bool { return s.world.y < 1.0; }").count(), 1);
+        assert!(!mine.contains(SUNNY));
+        // One that says nothing takes it everywhere.
+        let all = with(OK).unwrap();
+        assert!(all.contains(SUNNY));
+        for wrong in [
+            "fn takes_sun(s: Lit) -> bool { return true; }",
+            "fn takes_sun(s: Lit, k: Look) -> f32 { return 1.0; }",
+        ] {
+            let odd = light(&format!("{PLAIN}\n{wrong}"), &[]).unwrap();
+            assert!(whole(OK, &["tone".to_string()], &odd).is_err(), "{wrong}");
         }
     }
     /** A pass that asks for all there is: the scene, the light's own sky and an earlier pass. */
