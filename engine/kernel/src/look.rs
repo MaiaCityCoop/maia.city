@@ -2,7 +2,7 @@
 //! are a program's text (shader.rs checks it); without one the kernel has a plain look of its own.
 use crate::shader::{self, Light, MOST};
 use crate::time::Clock;
-use crate::tools::{buffer, entry, layout, picture, pipeline, Pass, IS_UNIFORM, UNIFORM};
+use crate::tools::{buffer, entry, layout, picture, pipeline, Pass, Turn, IS_UNIFORM, UNIFORM};
 
 const PLAIN: [&str; 2] = [include_str!("plain/light.wgsl"), include_str!("plain/finish.wgsl")];
 /** The most passes, the last of which is what is shown; what each before it writes. */
@@ -123,6 +123,7 @@ impl Look {
                 ("between", &[BETWEEN])
             };
             let pass = Pass {
+                turn: Turn::Only,
                 text,
                 vertex: "whole",
                 fragment: Some((writes.0, writes.1)),

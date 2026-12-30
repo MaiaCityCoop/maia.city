@@ -260,6 +260,12 @@ pub fn whole(surface: &str, names: &[String], light: &Light) -> Result<String, S
     alone(&format!("{SURFACE}{NOISE}{params}"), surface, &["surface"])?;
     checked(format!("{SURFACE}{TABLE}{params}{surface}\n{}{SHADED}", light.lit))
 }
+/** The same without cutting anything out; none if it cuts nothing out. */
+pub fn uncut(whole: &str) -> Option<String> {
+    tokens(whole)
+        .contains(&"discard")
+        .then(|| whole.replace("discard;", "{}"))
+}
 /** One pass of a look, `scale` of the picture's size. */
 pub fn pass(text: &str, light: &Light, scale: f32) -> Result<String, String> {
     let look = &light.passes;
@@ -334,6 +340,13 @@ mod tests {
         }
     }
     #[test]
+    fn what_is_cut_out_is_cut_once_and_lit_without_a_knife() {
+        let text = with(&OK.replace("return", "if (p.uv.x > 0.5) { discard; } return")).unwrap();
+        assert!(checked(uncut(&text).unwrap()).is_ok_and(|filled| !tokens(&filled).contains(&"discard")));
+        assert!(text.contains("@fragment fn kernel_outline("));
+        assert!(uncut(&with(&format!("// discard;\n{OK}")).unwrap()).is_none());
+    }
+    #[test]
     fn a_light_may_say_where_it_takes_no_sun() {
         let says = format!("{PLAIN}\nfn takes_sun(s: Lit, k: Look) -> bool {{ return s.world.y < 1.0; }}");
         let mine = whole(OK, &["tone".to_string()], &light(&says, &[]).unwrap()).unwrap();
@@ -343,9 +356,10 @@ mod tests {
         let all = with(OK).unwrap();
         assert!(all.contains(SUNNY));
         for wrong in [
-            "fn takes_sun(s: Lit) -> bool { return true; }",
-            "fn takes_sun(s: Lit, k: Look) -> f32 { return 1.0; }",
+            "(s: Lit) -> bool { return true; }",
+            "(s: Lit, k: Look) -> f32 { return 1.0; }",
         ] {
+            let wrong = format!("fn takes_sun{wrong}");
             let odd = light(&format!("{PLAIN}\n{wrong}"), &[]).unwrap();
             assert!(whole(OK, &["tone".to_string()], &odd).is_err(), "{wrong}");
         }
