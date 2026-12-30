@@ -195,6 +195,9 @@ export const config = {
 		limitUsd: 10,
 		days: 30,
 		maxFile: 50 * 1024 * 1024,
+		/** A film's video comes and is kept in pieces of `piece`; the storage takes 10 GiB at most. */
+		maxVideo: 5 * 1024 ** 3,
+		piece: 8 * 1024 * 1024,
 		inputLinkSeconds: 3600
 	},
 	/** Under bun test, a broken invariant throws; while serving it is logged and counted. */

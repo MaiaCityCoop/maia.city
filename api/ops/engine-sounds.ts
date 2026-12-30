@@ -3,6 +3,7 @@
 import * as z from 'zod';
 import { config } from '../config';
 import { egress } from '../services';
+import { fetchedParts, storeParts } from './blob-parts';
 import { MAX_BLOB, storeBlob } from './blob-store';
 import { defineOp, OpError, type OpContext } from './registry';
 
@@ -12,21 +13,30 @@ const isTheirs = (url: string) => {
 	return protocol === 'https:' && (hostname === HOST || hostname.endsWith(`.${HOST}`));
 };
 
+const NOT_THEIRS = `bad_input: a link on https://${HOST}`;
 const input = z.object({ url: z.url().max(2000) });
 
-async function kept(ctx: OpContext, url: string, kind: 'sound' | 'video', most: number) {
-	if (!isTheirs(url)) throw new OpError(400, `bad_input: a link on https://${HOST}`);
+async function sound(ctx: OpContext, url: string) {
+	const most = MAX_BLOB;
+	if (!isTheirs(url)) throw new OpError(400, NOT_THEIRS);
 	const res = await egress('fal', url, { redirect: 'error' });
 	if (!res.ok) throw new OpError(400, `bad_input: that link answered ${res.status}`);
 	const type = (res.headers.get('content-type') ?? 'nothing').split(';')[0];
-	const wants = kind === 'sound' ? 'audio/' : 'video/';
-	const wrong = !type.startsWith(wants);
+	const wrong = !type.startsWith('audio/');
 	if (wrong || Number(res.headers.get('content-length')) > most) {
 		await res.body?.cancel();
-		throw new OpError(400, wrong ? `bad_input: ${type} is no ${kind}` : 'too_large');
+		throw new OpError(400, wrong ? `bad_input: ${type} is no sound` : 'too_large');
 	}
 	const bytes = new Uint8Array(await res.arrayBuffer());
-	return { hash: await storeBlob(ctx, bytes, type, most), size: bytes.length };
+	return { sound: await storeBlob(ctx, bytes, type, most), size: bytes.length };
+}
+/** However large it is, only one piece of it is in memory at a time. */
+async function video(ctx: OpContext, url: string) {
+	if (!isTheirs(url)) throw new OpError(400, NOT_THEIRS);
+	const { piece, maxVideo } = config.fal;
+	const parts = () => fetchedParts(url, { kind: 'video', piece, most: maxVideo });
+	const { hash, size } = await storeParts(ctx, parts);
+	return { video: hash, size };
 }
 
 export const engineSoundOps = [
@@ -36,21 +46,15 @@ export const engineSoundOps = [
 		description:
 			"Keeps a sound for films, from its public link on fal.media (at most 5 MB). Answers `sound`, its hash: name it in a film's `sounds` ({ id, lane: voice | music | effect, sound, title, at, seconds, skip, volume, in, out, to }). `at` is a second of the film; with `to` ({ shot }, { line } or { world: a second of the world, as a piece that lands }) it counts from there, and the sound moves along. The film's `lines` and `lights` stand or go along the same way.",
 		input,
-		run: async (ctx, { url }) => {
-			const { hash, size } = await kept(ctx, url, 'sound', MAX_BLOB);
-			return { sound: hash, size };
-		}
+		run: (ctx, { url }) => sound(ctx, url)
 	}),
 	defineOp({
 		name: 'engine.video_add',
 		capability: 'engine.sound',
 		kind: 'mutation',
 		description:
-			"Keeps a video for films, from its public link on fal.media (at most 50 MB). Answers `video`, its hash: name it in a film's `clips` ({ id, video, title, at, seconds, skip, to }). While a clip lies there it is seen instead of the world, silent: its sound is a sound of the film's own. `at` and `to` are as for engine.sound.",
+			"Keeps a video for films, from its public link on fal.media (at most 5 GB; one of several GB takes minutes, and asked for again after a lost answer it is only read once more). Answers `video`, its hash: name it in a film's `clips` ({ id, video, title, at, seconds, skip, to }). While a clip lies there it is seen instead of the world, silent: its sound is a sound of the film's own. `at` and `to` are as for engine.sound.",
 		input,
-		run: async (ctx, { url }) => {
-			const { hash, size } = await kept(ctx, url, 'video', config.fal.maxFile);
-			return { video: hash, size };
-		}
+		run: (ctx, { url }) => video(ctx, url)
 	})
 ];

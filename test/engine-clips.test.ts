@@ -1,12 +1,13 @@
 // Clips: what was filmed or made elsewhere, shown over the world for a while of the film. They
 // follow the film's clock, whoever moves it, and never push it.
 import { expect, test } from 'bun:test';
+import { blobHash } from '../api/ops/blob-store';
 import { useNetwork } from '../api/services/transport';
-import { clipAt, follow, inClip, shareOf } from '../src/lib/engine/clips';
+import { clipAt, follow, inClip, mayBeOld, shareOf } from '../src/lib/engine/clips';
 import { cutBy } from '../src/lib/engine/cut';
 import { useLocal } from './helpers/local';
 
-const { run, actors } = useLocal('engine-clips');
+const { run, actors, ctx } = useLocal('engine-clips');
 const HASH = 'b'.repeat(64);
 const clip = { id: 'maia', video: HASH, at: 10, seconds: 4, skip: 1, in: 0, out: 0 };
 
@@ -27,6 +28,77 @@ test('a video is taken from where it was made and kept as ours, and nothing else
 	} finally {
 		useNetwork(null);
 	}
+});
+
+/** A server that gives a file piece by piece, as fal's does. */
+function pieces(file: Uint8Array, asked: string[]) {
+	return async (_: URL, init: RequestInit) => {
+		const range = new Headers(init.headers).get('range') ?? '';
+		asked.push(range);
+		const [from, to] = range.replace('bytes=', '').split('-').map(Number);
+		const part = file.slice(from, to + 1);
+		const headers = {
+			'content-type': 'video/mp4',
+			'content-range': `bytes ${from}-${from + part.length - 1}/${file.length}`
+		};
+		return new Response(part, { status: 206, headers });
+	};
+}
+
+test('a large video comes and is kept in pieces, and is read from any place in it', async () => {
+	const file = new Uint8Array(20 * 1024 * 1024 + 5).map((_, i) => (i * 31) ^ (i >> 9));
+	const asked: string[] = [];
+	const add = () => run('engine.video_add', { url: 'https://v3b.fal.media/files/b/long.mp4' });
+	try {
+		useNetwork(pieces(file, asked));
+		const kept = await add();
+		expect(kept).toEqual({ video: blobHash(file), size: file.length });
+		// Once to know its hash, once to keep it; one that is known is only read.
+		expect(asked).toHaveLength(6);
+		expect(await add()).toEqual(kept);
+		expect(asked).toHaveLength(9);
+		const link = await run('blob.url', { hash: kept.video, seconds: 3600 });
+		expect(link.size).toBe(file.length);
+		const from = file.length - 10;
+		const files = ctx.files as unknown as { serve(req: Request): Promise<Response> };
+		const ask = (range?: string) =>
+			files.serve(new Request(link.url, { headers: range ? { range } : {} }));
+		const end = await ask(`bytes=${from}-`);
+		expect([end.status, end.headers.get('content-range')]).toEqual([
+			206,
+			`bytes ${from}-${file.length - 1}/${file.length}`
+		]);
+		expect(new Uint8Array(await end.arrayBuffer())).toEqual(file.slice(from));
+		expect((await ask('bytes=2-5')).headers.get('content-length')).toBe('4');
+		expect((await ask(`bytes=${file.length}-`)).status).toBe(416);
+		expect(blobHash(new Uint8Array(await (await ask()).arrayBuffer()))).toBe(kept.video);
+	} finally {
+		useNetwork(null);
+	}
+});
+
+test('a video that changes while it is taken is not kept', async () => {
+	const file = new Uint8Array(9 * 1024 * 1024);
+	const asked: string[] = [];
+	try {
+		useNetwork(async (url, init) => {
+			if (asked.length === 2) file[3] = 1;
+			return pieces(file, asked)(url, init);
+		});
+		const hash = blobHash(file);
+		const add = run('engine.video_add', { url: 'https://v3b.fal.media/files/b/odd.mp4' });
+		await expect(add).rejects.toThrow('changed');
+		await expect(run('blob.url', { hash })).rejects.toThrow('not_found');
+		expect(await ctx.files.get(`blobs/${hash}`)).toBeNull();
+	} finally {
+		useNetwork(null);
+	}
+});
+
+test('only an address of our storage that is no longer new is asked for again', () => {
+	expect(mayBeOld('https://a/b', 0, 61_000)).toBe(true);
+	expect(mayBeOld('https://a/b', 0, 5_000)).toBe(false);
+	expect(mayBeOld('blob:https://a/b', 0, 61_000)).toBe(false);
 });
 
 test('a film names its clips by their hash', async () => {

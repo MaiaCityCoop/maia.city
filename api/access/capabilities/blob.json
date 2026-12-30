@@ -8,7 +8,7 @@
 		"groups": ["admin"]
 	},
 	"blob.url": {
-		"description": "A 60-second download link for a blob, by its BLAKE3 hash",
+		"description": "A download link for a blob, by its BLAKE3 hash: for 60 seconds, or up to 6 hours",
 		"groups": ["admin"]
 	}
 }

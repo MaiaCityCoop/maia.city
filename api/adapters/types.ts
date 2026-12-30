@@ -37,6 +37,8 @@ export interface LiveQueries {
 
 export interface FileStore {
 	put(key: string, body: Uint8Array, contentType: string): Promise<void>;
+	/** Stores what arrives in pieces, never all of it in memory. A piece that throws leaves nothing. */
+	putParts(key: string, parts: AsyncIterable<Uint8Array>, contentType: string): Promise<void>;
 	/** The stored bytes, or null if there are none under this key. */
 	get(key: string): Promise<Uint8Array | null>;
 	/** A URL anyone holding it can download from until it expires. */

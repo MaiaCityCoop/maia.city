@@ -3,7 +3,7 @@
 	// that is not here yet, or cannot be shown, leaves the world in view.
 	import { untrack } from 'svelte';
 	import { action } from '../data.svelte';
-	import { clipAt, follow, inClip, shareOf, type VideoClip } from './clips';
+	import { clipAt, follow, inClip, mayBeOld, shareOf, type VideoClip } from './clips';
 	import { videoUrl } from './filmed';
 
 	let {
@@ -20,6 +20,8 @@
 	} = $props();
 
 	let urls = $state.raw<ReadonlyMap<string, string>>(new Map());
+	/** When each was asked for. */
+	const asked = new Map<string, number>();
 	/** Those that have a picture to show. */
 	let ready = $state.raw<ReadonlySet<string>>(new Set());
 	const now = $derived(clipAt(clips, second));
@@ -27,11 +29,20 @@
 
 	const loading = action(async (hashes: string[], old: () => boolean) => {
 		for (const hash of hashes) {
+			asked.set(hash, Date.now());
 			const url = await videoUrl(hash);
 			if (old()) return URL.revokeObjectURL(url);
 			urls = new Map([...urls, [hash, url]]);
 		}
 	});
+	/** One that is read while it plays and whose address has run out is asked for anew. */
+	const broke = (clip: VideoClip) => () => {
+		const url = urls.get(clip.video);
+		if (!url || !mayBeOld(url, asked.get(clip.video) ?? 0, Date.now())) return;
+		ready = new Set([...ready].filter((id) => id !== clip.id));
+		const mine = hashes;
+		void loading.run([clip.video], () => mine !== hashes);
+	};
 	const hashes = $derived([...new Set(clips.map((c) => c.video))].join(' '));
 	$effect(() => {
 		const all = hashes.split(' ').filter(Boolean);
@@ -63,6 +74,7 @@
 	{#if url}
 		<video
 			src={url}
+			crossorigin="anonymous"
 			muted
 			playsinline
 			disablepictureinpicture
@@ -70,6 +82,7 @@
 			aria-hidden="true"
 			style:opacity={seen?.id === clip.id ? shareOf(clip, second) : 0}
 			onloadeddata={here(clip.id)}
+			onerror={broke(clip)}
 			{@attach keeps(clip)}
 		></video>
 	{/if}

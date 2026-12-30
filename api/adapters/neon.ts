@@ -4,6 +4,7 @@ import { createRealtime, rawSql } from '@neon/realtime/server';
 import { S3Client, PutObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import type { Adapters } from './types';
+import { putParts } from './parts';
 import { pgDatabase } from './pg';
 import { inlineViews, VIEWS_SQL, type View } from './views';
 
@@ -40,6 +41,7 @@ export function neonAdapters(databaseUrl: string, bucket: string, secret: string
 					new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ContentType: contentType })
 				);
 			},
+			putParts: (key, parts, type) => putParts(s3, { Bucket: bucket, Key: key }, parts, type),
 			get: async (key) => {
 				try {
 					const res = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: key }));

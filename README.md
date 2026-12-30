@@ -108,7 +108,8 @@ viewer only show them.
   hash. While something sounds, the picture keeps up with it and never the other way round.
 - A film may show a video over its world for a while (`clips`, silent; its sound is one of `sounds`),
   and have it come and go softly (`in`, `out`: seconds) over what the world shows there.
-  `engine.video_add` takes it into our storage as `engine.sound` does a sound.
+  `engine.video_add` takes it into our storage as `engine.sound` does a sound, up to 5 GB, piece by
+  piece. The page keeps a small one whole on the device and reads a large one while it plays.
 - Voices, music, effects, pictures and video are made by any model of fal through `fal.*`: `fal.models`
   finds one, `fal.quote` says what an exact request costs, `fal.make` runs it for at most the agreed
   price, `fal.result` keeps what came out in our storage. All runs together stay under the limit in

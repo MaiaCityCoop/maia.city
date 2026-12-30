@@ -88,11 +88,17 @@ export const artifactOps = [
 	defineOp({
 		name: 'blob.url',
 		kind: 'query',
-		description: 'A 60-second download link for a blob, by its BLAKE3 hash.',
-		input: z.object({ hash: z.string().regex(/^[0-9a-f]{64}$/) }),
-		run: async (ctx, { hash }) => {
-			await one(ctx.db.query('SELECT 1 FROM blob WHERE hash = $1', [hash]));
-			return { url: await ctx.files.downloadUrl(`blobs/${hash}`, 60) };
+		description:
+			'A download link for a blob, by its BLAKE3 hash, and its size. It ends after `seconds`: 60, or up to 6 hours for a video that is read while it plays.',
+		input: z.object({
+			hash: z.string().regex(/^[0-9a-f]{64}$/),
+			seconds: z.number().int().min(1).max(21_600).default(60)
+		}),
+		run: async (ctx, { hash, seconds }) => {
+			const { size } = await one(
+				ctx.db.query<{ size: string }>('SELECT size FROM blob WHERE hash = $1', [hash])
+			);
+			return { url: await ctx.files.downloadUrl(`blobs/${hash}`, seconds), size: Number(size) };
 		}
 	}),
 	defineOp({

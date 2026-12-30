@@ -1,12 +1,11 @@
 // Local dev, cloud sessions, CI: PGlite in-process, exposed over the Postgres
 // wire protocol so pg, Better Auth and the migrator run unchanged.
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname, join, normalize } from 'node:path';
+import { randomBytes } from 'node:crypto';
 import pg from 'pg';
 import type { PGlite } from '@electric-sql/pglite';
 import type { LiveNamespace } from '@electric-sql/pglite/live';
-import type { Adapters, FileStore, LiveQueries, LiveQuery } from './types';
+import type { Adapters, LiveQueries, LiveQuery } from './types';
+import { diskFiles } from './disk';
 import { pgDatabase, timestampParsers } from './pg';
 
 type LivePGlite = PGlite & { live: LiveNamespace };
@@ -63,61 +62,6 @@ function pgliteLive(
 			return new Response(body, {
 				headers: { 'content-type': 'text/event-stream', 'cache-control': 'no-store' }
 			});
-		}
-	};
-}
-
-/** Files in a folder; downloads through HMAC-signed, expiring URLs. */
-function diskFiles(
-	root: string,
-	apiUrl: string
-): FileStore & { serve(req: Request): Promise<Response | null> } {
-	const signingKey = randomBytes(32);
-	const sign = (key: string, exp: number) =>
-		createHmac('sha256', signingKey).update(`${key}\n${exp}`).digest('base64url');
-	const pathFor = (key: string) => {
-		const p = normalize(join(root, key));
-		if (!p.startsWith(normalize(root))) throw new Error('bad key');
-		return p;
-	};
-	return {
-		async put(key, body, contentType) {
-			const p = pathFor(key);
-			await mkdir(dirname(p), { recursive: true });
-			await writeFile(p, body);
-			await writeFile(`${p}.type`, contentType);
-		},
-		async get(key) {
-			try {
-				return new Uint8Array(await readFile(pathFor(key)));
-			} catch {
-				return null;
-			}
-		},
-		async downloadUrl(key, expiresIn) {
-			const exp = Math.floor(Date.now() / 1000) + expiresIn;
-			return `${apiUrl}/files/${encodeURIComponent(key)}?exp=${exp}&sig=${sign(key, exp)}`;
-		},
-		async serve(req) {
-			const url = new URL(req.url);
-			const key = decodeURIComponent(url.pathname.replace(/^\/files\//, ''));
-			const exp = Number(url.searchParams.get('exp'));
-			const sig = Buffer.from(url.searchParams.get('sig') ?? '');
-			const want = Buffer.from(sign(key, exp));
-			if (
-				!exp ||
-				exp < Date.now() / 1000 ||
-				sig.length !== want.length ||
-				!timingSafeEqual(sig, want)
-			)
-				return null;
-			try {
-				const p = pathFor(key);
-				const type = await readFile(`${p}.type`, 'utf8').catch(() => 'application/octet-stream');
-				return new Response(await readFile(p), { headers: { 'content-type': type } });
-			} catch {
-				return null;
-			}
 		}
 	};
 }

@@ -13,12 +13,19 @@ const at = (hash: string) => `/sound/${hash}`;
 /** A browser that keeps nothing, as in a private window, has none: then a sound is fetched. */
 const shelf = () => globalThis.caches?.open(KEPT).catch(() => undefined);
 
+/** What is kept on this device already. */
+async function here(kept: Cache | undefined, hash: string) {
+	// Not readable is the same as not kept: it is fetched.
+	const found = await kept?.match(at(hash)).catch(() => undefined);
+	return found?.arrayBuffer();
+}
+export const keptHere = async (hash: string) => here(await shelf(), hash);
+
 /** What a film needs, whole: from this device if it is kept here. */
 export async function bytes(hash: string): Promise<ArrayBuffer> {
 	const kept = await shelf();
-	// Not readable is the same as not kept: it is fetched.
-	const here = await kept?.match(at(hash)).catch(() => undefined);
-	if (here) return here.arrayBuffer();
+	const mine = await here(kept, hash);
+	if (mine) return mine;
 	const res = await fetch(await blobUrl(hash));
 	if (!res.ok) throw new Error(`A part of the film did not arrive (${res.status})`);
 	const all = await res.arrayBuffer();
