@@ -16,7 +16,8 @@
 		film,
 		words,
 		second,
-		world
+		world,
+		tells
 	}: {
 		manifest: Manifest;
 		film: FilmData;
@@ -25,6 +26,8 @@
 		second: number;
 		/** The world's second. */
 		world: number;
+		/** Told what is said now, for a picture that has the words in it. */
+		tells?: (says: Said[]) => void;
 	} = $props();
 
 	let wide = $state(0);
@@ -75,6 +78,10 @@
 			drawn = next;
 			says = all ?? [];
 		});
+	});
+	$effect(() => {
+		tells?.(says);
+		return () => tells?.([]);
 	});
 	const styled = (style: Record<string, string>) => (node: HTMLElement) => {
 		for (const [name, value] of Object.entries(style)) node.style.setProperty(name, value);

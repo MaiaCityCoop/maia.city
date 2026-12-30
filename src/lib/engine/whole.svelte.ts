@@ -9,9 +9,11 @@ export class Whole {
 	#touched = $state(0);
 	#node: HTMLElement | undefined;
 	#clock: Clock;
+	#native: { enter(): boolean } | undefined;
 
-	constructor(clock: Clock) {
-		this.#clock = clock;
+	/** `native`: what fills the screen where the page cannot, if it can now. */
+	constructor(clock: Clock, native?: { enter(): boolean }) {
+		[this.#clock, this.#native] = [clock, native];
 		$effect(() => {
 			const [on, playing, since] = [this.on, clock.playing, this.#touched];
 			this.quiet = false;
@@ -55,8 +57,9 @@ export class Whole {
 	}
 	/** Fills the screen and plays. */
 	play() {
-		this.on = true;
 		this.#clock.playing = true;
+		if (this.#native?.enter()) return;
+		this.on = true;
 		this.touch();
 		if (this.#node) void fills(this.#node);
 	}

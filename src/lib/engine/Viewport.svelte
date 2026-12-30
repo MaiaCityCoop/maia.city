@@ -21,6 +21,8 @@
 		hand,
 		clock,
 		most,
+		exact,
+		drawn,
 		children
 	}: {
 		manifest: Manifest;
@@ -39,6 +41,10 @@
 		clock?: Clock;
 		/** Never more pixels than this, however large it is shown. */
 		most?: Size;
+		/** Just this many pixels, whatever the page shows. */
+		exact?: Size | null;
+		/** Told of each picture at once, while it is still on the canvas. */
+		drawn?: (canvas: HTMLCanvasElement) => void;
 		/** What lies over the picture. */
 		children?: Snippet;
 	} = $props();
@@ -63,7 +69,12 @@
 		shown++;
 	});
 	const working = action((on: Stage, second: number) => on.at(second));
-	const drawing = action(async (on: Stage, moved: Moved, now: Shown) => on.draw(moved, now, most));
+	const drawing = action(async (on: Stage, moved: Moved, now: Shown) => {
+		on.exact = exact ?? null;
+		const did = on.draw(moved, now, most);
+		if (did && canvas) drawn?.(canvas);
+		return did;
+	});
 	const error = $derived(opening.error ?? showing.error ?? working.error ?? drawing.error);
 	$effect(() => {
 		if (!error) return;
