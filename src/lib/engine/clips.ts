@@ -10,9 +10,16 @@ export const clipAt = (clips: readonly VideoClip[], second: number): VideoClip |
 /** The video's own second at a second of the film. */
 export const inClip = ({ at, skip }: VideoClip, second: number) => skip + second - at;
 
-/** So far off it goes there at once; nearer, it catches up unseen by running faster or slower. */
-const FAR = 0.3;
-const NEAR = 0.02;
+/** So far off somebody went elsewhere in the film, and it goes there at once. A jump takes a browser
+ * a while, so what only fell behind catches up by running faster. */
+const FAR = 1;
+/** Off by less nobody sees it. Beyond, its speed is set once and kept until it is there: a speed set
+ * with every picture is what makes a video stutter. */
+const SLIP = 0.06;
+const THERE = 0.015;
+const LATE = 0.25;
+/** Standing, it shows just the film's picture. */
+const STILL = 0.005;
 /** Before the end of a video there is still a picture. */
 const LAST = 0.05;
 
@@ -29,12 +36,22 @@ export function follow(video: Video, to: number, moving: boolean) {
 	const runs = moving && to < end;
 	if (!runs) {
 		if (!video.paused) video.pause();
-		if (Math.abs(off) > NEAR / 4 && !video.seeking) video.currentTime = goal;
+		if (Math.abs(off) > STILL && !video.seeking) video.currentTime = goal;
 		return;
 	}
 	// A browser that will not play it shows it picture by picture: it is sent there each time.
 	if (video.paused) void video.play().catch(() => undefined);
 	if (video.seeking) return;
 	if (Math.abs(off) > FAR) video.currentTime = goal;
-	video.playbackRate = Math.abs(off) > NEAR && Math.abs(off) <= FAR ? 1 + off * 0.5 : 1;
+	const rate = Math.abs(off) > FAR ? 1 : speed(off, video.playbackRate);
+	if (video.playbackRate !== rate) video.playbackRate = rate;
+}
+
+/** How fast a video runs that is `off` seconds behind (or before) where it belongs. */
+function speed(off: number, now: number) {
+	const way = Math.sign(off);
+	const closing = now !== 1 && Math.sign(now - 1) === way && Math.abs(off) > THERE;
+	if (Math.abs(off) > LATE) return 1 + way * 0.25;
+	if (closing) return now;
+	return Math.abs(off) > SLIP ? 1 + way * 0.05 : 1;
 }
