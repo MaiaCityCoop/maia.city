@@ -1,4 +1,4 @@
-// Back is one round button at the bottom left, and the nav pill sits lower.
+// Back is one round button right beside the nav pill, on its left, and the pill sits low.
 // v2: back is drawn by the shell's bottom bar (src/lib/shell/BottomBar.svelte), never by a
 // view: a detail view hands it over with useShell({ back }); the bar holds back, the pill and the
 // aside buttons at the same height and the same distance from the bottom. v3: the pill style
@@ -17,7 +17,8 @@ test('one back button, in the pill style, on every detail view', () => {
 		'bottom: 1rem',
 		'margin-bottom: var(--pill-safe)',
 		'height: var(--pill-height)',
-		'class="round control" aria-label={BACK[s.back.to]}'
+		'class="round control back"',
+		'margin: 0 0.75rem 0 auto'
 	])
 		expect(bar).toContain(line);
 	expect(read('lib/NavPill.svelte')).toContain('<nav class="pill control"');

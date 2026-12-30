@@ -15,14 +15,3 @@ export function drawerToggle(
 	const close = open === side;
 	return { class: 'round control toggle', icon: close ? 'x' : PANEL[side], size: close ? 16 : 20 };
 }
-
-/** What an open drawer covers in the bottom bar on a phone or tablet. The centre (the nav
- *  pill) always; back where it would sit on the drawer: on the left one, and on the right one when
- *  it stands second, after the left aside's button. Alone at the edge beside the right drawer it
- *  stays. BottomBar hides what is covered only on the drawer layout. */
-export function drawerCovers(
-	open: Side | null,
-	hasLeft: boolean
-): { center: boolean; back: boolean } {
-	return { center: open !== null, back: open === 'left' || (open === 'right' && hasLeft) };
-}

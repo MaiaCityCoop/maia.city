@@ -6,7 +6,8 @@
 // yourself and your passkeys) and the inbox's one search field (src/lib/MailSearch.svelte:
 // Samuel 2026-12-10, no inputs other than search) are the only places allowed to take input.
 // The slider that plays worlds and films to a second (src/lib/engine/Transport.svelte, Samuel
-// 2026-12-28: playback) is the one other. The rule is == 0.
+// 2026-12-28: playback) and the league's form to nominate a startup (src/lib/league/Nominate.svelte,
+// Samuel 2026-12-30: a startup submission page) are the others. The rule is == 0.
 import { files, text } from './arch/lib';
 const ALLOWED = new Set([
 	'src/lib/Auth.svelte',
@@ -16,6 +17,7 @@ const ALLOWED = new Set([
 	'src/lib/MailSearch.svelte',
 	'src/lib/Members.svelte',
 	'src/lib/RenameField.svelte',
+	'src/lib/league/Nominate.svelte',
 	'src/routes/login/+page.svelte',
 	'src/routes/consent/+page.svelte'
 ]);

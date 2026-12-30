@@ -58,7 +58,9 @@ test('one dark control style: ink with light text, AA contrast or better', () =>
 
 test('the bar and the pill use it; the light translucent card look is gone', () => {
 	for (const src of [bar, pill]) expect(src).not.toContain('color-mix');
-	expect(bar).toMatch(/class="round control" aria-label=\{BACK\[s\.back\.to\]\}/);
+	expect(bar).toMatch(
+		/class="round control back"\s+class:covered\s+aria-label=\{BACK\[s\.back\.to\]\}/
+	);
 	expect(pill).toMatch(/<nav class="pill control" aria-label="Quick">/);
 	// The account menu stays light.
 	expect(pill).toMatch(/class="account sheet"/);

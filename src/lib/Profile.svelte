@@ -375,6 +375,7 @@
 	}
 	.danger :global(.card) {
 		--edge: var(--serious);
+		--edge-2: var(--serious);
 	}
 	/* On a wide screen a section's purpose stands beside its rows. */
 	@media (min-width: 1100px) {

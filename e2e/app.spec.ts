@@ -95,14 +95,14 @@ test('one account system, roles per environment, artifacts, storage', async ({ b
 	await alice.locator('.grid .card', { hasText: 'plan.txt' }).click();
 	await expect(alice.locator('pre', { hasText: `hello from ${run}` })).toBeVisible();
 	await noSideways('artifact page');
-	// --- The back button sits at the bottom left, as tall as the nav pill and level with
+	// --- The back button sits right beside the nav pill, as tall as it and level with
 	// it, and never covers it, down to a 320 px screen (the back button at 320).
 	const back = alice.getByRole('button', { name: 'Back to Artifacts' });
 	for (const width of [390, 320]) {
 		await alice.setViewportSize({ width, height: 844 });
 		const b = (await back.boundingBox())!;
 		const pill = (await alice.getByRole('navigation', { name: 'Quick' }).boundingBox())!;
-		expect(b.x).toBeLessThanOrEqual(12);
+		expect(pill.x - (b.x + b.width)).toBeLessThanOrEqual(24);
 		expect(844 - (b.y + b.height)).toBeLessThanOrEqual(16);
 		expect(Math.abs(b.height - pill.height)).toBeLessThanOrEqual(1);
 		expect(Math.abs(b.y - pill.y)).toBeLessThanOrEqual(1);

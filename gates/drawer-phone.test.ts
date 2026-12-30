@@ -1,13 +1,11 @@
 // On a phone an open drawer hides the nav pill, keeps its close button in its corner and is a
 // little wider (Samuel, 2026-12-10, from a detail on an iPhone). On the shell's drawer layout
-// (max-width 1023px), while a drawer is open the bar's centre (the nav pill) is hidden; back hides
-// only where it would sit on the open drawer; the drawer takes 80-88% of a 390 px phone and
+// (max-width 1023px), while a drawer is open the nav pill and back are hidden; the drawer takes 80-88% of a 390 px phone and
 // still leaves the scrim to tap; and on that phone the close button, in the drawer's outer bottom
-// corner, touches no other button of the bar. Runs drawerCovers, the rule the bar hides by; reads the bar and the
+// corner, touches no other button of the bar. Reads the bar and the
 // tokens from the sources and computes the geometry from them.
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
-import { drawerCovers } from '../src/lib/shell/drawer-tab';
 
 const read = (f: string) => readFileSync(`src/${f}`, 'utf8');
 const brand = read('lib/brand/brand.css');
@@ -43,40 +41,19 @@ test('the drawer is a little wider: 80-88% of a 390 px phone, the scrim still ta
 	expect(PHONE - drawer).toBeGreaterThanOrEqual(pill);
 });
 
-test('while a drawer is open the nav pill is hidden, and only on the drawer layout', () => {
-	for (const hasLeft of [false, true]) {
-		expect(drawerCovers(null, hasLeft).center).toBe(false);
-		expect(drawerCovers('left', hasLeft).center).toBe(true);
-		expect(drawerCovers('right', hasLeft).center).toBe(true);
-	}
-	expect(bar).toContain('const covers = $derived(drawerCovers(shell.drawer, !!s.left));');
-	expect(bar).toContain('<div class="center" class:covered={covers.center}>');
+test('while a drawer is open the nav pill and back are hidden, and only on the drawer layout', () => {
+	expect(bar).toContain('const covered = $derived(shell.drawer !== null);');
+	expect(bar).toContain('<div class="center" class:covered>');
+	expect(bar).toMatch(/class="round control back"\s+class:covered/);
 	// Hidden in place (the toggles keep their places), and only on the drawer layout.
-	expect(narrow).toMatch(/\.covered,\s*\.back-covered > :not\(\.toggle\) \{\s*visibility: hidden;/);
+	expect(narrow).toMatch(/\.covered \{\s*visibility: hidden;/);
 	const wide = bar.slice(bar.indexOf('<style>'), bar.indexOf('@media (max-width: 1023px)'));
 	expect(wide).not.toContain('covered');
 });
 
-test('back hides only where it would sit on the open drawer', () => {
-	// Closed, nothing is covered.
-	expect(drawerCovers(null, true).back).toBe(false);
-	// On the left drawer, always.
-	expect(drawerCovers('left', false).back).toBe(true);
-	expect(drawerCovers('left', true).back).toBe(true);
-	// On the right drawer, alone at the edge it stays where it is ...
-	expect(drawerCovers('right', false).back).toBe(false);
-	// ... and second, after the left aside's button, it would sit on the drawer, so it hides.
-	expect(drawerCovers('right', true).back).toBe(true);
-	const second = [inset + pill + 0.5 * REM, inset + 2 * pill + 0.5 * REM];
-	expect(second[1]!).toBeGreaterThan(PHONE - drawer);
-	expect(bar).toContain('<div class="edge start" class:back-covered={covers.back}>');
-	// Back is the start edge's button that is not the aside's toggle.
-	expect(bar).toMatch(/class="round control" aria-label=\{BACK\[s\.back\.to\]\}/);
-});
-
 test("on a phone the close button sits in the drawer's outer corner and touches no other button", () => {
-	// The right drawer's button at the screen's right edge, inside the drawer; back at the
-	// left edge, on the scrim.
+	// The right drawer's button at the screen's right edge, inside the drawer, clear of the
+	// left edge.
 	const rightButton = [PHONE - inset - pill, PHONE - inset];
 	const back = [inset, inset + pill];
 	expect(rightButton[0]!).toBeGreaterThanOrEqual(PHONE - drawer);

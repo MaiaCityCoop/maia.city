@@ -43,6 +43,8 @@ export function duration(seconds: number) {
 	return `${Math.round(seconds / DAY)} d`;
 }
 
+/** "29,550". */
+export const count = (n: number) => n.toLocaleString('en-US');
 /** "12 min 20 s": an exact short time. */
 export const stopwatch = (seconds: number) =>
 	`${Math.floor(seconds / MINUTE)} min ${seconds % MINUTE} s`;
