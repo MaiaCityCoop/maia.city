@@ -100,8 +100,14 @@ const still = {
 	)
 };
 
-/** Another timeline where a shot would be, with all it holds: its shots, lines, sounds, clips. */
-const held = z.object({ id: z.string(), title: z.string().max(200).optional(), timeline: link });
+/** Another timeline where a shot would be, with all it holds: its shots, lines, sounds, clips. It
+ * stands there as long as it lasts, or for `seconds`: then its last shot is longer or shorter. */
+const held = z.object({
+	id: z.string(),
+	title: z.string().max(200).optional(),
+	timeline: link,
+	seconds: n.positive().max(600).optional()
+});
 const shot = z.object({
 	id: z.string(),
 	title: z.string(),
@@ -266,7 +272,7 @@ const KINDS = {
 /** Every line has a voice, and every shot something to see. */
 function checkFilm(film: z.infer<typeof KINDS.timeline>) {
 	const { world, cover, voices, lines } = film;
-	const shots = film.shots.filter((s) => 'seconds' in s);
+	const shots = film.shots.filter((s) => 'speed' in s);
 	const nowhere = [cover, cover?.beside].some((c) => c && !(c.eye && c.look && c.fov));
 	if (world && nowhere)
 		throw new OpError(400, 'bad_input: data.cover: eye, look and fov say where it is seen from');
