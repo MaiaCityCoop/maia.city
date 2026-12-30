@@ -116,13 +116,13 @@
 	});
 
 	type Next = { now: Shown; moved: Moved };
-	async function show(on: Stage, { now, moved }: Next, at: number) {
+	async function show(on: Stage, { now, moved }: Next, at: number, beat: number) {
 		const level = on.pace.level;
 		// Handed to the GPU before anything is awaited, in the display's own beat.
 		const did = await drawing.run(on, moved, now);
 		if (!did) return;
 		const { gpu, ...what } = did;
-		const ms = reporter?.picture({ now: at, second: now.second, level, ...what });
+		const ms = reporter?.picture({ now: at, second: now.second, level, beat, ...what });
 		if (ms) on.pace.tell('picture', ms);
 		const took = await gpu;
 		clock?.wait(me, false);
@@ -137,11 +137,13 @@
 		if (!on || !shown) return;
 		let asked = '';
 		let next: Next | null = null;
+		let [last, longest] = [Number.POSITIVE_INFINITY, 0];
 		let frame = requestAnimationFrame(function beat(at) {
 			frame = requestAnimationFrame(beat);
+			[last, longest] = [at, Math.max(longest, at - last)];
 			if (next && on.free) {
-				void show(on, next, at);
-				next = null;
+				void show(on, next, at, longest);
+				[next, longest] = [null, 0];
 			}
 			if (next || working.busy) return;
 			const now = moment();

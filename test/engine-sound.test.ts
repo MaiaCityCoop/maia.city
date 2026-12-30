@@ -3,7 +3,7 @@
 import { expect, test } from 'bun:test';
 import { useNetwork } from '../api/services/transport';
 import { head, mixed, numbers, RATE } from '../src/lib/engine/mix';
-import { loudness, Player, stepped } from '../src/lib/engine/sound';
+import { loudness, Player, reaches, stepped } from '../src/lib/engine/sound';
 import { useLocal } from './helpers/local';
 
 const { run, actors } = useLocal('engine-sound');
@@ -44,6 +44,13 @@ test('a film says what sounds in it, each in a lane, and a sound is named by its
 	await film('loud', hum);
 	await expect(film('loud-b', { ...hum, sound: 'beep.mp3' })).rejects.toThrow('sounds.0.sound');
 	await expect(film('loud-c', { ...hum, lane: 'smell' })).rejects.toThrow('sounds.0.lane');
+});
+
+test('all of the sound is ready before a film begins, unless its sounds are slow to arrive', () => {
+	expect(reaches(170, 300)).toEqual([170]);
+	expect(reaches(170, 5_000)).toEqual([10, 45, 170]);
+	expect(reaches(30, 5_000)).toEqual([10, 30]);
+	expect(reaches(8, 5_000)).toEqual([8]);
 });
 
 test('a sound is louder and quieter as it says', () => {

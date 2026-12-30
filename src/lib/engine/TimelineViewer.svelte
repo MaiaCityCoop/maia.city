@@ -8,7 +8,7 @@
 	import { Cuts } from './cuts.svelte';
 	import EngineView from './EngineView.svelte';
 	import type { FilmData } from './film';
-	import { hand } from './hand';
+	import { hand, space } from './hand';
 	import Lanes from './Lanes.svelte';
 	import Save from './Save.svelte';
 	import { Saving } from './saving.svelte';
@@ -29,6 +29,7 @@
 	const whole = new Whole(clock);
 	const saving = new Saving(clock);
 	const moves = hand(clock);
+	const keys = space(clock);
 	const filmOf = (m: Manifest) => dataOf<FilmData>(m.docs[m.root]);
 	const cuts = new Cuts();
 	$effect(() => () => cuts.close());
@@ -62,6 +63,8 @@
 		await Promise.all([cuts.take(m), stage.show(m, world)]);
 	};
 </script>
+
+<svelte:window onkeydown={keys.onkeydown} onpointerdown={keys.onpointerdown} />
 
 <EngineView kind="timeline" heading="Films" {viewed} {whole}>
 	{#snippet picture(manifest, tag)}

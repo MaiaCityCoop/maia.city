@@ -288,3 +288,21 @@ test('what stands round everything says so, so that it throws no shadow', () => 
 	expect(standing(3, 4, [1, 2, 5])).toEqual([3, 4, 1, 2, 5, 0, 0, 0, 1, 1, 0, 0]);
 	expect(standing(3, 4, [1, 2, 5], true).at(-1)).toBe(1);
 });
+
+test('a late picture says whether the browser itself came late', () => {
+	const recorder = new Recorder();
+	const work = { places: 1, triangles: 1 };
+	const one = (now: number, beat: number) =>
+		recorder.picture({ now, second: now / 1000, programs: {}, work, beat });
+	one(0, 0);
+	one(17, 17);
+	one(117, 100);
+	one(217, 17);
+	const about = { docs: {}, size: [1, 1] as [number, number] };
+	const device = { kind: 'iphone', browser: '', gpu: '', screen: '' };
+	const { worst } = recorder.take({ ...about, device });
+	expect(worst.slice(0, 2)).toEqual([
+		{ second: 0.12, ms: 100, beat: 100 },
+		{ second: 0.22, ms: 100, beat: 17 }
+	]);
+});
