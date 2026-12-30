@@ -16,7 +16,7 @@ export const inClip = ({ at, skip }: VideoClip, second: number) => skip + second
 
 /** A browser takes a while to start a video, and one that speaks must be on time from its first
  * picture on: it starts so many seconds before it is seen, if it has a beginning that is left out. */
-const AHEAD = 0.5;
+const AHEAD = 1;
 export const ahead = ({ skip }: VideoClip) => Math.min(skip, AHEAD);
 /** Whether its video runs at a second of the film, seen or about to be. */
 export const turnOf = (clip: VideoClip, second: number) =>
@@ -42,6 +42,8 @@ const FAR = 1;
 const SLIP = 0.06;
 const THERE = 0.015;
 const LATE = 0.25;
+/** Not seen yet it may run as fast as it likes: it is on time when it comes into view. */
+const UNSEEN = { behind: 2, before: 0.5 };
 /** Standing, it shows just the film's picture. */
 const STILL = 0.005;
 /** Before the end of a video there is still a picture. */
@@ -53,7 +55,7 @@ type Video = Pick<
 >;
 
 /** Has a video show its second `to`, running or not. */
-export function follow(video: Video, to: number, moving: boolean) {
+export function follow(video: Video, to: number, moving: boolean, seen = true) {
 	const end = Number.isFinite(video.duration) ? video.duration - LAST : to;
 	const goal = Math.min(Math.max(to, 0), end);
 	const off = goal - video.currentTime;
@@ -67,9 +69,12 @@ export function follow(video: Video, to: number, moving: boolean) {
 	if (video.paused) void video.play().catch(() => undefined);
 	if (video.seeking) return;
 	if (Math.abs(off) > FAR) video.currentTime = goal;
-	const rate = Math.abs(off) > FAR ? 1 : speed(off, video.playbackRate);
+	const rate = Math.abs(off) > FAR ? 1 : (seen ? speed : unseen)(off, video.playbackRate);
 	if (video.playbackRate !== rate) video.playbackRate = rate;
 }
+
+const unseen = (off: number) =>
+	Math.abs(off) <= THERE ? 1 : off > 0 ? UNSEEN.behind : UNSEEN.before;
 
 /** How fast a video runs that is `off` seconds behind (or before) where it belongs. */
 function speed(off: number, now: number) {

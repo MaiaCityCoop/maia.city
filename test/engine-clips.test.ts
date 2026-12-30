@@ -3,11 +3,13 @@
 import { expect, test } from 'bun:test';
 import { blobHash } from '../api/ops/blob-store';
 import { useNetwork } from '../api/services/transport';
+import { ClipWatch } from '../src/lib/engine/clip-watch';
 import { ahead, clipAt, follow, inClip, mayBeOld, shareOf, turnOf } from '../src/lib/engine/clips';
 import { cutBy } from '../src/lib/engine/cut';
 import { useLocal } from './helpers/local';
 
 const { run, actors, ctx } = useLocal('engine-clips');
+const how = 'Made up for this test';
 const HASH = 'b'.repeat(64);
 const clip = { id: 'maia', video: HASH, at: 10, seconds: 4, skip: 1, in: 0, out: 0 };
 
@@ -16,20 +18,23 @@ test('a video is taken from where it was made and kept as ours, and nothing else
 		new Response('film', { headers: { 'content-type': is } });
 	try {
 		useNetwork(type('video/mp4'));
-		const kept = await run('engine.video_add', { url: 'https://v3b.fal.media/files/b/a.mp4' });
+		const kept = await run('engine.video_add', { url: 'https://v3b.fal.media/files/b/a.mp4', how });
 		expect(kept).toEqual({ video: expect.stringMatching(/^[0-9a-f]{64}$/), size: 4 });
-		const elsewhere = run('engine.video_add', { url: 'https://example.org/a.mp4' });
+		const elsewhere = run('engine.video_add', { url: 'https://example.org/a.mp4', how });
 		await expect(elsewhere).rejects.toThrow('fal.media');
-		const guest = run('engine.video_add', { url: 'https://v3.fal.media/a' }, actors.traveler);
+		const guest = run('engine.video_add', { url: 'https://v3.fal.media/a', how }, actors.traveler);
 		await expect(guest).rejects.toThrow('forbidden');
 		useNetwork(type('image/webp'));
-		const face = await run('engine.picture_add', { url: 'https://v3b.fal.media/files/b/a.webp' });
+		const face = await run('engine.picture_add', {
+			url: 'https://v3b.fal.media/files/b/a.webp',
+			how
+		});
 		expect(face).toEqual({ picture: expect.stringMatching(/^[0-9a-f]{64}$/), size: 4 });
-		const drawing = { url: 'https://v3b.fal.media/files/b/a.svg' };
+		const drawing = { url: 'https://v3b.fal.media/files/b/a.svg', how };
 		useNetwork(type('image/svg+xml'));
 		await expect(run('engine.picture_add', drawing)).rejects.toThrow('image/svg+xml is no picture');
 		useNetwork(type('audio/mpeg'));
-		const sound = run('engine.video_add', { url: 'https://v3.fal.media/files/a/beep.mp3' });
+		const sound = run('engine.video_add', { url: 'https://v3.fal.media/files/a/beep.mp3', how });
 		await expect(sound).rejects.toThrow('audio/mpeg is no video');
 	} finally {
 		useNetwork(null);
@@ -54,7 +59,7 @@ function pieces(file: Uint8Array, asked: string[]) {
 test('a large video comes and is kept in pieces, and is read from any place in it', async () => {
 	const file = new Uint8Array(20 * 1024 * 1024 + 5).map((_, i) => (i * 31) ^ (i >> 9));
 	const asked: string[] = [];
-	const add = () => run('engine.video_add', { url: 'https://v3b.fal.media/files/b/long.mp4' });
+	const add = () => run('engine.video_add', { url: 'https://v3b.fal.media/files/b/long.mp4', how });
 	try {
 		useNetwork(pieces(file, asked));
 		const kept = await add();
@@ -92,7 +97,7 @@ test('a video that changes while it is taken is not kept', async () => {
 			return pieces(file, asked)(url, init);
 		});
 		const hash = blobHash(file);
-		const add = run('engine.video_add', { url: 'https://v3b.fal.media/files/b/odd.mp4' });
+		const add = run('engine.video_add', { url: 'https://v3b.fal.media/files/b/odd.mp4', how });
 		await expect(add).rejects.toThrow('changed');
 		await expect(run('blob.url', { hash })).rejects.toThrow('not_found');
 		expect(await ctx.files.get(`blobs/${hash}`)).toBeNull();
@@ -220,10 +225,11 @@ test('what a picture still waits for is said large, over all of it', async () =>
 
 test('a video runs already when it comes into view, as far as it has something before that', () => {
 	const clip = { id: 'a', video: 'x', at: 10, seconds: 4, skip: 0.8, in: 0, out: 0 };
-	expect(ahead(clip)).toBe(0.5);
+	expect(ahead(clip)).toBe(0.8);
+	expect(ahead({ ...clip, skip: 3 })).toBe(1);
 	expect(ahead({ ...clip, skip: 0.2 })).toBe(0.2);
 	expect(ahead({ ...clip, skip: 0 })).toBe(0);
-	expect([9.4, 9.6, 10, 13.9, 14].map((s) => turnOf(clip, s))).toEqual([
+	expect([9.1, 9.3, 10, 13.9, 14].map((s) => turnOf(clip, s))).toEqual([
 		false,
 		true,
 		true,
@@ -233,4 +239,34 @@ test('a video runs already when it comes into view, as far as it has something b
 	// It goes on without a jump from before its turn into it.
 	expect(inClip(clip, 9.5)).toBeCloseTo(0.3);
 	expect(clipAt([clip], 9.6)).toBeUndefined();
+});
+
+test('before anybody sees it, it catches up fast, so that it is on time and even once it is seen', () => {
+	const v = video(1, false);
+	follow(v, 1.3, true, false);
+	expect(v.playbackRate).toBe(2);
+	v.currentTime = 1.5;
+	follow(v, 1.505, true, false);
+	expect(v.playbackRate).toBe(1);
+	// Seen, the same slip is made up for so slowly that nobody notices.
+	v.currentTime = 1.4;
+	follow(v, 1.5, true, true);
+	expect(v.playbackRate).toBeCloseTo(1.05);
+});
+
+test('a run tells how evenly its clips were seen', () => {
+	const watch = new ClipWatch();
+	expect(watch.went()).toBeUndefined();
+	const v = video(0, false);
+	// What comes before it is seen does not count, nor the time between two clips.
+	watch.picture(0, false);
+	for (const now of [1000, 1042, 1083, 1250]) watch.picture(now, true);
+	watch.picture(1300, false);
+	watch.picture(9000, true);
+	watch.kept(v, true);
+	watch.kept({ ...v, playbackRate: 1.05 }, true);
+	watch.kept({ ...v, playbackRate: 2 }, false);
+	for (const seeking of [true, true, false, true]) watch.kept({ ...v, seeking }, true);
+	const gap = { p50: 42, p95: 167, p99: 167, max: 167 };
+	expect(watch.went()).toEqual({ pictures: 5, gap, sent: 2, sped: 0.17 });
 });

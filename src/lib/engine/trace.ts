@@ -13,7 +13,7 @@ export type Picture = {
 	beat?: number;
 };
 /** What the page knows and the clock does not. */
-export type About = Pick<Trace, 'docs' | 'device' | 'size' | 'sound'>;
+export type About = Pick<Trace, 'docs' | 'device' | 'size' | 'sound' | 'clips'>;
 
 /** A picture that took longer than this is late for 60 a second; a display's own beat is not exact. */
 const LATE_MS = 20;

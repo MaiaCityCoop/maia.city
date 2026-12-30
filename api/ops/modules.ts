@@ -21,5 +21,6 @@ export { mailOps } from './mail';
 export { mailFlowOps } from './mail-flows';
 export { memberOps } from './members';
 export { onboardingOps } from './onboarding';
+export { recipeOps } from './recipes';
 export { storageOps } from './storage';
 export { webhookOps } from './webhooks';

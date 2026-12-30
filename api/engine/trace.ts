@@ -44,6 +44,14 @@ export const TRACE = z.object({
 			jumps: z.number().int().min(0).max(1_000_000).optional()
 		})
 		.optional(),
+	clips: z
+		.object({
+			pictures: z.number().int().min(0).max(1_000_000),
+			gap: spread.nullable(),
+			sent: z.number().int().min(0).max(1_000_000),
+			sped: share
+		})
+		.optional(),
 	worst: z.array(z.object({ second: z.number(), ms, beat: ms.optional() })).max(5)
 }) satisfies z.ZodType<Trace>;
 
@@ -61,6 +69,7 @@ export function numbersOf(t: Trace): Record<string, number> {
 		run_triangles: t.work.triangles,
 		run_level: t.level ?? -1,
 		run_sound: t.sound?.peak ?? -1,
+		run_clip_max: t.clips?.gap?.max ?? -1,
 		run_error: Number(t.ended === 'error'),
 		run_killed: Number(t.ended === 'killed'),
 		run_programs: Object.values(t.programs).reduce((n, p) => n + p.p95, 0)

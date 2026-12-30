@@ -19,6 +19,7 @@ import {
 	versionAt
 } from './engine-store';
 import { replaced, textsOf } from './engine-texts';
+import { withRecipes } from './recipes';
 import { tx } from './tx';
 
 const id = z.string().regex(/^[a-z][a-z0-9-]{1,62}$/, 'an id: a-z, 0-9 and -');
@@ -99,6 +100,7 @@ export const engineOps = [
 				const doc = await docOf(q, input.id);
 				const made = v.edit(doc.graph, null, input.message, input as v.Edit);
 				if (!made) throw new OpError(400, 'bad_input: a document starts with something in it');
+				await withRecipes(q, v.contentAt(doc.graph, made.version).data);
 				return { id: input.id, version: await publish(ctx, q, doc, MAIN, made) };
 			})
 	}),
@@ -128,6 +130,8 @@ export const engineOps = [
 				const edit = { ...input, files: { ...small, ...input.files } } as v.Edit;
 				const made = v.edit(doc.graph, on, input.message, edit);
 				if (!made) return { version: head, conflicts: [], changed: false };
+				const [now, before] = [made.version, on].map((x) => v.contentAt(doc.graph, x).data);
+				await withRecipes(q, now, before);
 				if (on === head || v.holds(doc.graph, on, head))
 					return {
 						version: await publish(ctx, q, doc, input.branch, made),

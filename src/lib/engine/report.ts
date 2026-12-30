@@ -41,11 +41,11 @@ export class Reporter {
 	#about: About;
 	#second = 0;
 
-	/** `sound`: how it goes with it by now, if the view has any. */
+	/** `went`: how it goes with sound and clips by now, if the view has any. */
 	constructor(
 		manifest: Manifest,
 		size: () => [number, number],
-		private sound: () => Trace['sound'] = () => undefined
+		private went: () => Pick<About, 'sound' | 'clips'> = () => ({})
 	) {
 		if (!asked) killedBefore();
 		asked = true;
@@ -76,7 +76,9 @@ export class Reporter {
 		// The mark follows once a second: where it was when the browser closed it.
 		if (Math.floor(picture.second) !== Math.floor(this.#second)) {
 			this.#second = picture.second;
-			this.#about.sound = this.sound() ?? this.#about.sound;
+			const { sound, clips } = this.went();
+			this.#about.sound = sound ?? this.#about.sound;
+			this.#about.clips = clips ?? this.#about.clips;
 			this.mark();
 		}
 		if (this.#recorder.seconds >= EVERY_SECONDS) this.#send();

@@ -5,13 +5,29 @@ import { config } from './config';
 import { credential, egress } from './services';
 
 export type Price = { usd: number | null; confidence: string };
-const ASKED = z.object({ status_url: z.url(), response_url: z.url() });
+const ASKED = z.object({
+	request_id: z.string(),
+	status_url: z.url(),
+	response_url: z.url()
+});
 export type Asked = z.output<typeof ASKED>;
 const ESTIMATE = z.object({
 	status: z.string(),
 	confidence: z.string().optional(),
 	cost_total: z.string().nullish()
 });
+const PAST = z.object({
+	request_id: z.string(),
+	endpoint_id: z.string(),
+	sent_at: z.string(),
+	ended_at: z.string().nullish(),
+	status_code: z.number().nullish(),
+	json_input: z.record(z.string(), z.unknown()).nullish(),
+	json_output: z.unknown()
+});
+/** A request as fal remembers it. */
+export type Past = z.output<typeof PAST>;
+const HISTORY = z.object({ items: z.array(PAST), next_cursor: z.string().nullish() });
 const MODELS = z.object({ models: z.array(z.record(z.string(), z.unknown())) });
 const REFUSAL = z.object({ detail: z.unknown().optional(), error: z.unknown().optional() });
 /** Fal answered, and said no: it did nothing and costs nothing. */
@@ -62,7 +78,9 @@ function client(key: string) {
 			throw res.status < 500 ? new Refused(why) : new Error(why);
 		},
 		/** What came out, or null while it is still being made. */
-		async result(asked: Asked): Promise<{ ok: boolean; output: unknown } | null> {
+		async result(
+			asked: Pick<Asked, 'status_url' | 'response_url'>
+		): Promise<{ ok: boolean; output: unknown } | null> {
 			const status = await get(asked.status_url);
 			if (!status.ok) throw new Error(`fal ${status.status}: ${await said(status)}`);
 			if (z.object({ status: z.string() }).parse(await status.json()).status !== 'COMPLETED')
@@ -74,6 +92,13 @@ function client(key: string) {
 			return res.ok
 				? { ok: true, output: await res.json() }
 				: { ok: false, output: { error: `${res.status}: ${await said(res)}` } };
+		},
+		/** Requests fal remembers, newest first, with all that went in and came out. */
+		async history(query: Record<string, string>) {
+			const asked = new URLSearchParams({ ...query, expand: 'payloads' });
+			const res = await get(`${config.fal.apiUrl}/models/requests/by-endpoint?${asked}`);
+			if (!res.ok) throw new Refused(`fal ${res.status}: ${await said(res)}`);
+			return HISTORY.parse(await res.json());
 		},
 		async models(query: Record<string, string>) {
 			const res = await get(`${config.fal.apiUrl}/models?${new URLSearchParams(query)}`);
