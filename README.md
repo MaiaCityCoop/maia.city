@@ -117,6 +117,11 @@ viewer only show them.
   finds one, `fal.quote` says what an exact request costs, `fal.make` runs it for at most the agreed
   price, `fal.result` keeps what came out in our storage. All runs together stay under the limit in
   `api/config.ts` (`fal`). The key is the repository secret `FAL_API_KEY`, handed to `next` only.
+- How each sound, picture and video was made stays with it, by its hash (`recipe`): the run of fal with
+  its whole input (prompt, instructions, voice, the files that went in), or, for what was cut or mixed,
+  words and the files it was made from. `engine.recipes` answers it for a film or a file, and nothing
+  new comes into a film without one. fal forgets after 90 days: `fal.ingest` writes down what it
+  still knows of requests that did not come through `fal.make`.
 - A film can be saved as a video file in the page (`src/lib/engine/saving.svelte.ts`): the same kernel
   draws it on a canvas of its own in 4K, 60 pictures a second, every pass of the look, and each
   picture is waited for. The browser's encoders record it and `mp4.ts` writes the file.

@@ -25,11 +25,13 @@ const complete = (usd: string, confidence = 'exact') => ({
 beforeEach(async () => {
 	process.env.FAL_KEY = KEY;
 	price = complete('0.25');
+	let n = 0;
 	submit = () =>
-		Response.json({ request_id: 'r1', status_url: `${queue}/status`, response_url: queue });
+		Response.json({ request_id: `r${++n}`, status_url: `${queue}/status`, response_url: queue });
 	state = 'COMPLETED';
 	output = Response.json({ audio: { url: 'https://v3b.fal.media/files/a/hello.mp3' } });
 	calls = [];
+	await sql('DELETE FROM recipe');
 	await sql('DELETE FROM fal_run');
 	useNetwork(async (url, init) => {
 		const auth = new Headers(init.headers).get('authorization');

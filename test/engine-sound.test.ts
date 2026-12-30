@@ -7,6 +7,7 @@ import { loudness, Player, reaches, stepped } from '../src/lib/engine/sound';
 import { useLocal } from './helpers/local';
 
 const { run, actors } = useLocal('engine-sound');
+const how = 'Made up for this test';
 const HASH = 'a'.repeat(64);
 const shot = {
 	...{ id: 'a', title: 'a', seconds: 5, from: 0 },
@@ -20,15 +21,15 @@ test('a sound is fetched from where it was made and kept as ours, and nothing el
 		new Response('beep', { headers: { 'content-type': is } });
 	try {
 		useNetwork(type('audio/mpeg'));
-		const kept = await run('engine.sound', { url: 'https://v3.fal.media/files/a/beep.mp3' });
+		const kept = await run('engine.sound', { url: 'https://v3.fal.media/files/a/beep.mp3', how });
 		expect(kept).toEqual({ sound: expect.stringMatching(/^[0-9a-f]{64}$/), size: 4 });
 		expect((await run('blob.url', { hash: kept.sound })).url).toBeString();
-		const elsewhere = run('engine.sound', { url: 'https://example.org/beep.mp3' });
+		const elsewhere = run('engine.sound', { url: 'https://example.org/beep.mp3', how });
 		await expect(elsewhere).rejects.toThrow('fal.media');
 		useNetwork(type('text/html'));
-		const page = run('engine.sound', { url: 'https://v3.fal.media/files/a/page' });
+		const page = run('engine.sound', { url: 'https://v3.fal.media/files/a/page', how });
 		await expect(page).rejects.toThrow('text/html is no sound');
-		const guest = run('engine.sound', { url: 'https://v3.fal.media/a' }, actors.traveler);
+		const guest = run('engine.sound', { url: 'https://v3.fal.media/a', how }, actors.traveler);
 		await expect(guest).rejects.toThrow('forbidden');
 	} finally {
 		useNetwork(null);
