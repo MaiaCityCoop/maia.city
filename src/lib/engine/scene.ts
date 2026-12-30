@@ -17,6 +17,7 @@ export type ProgramData = {
 	parts: string[];
 	materials: string[];
 	passes?: { file: string; size: number; level: number }[];
+	apart?: string;
 };
 export type MaterialData = { shader: Link; params: Record<string, number> };
 export type AssetData = {

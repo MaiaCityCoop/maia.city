@@ -81,6 +81,8 @@ interface types {
 	///   27 transform a b c d e f
 	///   28 a layer: at this height over the picture lies all that comes until the next one
 	///   29 the film's clip of this moment, cut to fill x y w h
+	///   30 the same, soft: x y w h and how far around each spot it is blurred. Once for each picture
+	///      it costs next to nothing; many copies laid over each other do not
 	record drawing {
 		strokes: list<f32>,
 		/// Each one line; a stroke names it by where it stands here, from 0.

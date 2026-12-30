@@ -10,12 +10,12 @@ use crate::world::{in_near, sight, world, Light, Sight, World};
 use glam::Vec3;
 use std::collections::HashMap;
 
-/** The floor: a square this many metres from the middle to its edge. */
 struct Material {
     /** As it was given, to be made again under another look. */
     given: (String, Vec<String>),
-    text: String,
-    drawn: Drawn,
+    /** In each of the look's lights. */
+    texts: Vec<String>,
+    drawn: Vec<Drawn>,
     params: wgpu::Buffer,
     group: wgpu::BindGroup,
 }
@@ -34,9 +34,7 @@ pub struct Gpu {
     groups: [wgpu::BindGroup; 2],
     bare: wgpu::BindGroupLayout,
     layouts: [wgpu::BindGroupLayout; 2],
-    above: wgpu::RenderPipeline,
-    /** All that the sun sees, and the piece of it that the camera is close to. */
-    shades: [wgpu::RenderPipeline; 2],
+    own: Own,
     look: Look,
     clock: Clock,
     copies: Copies,
@@ -114,11 +112,9 @@ impl Gpu {
         let noise = noise_table(&device, &queue);
         let read = [&bare, &layouts[0]];
         let groups = groups(&device, read, &world, &shade, &sampler, &look.numbers, &noise);
-        let own = shader::own(&look.light).expect("the kernel's own light");
-        let [above, all, near] = own_passes(&device, &own, &bare, &layouts[0]);
+        let own = Own::new(&device, &look.lights, &bare, &layouts[0]).expect("the kernel's own light");
         Gpu {
-            above,
-            shades: [all, near],
+            own,
             many: KEPT.map(|format| picture(&device, size, format, SAMPLES)),
             depth: picture(&device, size, DEPTH, SAMPLES),
             seen,
@@ -160,11 +156,11 @@ impl Gpu {
         if names.len() != values.len() || !values.iter().all(|v| v.is_finite()) {
             return Err("every setting needs one number".into());
         }
-        let text = shader::whole(wgsl, names, &self.look.light)?;
+        let texts = shader::in_all(wgsl, names, &self.look.lights)?;
         // The last one is Params' own none_; a uniform's size is a multiple of 16 bytes.
         let mut numbers = values.to_vec();
         numbers.resize((values.len() / 4 + 1) * 4, 0.0);
-        if let Some(known) = self.materials.get(&id).filter(|m| m.text == text) {
+        if let Some(known) = self.materials.get(&id).filter(|m| m.texts == texts) {
             self.queue
                 .write_buffer(&known.params, 0, bytemuck::cast_slice(&numbers));
             return Ok(());
@@ -178,12 +174,12 @@ impl Gpu {
                 resource: params.as_entire_binding(),
             }],
         });
-        let drawn = self.surface(&text);
+        let drawn = self.surface(&texts);
         self.materials.insert(
             id,
             Material {
                 given: (wgsl.to_string(), names.to_vec()),
-                text,
+                texts,
                 drawn,
                 params,
                 group,
@@ -200,18 +196,17 @@ impl Gpu {
             self.look.write(&self.queue);
             return Ok(());
         };
-        let own = shader::own(&next.light)?;
+        let own = Own::new(&self.device, &next.lights, &self.bare, &self.layouts[0])?;
         let all = self.materials.iter().map(|(id, m)| {
-            let text = shader::whole(&m.given.0, &m.given.1, &next.light)?;
-            Ok((*id, text))
+            let texts = shader::in_all(&m.given.0, &m.given.1, &next.lights)?;
+            Ok((*id, texts))
         });
-        let texts = all.collect::<Result<Vec<_>, String>>()?;
-        let [above, all, near] = own_passes(&self.device, &own, &self.bare, &self.layouts[0]);
-        (self.above, self.shades) = (above, [all, near]);
-        for (id, text) in texts {
-            let made = self.surface(&text);
+        let all = all.collect::<Result<Vec<_>, String>>()?;
+        self.own = own;
+        for (id, texts) in all {
+            let made = self.surface(&texts);
             if let Some(m) = self.materials.get_mut(&id) {
-                (m.text, m.drawn) = (text, made);
+                (m.texts, m.drawn) = (texts, made);
             }
         }
         self.look = next;
@@ -225,11 +220,13 @@ impl Gpu {
 
     /** How a surface is drawn. Many materials differ in their numbers only: they share it, for a GPU
      * works on each new one for a good part of a second. */
-    fn surface(&self, text: &str) -> Drawn {
-        if let Some(same) = self.materials.values().find(|m| m.text == text) {
+    fn surface(&self, texts: &[String]) -> Vec<Drawn> {
+        if let Some(same) = self.materials.values().find(|m| m.texts == texts) {
             return same.drawn.clone();
         }
-        Drawn::new(&self.device, &[Some(&self.layouts[0]), Some(&self.layouts[1])], text)
+        let groups = [Some(&self.layouts[0]), Some(&self.layouts[1])];
+        let made = texts.iter().map(|text| Drawn::new(&self.device, &groups, text));
+        made.collect()
     }
 
     fn resize(&mut self, size: [u32; 2]) {
@@ -312,6 +309,7 @@ impl Gpu {
         pass.set_bind_group(0, &self.groups[0], &[]);
         pass.set_vertex_buffer(1, copies.slice(..));
         for (n, pipeline) in self
+            .own
             .shades
             .iter()
             .enumerate()
@@ -339,7 +337,7 @@ impl Gpu {
     /** Puts a material on for this turn, if it has anything to do in it. */
     fn wear(&self, pass: &mut wgpu::RenderPass, id: u32, turn: Turn) -> Option<&wgpu::BindGroup> {
         let m = self.materials.get(&id)?;
-        pass.set_pipeline(m.drawn.at(turn)?);
+        pass.set_pipeline(m.drawn[self.look.which()].at(turn)?);
         Some(&m.group)
     }
 
@@ -390,7 +388,7 @@ impl Gpu {
                 put(&mut pass, &self.floor, self.floor.front, places.len()..places.len() + 1);
             }
         }
-        pass.set_pipeline(&self.above);
+        pass.set_pipeline(&self.own.skies[self.look.which()]);
         pass.draw(0..3, 0..1);
     }
 }

@@ -98,6 +98,8 @@ viewer only show them.
   the scene and for earlier passes (`engine/kernel/src/wgsl/light.wgsl` and `at.wgsl` say what
   there is). The kernel takes no shader that names a texture or another shader's variables, or that
   has a loop without an end. A device that is too slow leaves out the passes of the highest `level`.
+  One setting may stand `apart` (such as `day`): where it is 0 or 1 the kernel uses shaders of their
+  own, without all that the other end needs.
 - A part of a world that stands round everything, as a hall does, is marked `around`: it throws no
   shadow, so the sun's picture stays as sharp as the things in the middle need it.
 - The words over a film (subtitles, titles, credits) come from programs of type `say`: they read the

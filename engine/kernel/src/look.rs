@@ -1,6 +1,7 @@
 //! A look: the light that every surface is seen in, and the passes that make the picture of it. Both
 //! are a program's text (shader.rs checks it); without one the kernel has a plain look of its own.
-use crate::shader::{self, Light, MOST};
+use crate::lit::{self, Light};
+use crate::shader::{self, MOST};
 use crate::time::Clock;
 use crate::tools::{buffer, entry, layout, picture, pipeline, Pass, Turn, IS_UNIFORM, UNIFORM};
 
@@ -18,6 +19,8 @@ pub struct Given {
     pub passes: Vec<String>,
     pub scales: Vec<f32>,
     pub levels: Vec<u32>,
+    /** The setting for whose 0 and 1 there are shaders of their own (lit.rs); empty: none. */
+    pub apart: String,
 }
 impl Given {
     fn plain() -> Given {
@@ -28,6 +31,7 @@ impl Given {
             passes: vec![PLAIN[1].into()],
             scales: vec![1.0],
             levels: vec![0],
+            apart: String::new(),
         }
     }
     fn check(&self) -> Result<(), String> {
@@ -57,7 +61,8 @@ impl Given {
 }
 
 pub struct Look {
-    pub light: Light,
+    /** In general, and with what stands apart settled at 0 and at 1. */
+    pub lights: Vec<Light>,
     /** Its settings, for the light and for every pass. */
     pub numbers: wgpu::Buffer,
     given: Given,
@@ -88,7 +93,7 @@ impl Look {
         let given = Given::plain();
         let numbers = buffer(device, bytemuck::cast_slice(&given.numbers()), IS_UNIFORM);
         let mut look = Look {
-            light: shader::light(&given.light, &[]).expect("the kernel's own light"),
+            lights: lit::lights(&given.light, &[], "").expect("the kernel's own light"),
             numbers,
             pipelines: Vec::new(),
             format,
@@ -105,7 +110,7 @@ impl Look {
             given,
         };
         look.pipelines = look
-            .passes(device, &look.given, &look.light)
+            .passes(device, &look.given, &look.lights[0])
             .expect("the kernel's own finish");
         look.resize(device, [1, 1], world, seen);
         look
@@ -154,10 +159,10 @@ impl Look {
             self.given = given;
             return Ok(None);
         }
-        let light = shader::light(&given.light, &given.names)?;
-        let pipelines = self.passes(device, &given, &light)?;
+        let lights = lit::lights(&given.light, &given.names, &given.apart)?;
+        let pipelines = self.passes(device, &given, &lights[0])?;
         let mut next = Look {
-            light,
+            lights,
             numbers: self.numbers.clone(),
             given,
             pipelines,
@@ -176,6 +181,16 @@ impl Look {
     /** Its settings, to the light and every pass. */
     pub fn write(&self, queue: &wgpu::Queue) {
         queue.write_buffer(&self.numbers, 0, bytemuck::cast_slice(&self.given.numbers()));
+    }
+
+    /** Which of the lights shows the settings as they are now. */
+    pub fn which(&self) -> usize {
+        let apart = self.given.names.iter().position(|n| *n == self.given.apart);
+        match apart.map(|n| self.given.values[n]) {
+            Some(0.0) => 1,
+            Some(1.0) => 2,
+            _ => 0,
+        }
     }
 
     /** Other numbers for the settings it has. */

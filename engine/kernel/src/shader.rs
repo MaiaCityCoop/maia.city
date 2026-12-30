@@ -5,13 +5,12 @@
 use naga::valid::{Capabilities, ValidationFlags, Validator};
 use naga::{Block, Expression, Function, Handle, LocalVariable, Module, Statement};
 
-const SURFACE: &str = include_str!("wgsl/surface.wgsl");
+pub const SURFACE: &str = include_str!("wgsl/surface.wgsl");
 /** noise(): worked out, where a text is read on its own and in a pass, and from a table in the world. */
-const NOISE: &str = include_str!("wgsl/noise.wgsl");
-const TABLE: &str = include_str!("wgsl/table.wgsl");
-const LIGHT: &str = include_str!("wgsl/light.wgsl");
-const WORLD: &str = include_str!("wgsl/world.wgsl");
-const LIT: &str = include_str!("wgsl/lit.wgsl");
+pub const NOISE: &str = include_str!("wgsl/noise.wgsl");
+pub const TABLE: &str = include_str!("wgsl/table.wgsl");
+use crate::lit::{Light, WORLD};
+
 const SHADED: &str = include_str!("wgsl/shaded.wgsl");
 const AT: &str = include_str!("wgsl/at.wgsl");
 const PASS: &str = include_str!("wgsl/pass.wgsl");
@@ -37,7 +36,7 @@ pub const MOST: usize = 64;
 const ROUNDS: u64 = 64;
 const STEPS: u64 = 20_000;
 
-fn numbers(kind: &str, names: &[String]) -> Result<String, String> {
+pub fn numbers(kind: &str, names: &[String]) -> Result<String, String> {
     let plain = |n: &String| {
         n.starts_with(|c: char| c.is_ascii_lowercase())
             && n.chars()
@@ -56,7 +55,7 @@ fn parse(text: &str) -> Result<Module, String> {
 }
 
 /** The text's words and signs, without comments and spaces. */
-fn tokens(text: &str) -> Vec<&str> {
+pub fn tokens(text: &str) -> Vec<&str> {
     let bytes = text.as_bytes();
     let word = |c: u8| c.is_ascii_alphanumeric() || c == b'_' || c >= 128;
     let (mut all, mut i) = (Vec::new(), 0);
@@ -164,7 +163,7 @@ fn steps(block: &Block, known: &[u64], rounds: u64) -> u64 {
 }
 
 /** A text read with only `told` around it: functions and nothing else, among them `wants`. */
-fn alone(told: &str, text: &str, wants: &[&str]) -> Result<Module, String> {
+pub fn alone(told: &str, text: &str, wants: &[&str]) -> Result<Module, String> {
     if text.len() > LONGEST {
         return Err(format!("a shader has at most {LONGEST} letters"));
     }
@@ -195,7 +194,7 @@ fn alone(told: &str, text: &str, wants: &[&str]) -> Result<Module, String> {
 }
 
 /** The text with its own names changed, so that they never meet another text's. */
-fn own_names(text: &str, module: &Module, told: &str, keep: &[&str]) -> String {
+pub fn own_names(text: &str, module: &Module, told: &str, keep: &[&str]) -> String {
     let theirs = tokens(told);
     let functions = module.functions.iter().filter_map(|(_, f)| f.name.as_deref());
     let constants = module.constants.iter().filter_map(|(_, c)| c.name.as_deref());
@@ -219,46 +218,29 @@ fn own_names(text: &str, module: &Module, told: &str, keep: &[&str]) -> String {
     out
 }
 
-fn checked(all: String) -> Result<String, String> {
+pub fn checked(all: String) -> Result<String, String> {
     Validator::new(ValidationFlags::all(), Capabilities::empty())
         .validate(&parse(&all)?)
         .map_err(|e| e.emit_to_string(&all))?;
     Ok(all)
 }
 
-/** Where a look says nothing, all of it takes the sun. */
-const SUNNY: &str = "fn takes_sun(s: Lit, k: Look) -> bool { return true; }";
-/** A look's light, checked, as it stands before every surface. */
-pub struct Light {
-    /** Before every surface, and before every pass, which may ask for the sky too. */
-    lit: String,
-    passes: String,
-}
-pub fn light(text: &str, names: &[String]) -> Result<Light, String> {
-    let told = format!("{SURFACE}{NOISE}{}{LIGHT}", numbers("Look", names)?);
-    let module = alone(&told, text, &["sky", "light"])?;
-    let own = own_names(text, &module, &told, &["sky", "light", "takes_sun"]);
-    let says = module
-        .functions
-        .iter()
-        .any(|(_, f)| f.name.as_deref() == Some("takes_sun"));
-    let sunny = if says { "" } else { SUNNY };
-    let look = numbers("Look", names)?;
-    let passes = format!("{look}{LIGHT}{own}\n{sunny}\n");
-    Ok(Light {
-        lit: format!("{passes}{WORLD}{LIT}"),
-        passes,
-    })
-}
-/** The kernel's own passes: what the sun sees, and the sky. */
-pub fn own(light: &Light) -> Result<String, String> {
-    checked(format!("{SURFACE}{TABLE}{}", light.lit))
-}
 /** The whole shader for one surface in this light, or what is wrong with it. */
 pub fn whole(surface: &str, names: &[String], light: &Light) -> Result<String, String> {
     let params = numbers("Params", names)?;
     alone(&format!("{SURFACE}{NOISE}{params}"), surface, &["surface"])?;
-    checked(format!("{SURFACE}{TABLE}{params}{surface}\n{}{SHADED}", light.lit))
+    checked(around(surface, &params, light))
+}
+fn around(surface: &str, params: &str, light: &Light) -> String {
+    format!("{SURFACE}{TABLE}{params}{surface}\n{}{SHADED}", light.lit)
+}
+/** The whole shader in each of these lights. They differ in settled numbers only (lit.rs), so what
+ * holds in the first holds in all: it is read once. */
+pub fn in_all(surface: &str, names: &[String], lights: &[Light]) -> Result<Vec<String>, String> {
+    let first = whole(surface, names, &lights[0])?;
+    let params = numbers("Params", names)?;
+    let more = lights[1..].iter().map(|light| around(surface, &params, light));
+    Ok(std::iter::once(first).chain(more).collect())
 }
 /** The same without cutting anything out; none if it cuts nothing out. */
 pub fn uncut(whole: &str) -> Option<String> {
@@ -277,6 +259,7 @@ pub fn pass(text: &str, light: &Light, scale: f32) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::lit::{light, own, SUNNY};
     const OK: &str = "fn surface(p: SurfaceIn, k: Params) -> SurfaceOut {
         return SurfaceOut(vec3f(k.tone) * noise(p.place), 0.5, 0.0, 0.0, p.normal); }";
     const PLAIN: &str = include_str!("plain/light.wgsl");

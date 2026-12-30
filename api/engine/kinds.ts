@@ -171,7 +171,10 @@ const KINDS = {
 				})
 			)
 			.max(6)
-			.default([])
+			.default([]),
+		/** A look's setting that mostly stands at 0 or at 1, such as day: for both there are shaders of
+		 * their own, without all that the other end needs. */
+		apart: name.optional()
 	}),
 	asset: z.object({
 		program: link,
@@ -296,13 +299,15 @@ export function checkKind(kind: DocKind, { data, files }: Content) {
 	}
 	if (kind === 'timeline') checkFilm(read.data as z.infer<typeof KINDS.timeline>);
 	if (kind !== 'program') return;
-	const { type, passes } = data as { type: string; passes?: { file: string }[] };
+	const { type, passes, apart, params } = read.data as z.infer<typeof KINDS.program>;
 	const own: Record<string, string> = { shade: 'surface.wgsl', look: 'light.wgsl' };
-	const wants = [own[type] ?? 'src/lib.rs', ...(passes ?? []).map((p) => p.file)];
+	const wants = [own[type] ?? 'src/lib.rs', ...passes.map((p) => p.file)];
 	const missing = wants.find((file) => !files[file]);
 	if (missing) throw new OpError(400, `bad_input: a program like this has a file ${missing}`);
-	if (type === 'look' && !passes?.length)
+	if (type === 'look' && !passes.length)
 		throw new OpError(400, 'bad_input: data.passes: a look has at least the pass that is shown');
+	if (apart && !params[apart])
+		throw new OpError(400, `bad_input: data.apart: ${apart} is none of data.params`);
 }
 
 /** Every document that this data links to. */

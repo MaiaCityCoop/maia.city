@@ -17,7 +17,12 @@ export type Beside = {
 	/** Where the film's camera stands. Without one the sheet is seen as it is. */
 	view?: View | null;
 	/** The film's clip of this moment: its picture, and how wide and high it is. */
-	clip?: { picture: CanvasImageSource; size: readonly [number, number] } | null;
+	clip?: {
+		picture: CanvasImageSource;
+		size: readonly [number, number];
+		/** The same, blurred over this share of its shorter side. */
+		soft?: (share: number) => CanvasImageSource;
+	} | null;
 };
 type Play = (c: Pen, n: Float32Array, i: number, texts: readonly string[], b: Beside) => void;
 /** How many numbers it has, and what it does with them from the first on. */
@@ -44,6 +49,15 @@ function clipped(c: Pen, n: Float32Array, i: number, { clip }: Beside) {
 	if (!clip) return;
 	const [wide, high] = [n[i + 2], n[i + 3]];
 	c.drawImage(clip.picture, ...filling(clip.size, [wide, high]), n[i], n[i + 1], wide, high);
+}
+/** The same, soft. The soft picture is smaller than the clip, and cut in the same shares. */
+function softly(c: Pen, n: Float32Array, i: number, { clip }: Beside) {
+	if (!clip?.soft) return;
+	const [wide, high, far] = [n[i + 2], n[i + 3], n[i + 4]];
+	const [x, y, w, h] = filling(clip.size, [wide, high]);
+	const from = clip.soft(far / wide / (Math.min(...clip.size) / w)) as HTMLCanvasElement;
+	const [kx, ky] = [from.width / clip.size[0], from.height / clip.size[1]];
+	c.drawImage(from, x * kx, y * ky, w * kx, h * ky, n[i], n[i + 1], wide, high);
 }
 
 /** The strokes by their numbers, as engine/abi/program.wit names them. */
@@ -87,10 +101,13 @@ const ALL: readonly Stroke[] = [
 	[6, (c, n, i, t, b) => c.strokeText(lettered(c, n, i, t, b), n[i + 1], n[i + 2])],
 	[6, (c, n, i) => c.transform(n[i], n[i + 1], n[i + 2], n[i + 3], n[i + 4], n[i + 5])],
 	[1, () => {}],
-	[4, (c, n, i, _, b) => clipped(c, n, i, b)]
+	[4, (c, n, i, _, b) => clipped(c, n, i, b)],
+	[5, (c, n, i, _, b) => softly(c, n, i, b)]
 ];
 /** From here on it lies at this height over the picture; what comes before the first is not seen. */
 const LAYER = 28;
+const CLIP = 29;
+const SOFT = 30;
 
 export type Layer = { z: number; strokes: Float32Array; texts: readonly string[] };
 /** Several programs' drawings as one picture's layers, from the lowest up. */
@@ -115,6 +132,15 @@ export function layered(drawings: readonly Drawing[]): Layer[] {
 		end(strokes.length);
 	}
 	return out.sort((a, b) => a.z - b.z);
+}
+
+/** How often these layers draw the film's clip; a soft one counts as two, for it needs a copy. */
+export function clipsIn(layers: readonly Layer[]) {
+	let times = 0;
+	for (const { strokes } of layers)
+		for (let i = 0; i < strokes.length; i += ALL[strokes[i]][0] + 1)
+			times += strokes[i] === CLIP ? 1 : strokes[i] === SOFT ? 2 : 0;
+	return times;
 }
 
 /** What a draw program is asked: the film's time and its rows. Its cover is no second of it. */
