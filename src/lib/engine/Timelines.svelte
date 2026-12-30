@@ -119,6 +119,8 @@
 	   worlds as there are films. */
 	.poster {
 		position: relative;
+		/* The shape is that of the whole card, or the picture loses its edges. */
+		box-sizing: border-box;
 		container-type: inline-size;
 		display: grid;
 		align-content: center;

@@ -11,7 +11,7 @@ export type StillData = {
 	eye?: number[];
 	look?: number[];
 	fov?: number;
-	/** A scene of a drawn film, with the words in it: then `lines` are for the shelf alone. */
+	/** A scene of a drawn film: then the lines stand in the middle of its top. */
 	scene?: string;
 	light?: Record<string, Record<string, number>>;
 	/** Line by line; each part has its colour, and its size in hundredths of the picture's width. */

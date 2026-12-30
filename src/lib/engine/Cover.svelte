@@ -76,6 +76,11 @@
 		<p class="right">{@render words(cover.beside)}</p>
 		{@render somebody()}
 	</div>
+{:else if cover.scene}
+	<div class="over drawn">
+		<p>{@render words(cover)}</p>
+		{@render somebody()}
+	</div>
 {:else}
 	<div class="over one">
 		<p>{@render words(cover)}</p>
@@ -126,6 +131,12 @@
 		position: absolute;
 		top: 2.8cqw;
 		left: 2.8cqw;
+	}
+	.drawn p {
+		padding-top: 6cqw;
+	}
+	.two p,
+	.drawn p {
 		font-family: var(--heading);
 		font-weight: 800;
 		line-height: 0.92;
@@ -148,6 +159,10 @@
 		display: flex;
 		align-items: baseline;
 		gap: 1.6cqw;
+	}
+	.drawn .line {
+		justify-content: center;
+		gap: 4cqw;
 	}
 	.right .line {
 		justify-content: flex-end;

@@ -137,9 +137,7 @@
 				<video class="filling" muted playsinline aria-hidden="true" {@attach mine.holds}></video>
 			{/if}
 			{#if cut && cover}
-				{#if !cover.scene}
-					<Cover {cover} halves={halvesOf(manifest)} />
-				{/if}
+				<Cover {cover} halves={halvesOf(manifest)} />
 			{:else if cut}
 				<Clips
 					clips={cut.clips}

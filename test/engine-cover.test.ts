@@ -121,3 +121,18 @@ test('a cover of one moment is that moment, always', () => {
 	expect(halves.next(cover, 'a')).toEqual(covering(cover));
 	expect(on.took).toBe(0);
 });
+
+test('a cover that is a drawn scene has its words and its cut-out before it', async () => {
+	const [cover, viewer] = await Promise.all(
+		['Cover', 'TimelineViewer'].map((n) => Bun.file(`src/lib/engine/${n}.svelte`).text())
+	);
+	const drawn = /\{:else if cover\.scene\}([\s\S]*?)\{:else\}/.exec(cover)?.[1] ?? '';
+	expect(drawn).toContain('{@render somebody()}');
+	expect(drawn).toContain('{@render words(cover)}');
+	expect(viewer).toMatch(/\{#if cut && cover\}\s*<Cover /);
+});
+
+test('the shelf shows a whole cover: its shape is measured with the room round its words', async () => {
+	const page = await Bun.file('src/lib/engine/Timelines.svelte').text();
+	expect(/\.poster \{([^}]*)\}/.exec(page)?.[1]).toContain('box-sizing: border-box');
+});
