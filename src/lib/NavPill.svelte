@@ -120,7 +120,7 @@
 		align-items: center;
 		z-index: var(--z-nav);
 	}
-	/* Drawn on the pill's own plan (228 by 60, the ring 24 outside), so it scales with the pill. */
+	/* Drawn on the pill's own plan (228 by 60, its light 24 outside), so it scales with the pill. */
 	.outline {
 		position: absolute;
 		left: calc(var(--unit) * -24);

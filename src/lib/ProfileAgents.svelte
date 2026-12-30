@@ -27,7 +27,7 @@
 </script>
 
 <Card as="div"
-	><ul class="rows list dotted">
+	><ul class="rows list lined">
 		{#if !agents}
 			<li><span class="hint text-sm" role="status">Loading your agents…</span></li>
 		{:else if !agents.ok}

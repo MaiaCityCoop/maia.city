@@ -188,7 +188,7 @@
 		<section aria-labelledby="profile-account">
 			{@render heading('account', 'Account', 'Your name, and the address we reach you at.')}
 			<Card as="div"
-				><ul class="rows list dotted">
+				><ul class="rows list lined">
 					<li>
 						{#if editing}
 							<RenameField
@@ -293,7 +293,7 @@
 		<section class="danger" aria-labelledby="profile-danger">
 			{@render heading('danger', 'Danger zone', 'What cannot be undone.')}
 			<Card as="div"
-				><ul class="rows list dotted">
+				><ul class="rows list lined">
 					<li>
 						<span class="what">
 							<strong>Delete account</strong>
@@ -374,7 +374,7 @@
 		color: var(--serious);
 	}
 	.danger :global(.card) {
-		--ring: var(--serious);
+		--edge: var(--serious);
 	}
 	/* On a wide screen a section's purpose stands beside its rows. */
 	@media (min-width: 1100px) {

@@ -30,7 +30,7 @@
 </script>
 
 <Card as="div"
-	><ul class="rows list dotted">
+	><ul class="rows list lined">
 		{#if !keys.ok}
 			<li><p class="error" role="alert">{keys.error}</p></li>
 		{/if}

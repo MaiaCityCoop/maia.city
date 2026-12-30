@@ -26,7 +26,7 @@
 </script>
 
 <Card as="div"
-	><ul class="rows list dotted">
+	><ul class="rows list lined">
 		{#each devices as d (d.id)}
 			<li>
 				<span class="what">

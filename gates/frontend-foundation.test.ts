@@ -58,7 +58,7 @@ test('tokens and global primitives live in brand.css', () => {
 		'.panel',
 		'.sheet',
 		'.control',
-		'.ring',
+		'.lit',
 		'.btn',
 		'.list',
 		'.label',

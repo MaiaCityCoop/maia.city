@@ -109,7 +109,7 @@
 	{#if orders.length}
 		<Card aria-label="Payments">
 			<h3 class="eyebrow">Payments</h3>
-			<ul class="list dotted">
+			<ul class="list lined">
 				{#each orders as o (o.id)}
 					<li>
 						<span>{b.orderLine(o)}</span>
