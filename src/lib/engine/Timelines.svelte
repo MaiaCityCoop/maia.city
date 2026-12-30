@@ -34,8 +34,8 @@
 	const error = $derived(docs.error ?? films.error);
 
 	const pictures = new Map<string, Promise<string | null>>();
-	/** Without its picture a card says its words. */
 	const pictureOf = (hash: string) => {
+		// Without its picture a card says its words.
 		const known = pictures.get(hash) ?? blobUrl(hash).catch(() => null);
 		pictures.set(hash, known);
 		return known;
