@@ -15,7 +15,7 @@
 			<li>
 				<Film {founder} href={resolve(`league/${founder.id}/`)} label={`Meet ${founder.names}`} />
 				<strong class="text-md">{founder.short}</strong>
-				<span class="text-sm">{founder.startup}</span>
+				<span class="text-sm">{founder.startup ?? founder.country}</span>
 			</li>
 		{/each}
 		{#each { length: SHORTS - of.length } as _, i (i)}
