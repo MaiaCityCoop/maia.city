@@ -34,7 +34,7 @@ test('one account system, roles per environment, artifacts, storage', async ({ b
 	await alice.getByRole('button', { name: 'Open artifacts' }).click();
 	// Everything stored, by type; a shelf opens on its files.
 	await alice
-		.getByRole('main')
+		.locator('.card')
 		.getByRole('button', { name: /^Documents/ })
 		.click();
 	await alice.getByRole('button', { name: 'plan.txt', exact: true }).click();
@@ -93,8 +93,13 @@ test('one account system, roles per environment, artifacts, storage', async ({ b
 	await open('stories');
 	await noSideways('Stories');
 	await open('artifacts');
-	// At phone width the kind filter sits behind the menu; the file shows under all kinds.
-	await alice.locator('.grid .card', { hasText: 'plan.txt' }).click();
+	// At phone width the list of shelves sits behind the menu; their cards lead to the files.
+	await noSideways('artifact shelves');
+	await alice
+		.locator('.card')
+		.getByRole('button', { name: /^Documents/ })
+		.click();
+	await alice.getByRole('button', { name: 'plan.txt', exact: true }).click();
 	await expect(alice.locator('pre', { hasText: `hello from ${run}` })).toBeVisible();
 	await noSideways('artifact page');
 	// --- The back button sits right beside the nav pill, as tall as it and level with
