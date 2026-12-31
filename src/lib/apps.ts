@@ -6,7 +6,6 @@
 // The order below is the reading order and is packed without holes at every grid width (BENTO).
 
 export type AppView =
-	| 'league'
 	| 'artifacts'
 	| 'stories'
 	| 'members'
@@ -52,15 +51,6 @@ export type App = {
 };
 
 export const APPS: readonly App[] = [
-	{
-		view: 'league',
-		title: 'Solarpunk League',
-		icon: 'people',
-		group: 'League',
-		line: 'The new front page, as visitors see it.',
-		size: 'feature',
-		who: 'admin'
-	},
 	{
 		view: 'playground',
 		title: 'Playground',
@@ -193,9 +183,6 @@ export const EXCEPTIONS = {
 	home: 'Maia City',
 	game: 'Game',
 	journey: 'Journey',
-	// The way in: signing up, then nominating a startup, one question at a time.
-	nominate: 'Nominate',
-	signin: 'Sign in',
 	// Your own account, for everyone signed in; reached from the account menu.
 	profile: 'Profile'
 } as const;

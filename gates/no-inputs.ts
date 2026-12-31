@@ -6,18 +6,16 @@
 // yourself and your passkeys) and the inbox's one search field (src/lib/MailSearch.svelte:
 // Samuel 2026-12-10, no inputs other than search) are the only places allowed to take input.
 // The slider that plays worlds and films to a second (src/lib/engine/Transport.svelte, Samuel
-// 2026-12-28: playback) and the one field the league's way in asks its questions with
-// (src/lib/league/Ask.svelte, Samuel 2026-12-30: name, email, code and nomination, "1 large input
-// field at time") are the others; sign-in itself has none any more. The rule is == 0.
+// 2026-12-28: playback) is the one other. The rule is == 0.
 import { files, text } from './arch/lib';
 const ALLOWED = new Set([
+	'src/lib/Auth.svelte',
 	'src/lib/engine/Transport.svelte',
 	'src/lib/EmailLevel.svelte',
 	'src/lib/MaiaChat.svelte',
 	'src/lib/MailSearch.svelte',
 	'src/lib/Members.svelte',
 	'src/lib/RenameField.svelte',
-	'src/lib/league/Ask.svelte',
 	'src/routes/login/+page.svelte',
 	'src/routes/consent/+page.svelte'
 ]);

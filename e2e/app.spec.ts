@@ -14,8 +14,8 @@ test('one account system, roles per environment, artifacts, storage', async ({ b
 
 	const bob = await signUp(browser, `Bob-${run}`);
 	await roleIs(bob, 'traveler');
-	// A traveler's home is the league, with the nav pill (home, a disabled star, the account).
-	await expect(bob.getByRole('heading', { name: 'Solarpunk League' })).toBeVisible();
+	// A traveler's home is a welcome, with the nav pill (home, a disabled star, the account).
+	await expect(bob.getByRole('heading', { name: /^Welcome, Bob-/ })).toBeVisible();
 	await expect(bob.getByRole('navigation', { name: 'Quick' })).toBeVisible();
 
 	// --- A stored file, written through the ops the way an agent writes
@@ -164,7 +164,7 @@ test('one account system, roles per environment, artifacts, storage', async ({ b
 	await alice.setViewportSize({ width: 1280, height: 800 });
 	await account.click();
 	await alice.getByRole('menuitem', { name: 'Sign out' }).click();
-	await alice.getByRole('link', { name: 'Sign in' }).click();
+	await alice.getByRole('button', { name: 'Sign up or sign in' }).click();
 	await alice.getByRole('button', { name: 'Sign in with this device' }).click();
 	await account.click();
 	await expect(alice.getByRole('menu', { name: 'Account' }).locator('strong.admin')).toBeVisible();

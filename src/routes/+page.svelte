@@ -1,16 +1,16 @@
 <script lang="ts">
 	import Button from '#lib/brand/Button.svelte';
 	import Card from '#lib/brand/Card.svelte';
+	import Icon from '#lib/Icon.svelte';
 	import { action } from '#lib/data.svelte.ts';
 	import { onMount } from 'svelte';
-	import { afterNavigate } from '$app/navigation';
 	import { updated } from '$app/state';
 	import { authClient, clearSession, completeHandoff, redeemHandoff, type Me } from '#lib/api.ts';
 	import Auth from '#lib/Auth.svelte';
 	import { arrive } from '#lib/arrive.ts';
 	import { boot, forget, rememberedMe, whoIs } from '#lib/session.ts';
 	import Dashboard from '#lib/Dashboard.svelte';
-	import League from '#lib/league/League.svelte';
+	import Landing from '#lib/Landing.svelte';
 	import MaiaChat from '#lib/MaiaChat.svelte';
 	import NavPill from '#lib/NavPill.svelte';
 	import Shell from '#lib/shell/Shell.svelte';
@@ -21,6 +21,7 @@
 	import { isHash } from '#lib/files/files.ts';
 	import FileView from '#lib/files/FileView.svelte';
 	import { readRoute, type Route, type View } from '#lib/views.ts';
+	import Welcome from '#lib/Welcome.svelte';
 	import { arrivesAtNew, shouldReload } from '#lib/release.ts';
 
 	let me = $state<Me | null>(null);
@@ -46,22 +47,10 @@
 		history.pushState(null, '', url);
 		scrollTo(0, 0);
 	}
-	/** The avenMAIA chat, opened from the nav pill's star. */
-	let chatOpen = $state(false);
 	const isAdmin = $derived(me?.role === 'admin');
 	const view = $derived<View>(route.v);
-	/** Set on the live site when localhost asked to borrow a session. */
-	const handoffTo = new URLSearchParams(location.search).get('handoff');
-	const home = $derived(view === 'home' || view === 'signin');
-	/** The league's pictures go from edge to edge. */
-	const wide = $derived(
-		!!me &&
-			!loading &&
-			!handoffTo &&
-			(view === 'nominate' || view === 'league' || (home && !isAdmin))
-	);
-	/** Typed words or a talk with Maia would be lost by loading the page anew. */
-	const busy = $derived(chatOpen || view === 'nominate');
+	/** The avenMAIA chat, opened from the nav pill's star. */
+	let chatOpen = $state(false);
 	/** A tab in the background switches to a new release while nobody looks. */
 	function reloadIfAway() {
 		if (
@@ -69,7 +58,7 @@
 				updated: updated.current,
 				hidden: document.hidden,
 				navigating: false,
-				busy
+				busy: chatOpen
 			})
 		)
 			location.reload();
@@ -77,9 +66,13 @@
 	$effect(reloadIfAway);
 	/** Opened, or come back to: a newer release is loaded before anything is begun. */
 	async function arrived() {
-		if (document.hidden || busy || handoffTo) return;
+		if (document.hidden || chatOpen || handoffTo) return;
 		if (await arrivesAtNew(() => updated.check(), sessionStorage)) location.reload();
 	}
+	/** Visitors: signing up and signing in open over the landing page. */
+	let dialog = $state<HTMLDialogElement>();
+	/** Set on the live site when localhost asked to borrow a session. */
+	const handoffTo = new URLSearchParams(location.search).get('handoff');
 
 	/** One boot call; a remembered profile paints the page before it answers. */
 	async function loadMe() {
@@ -90,7 +83,7 @@
 	async function signedIn() {
 		me = await arrive(boot);
 		loading = false;
-		if (view === 'signin') go({});
+		dialog?.close();
 	}
 
 	async function signOut() {
@@ -105,8 +98,6 @@
 	const handoff = action(() => completeHandoff(handoffTo!));
 	const continueHandoff = () => handoff.run();
 
-	// A link on the page changes the address without a new page.
-	afterNavigate(() => (route = readRoute()));
 	onMount(async () => {
 		const remembered = handoffTo ? null : rememberedMe();
 		if (remembered) {
@@ -128,22 +119,22 @@
 />
 
 {#if !me && !handoffTo}
-	<main class="wide">
-		{#if view === 'nominate'}
-			{#await import('#lib/league/Nominate.svelte') then { default: Nominate }}
-				<Nominate {me} onSignedIn={signedIn} />
-			{/await}
-		{:else if view === 'signin'}
-			{#await import('#lib/league/SignIn.svelte') then { default: SignIn }}
-				<SignIn onSignedIn={signedIn} />
-			{/await}
-		{:else}
-			<League />
-		{/if}
-	</main>
+	<Landing onEnter={() => dialog?.showModal()} />
+	<dialog
+		bind:this={dialog}
+		class="account sheet"
+		aria-label="Sign up or sign in"
+		onclick={(e) => e.target === dialog && dialog?.close()}
+		onkeydown={(e) => e.key === 'Escape' && dialog?.close()}
+	>
+		<button type="button" class="close" aria-label="Close" onclick={() => dialog?.close()}>
+			<Icon name="x" size={18} />
+		</button>
+		<Auth onSignedIn={signedIn} />
+	</dialog>
 {:else}
-	<main class:wide class:pilled={wide}>
-		<Shell title={routeTitle(view)} bare={wide || (isAdmin && !handoffTo && home)} {center}>
+	<main>
+		<Shell title={routeTitle(view)} bare={isAdmin && !handoffTo && view === 'home'} {center}>
 			{#if handoff.error}
 				<p class="error" role="alert">{handoff.error}</p>
 			{/if}
@@ -155,10 +146,6 @@
 					<p>Sign <strong>{handoffTo}</strong> in as <strong>{me.name}</strong>?</p>
 					<Button onclick={continueHandoff}>Continue to {handoffTo}</Button>
 				</Card>
-			{:else if me && view === 'nominate'}
-				{#await import('#lib/league/Nominate.svelte') then { default: Nominate }}
-					<Nominate {me} onSignedIn={loadMe} />
-				{/await}
 			{:else if me && view === 'journey'}
 				<!-- The onboarding, for everyone signed in; its own chunk. -->
 				{#await import('#lib/Journey.svelte') then { default: Journey }}
@@ -170,7 +157,7 @@
 					<Profile role={me.role} onChanged={loadMe} onSignOut={signOut} />
 				{/await}
 			{:else if me && !isAdmin}
-				<!-- A traveler's home is the league. The way to citizenship is parked (PARKED in apps.ts). -->
+				<!-- A traveler's home is a welcome. The way to citizenship is parked (PARKED in apps.ts). -->
 				{#if view === 'membership'}
 					{#await import('#lib/Membership.svelte') then { default: Membership }}
 						<Membership onGame={() => go({ v: 'game' })} onJourney={() => go({ v: 'journey' })} />
@@ -181,7 +168,7 @@
 						<GameScreen onMembership={() => go({ v: 'journey' })} />
 					{/await}
 				{:else}
-					<League />
+					<Welcome name={me.name} />
 				{/if}
 			{:else if me}
 				{#if view === 'members'}
@@ -198,11 +185,8 @@
 							/>
 						{/await}
 					{/key}
-				{:else if view === 'league'}
-					<!-- The front page as visitors see it; an admin's own home is the Dashboard. -->
-					<League />
 				{:else if view === 'nominations'}
-					<!-- What was nominated for the league, admins only; its own chunk. -->
+					<!-- Who was nominated for the league, admins only; its own chunk. -->
 					{#await import('#lib/league/Nominations.svelte') then { default: Nominations }}
 						<Nominations />
 					{/await}
@@ -277,7 +261,7 @@
 
 <!-- The bottom bar's centre: signed in, the nav pill on every view, so home is one tap away
      and the account is its right wing; the star is everyone's, the chat the admins'.
-     Signed out, the league's header has Sign in. -->
+     Signed out, the landing keeps its own Sign in (Samuel, 2026-12-09). -->
 {#snippet center()}
 	{#if me && !loading && !handoffTo}
 		<NavPill
@@ -295,13 +279,33 @@
 		margin: 0 auto;
 		padding: 1rem 1.25rem 7rem;
 	}
-	main.wide {
-		max-width: none;
-		padding: 0;
+	.account {
+		width: min(30rem, calc(100vw - 24px));
+		box-sizing: border-box;
+		padding: var(--space-6);
+		border: 0;
+		color: var(--ink);
 	}
-	/* What ends at the foot of a picture ends above the nav pill. */
-	main.pilled {
-		--under: var(--bar-room);
+	.account[open] {
+		animation: rise 0.22s ease-out;
+	}
+	@keyframes rise {
+		from {
+			opacity: 0;
+			transform: translateY(12px) scale(0.98);
+		}
+	}
+	.account::backdrop {
+		background: color-mix(in srgb, var(--ink) 35%, transparent);
+	}
+	.close {
+		position: absolute;
+		top: var(--space-4);
+		right: var(--space-4);
+		width: 2.75rem;
+		height: 2.75rem;
+		display: grid;
+		place-items: center;
 	}
 	.signin {
 		width: min(30rem, 100%);

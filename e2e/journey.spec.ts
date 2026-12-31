@@ -1,6 +1,5 @@
-// The way in: a visitor sees the league, signs up with a name and an email, and only then is asked
-// about the startup, one question at a time. The way to citizenship is parked: no address leads a
-// fresh traveler to it, nor to a checkout.
+// The way in: a visitor sees a welcome and signs up with a name. The way to citizenship is parked: no
+// address leads a fresh traveler to it, nor to a checkout. Nominating a founder has no page.
 import { test, expect } from '@playwright/test';
 import { LIVE, liveOp, signUp } from './accounts';
 
@@ -18,30 +17,29 @@ test('no address leads a fresh traveler to a checkout', async ({ browser }) => {
 	).toBeVisible();
 	await page.keyboard.press('Escape');
 
-	for (const view of ['journey', 'membership', 'game']) {
+	for (const view of ['journey', 'membership', 'game', 'league', 'nominate']) {
 		await page.goto(`${LIVE}/?v=${view}`);
-		await expect(page.getByRole('heading', { name: 'Solarpunk League' })).toBeVisible();
+		await expect(page.getByRole('heading', { name: /^Welcome, Fresh-/ })).toBeVisible();
 		await expect(page.getByRole('button', { name: /^Become a citizen/ })).toHaveCount(0);
 	}
 
-	// Without a verified email nobody comes to the questions, nor past the server.
-	await page.goto(`${LIVE}/?v=nominate`);
-	await expect(page.getByLabel(/^Where can we write to you/)).toBeVisible();
+	// Agents still nominate through the operation, and only with a verified email.
 	const { status, body } = await liveOp(page, 'league.nominate', {
 		...{ startup: 'Sun', country: 'Kenya', line: 'Light.', categories: ['energy'] }
 	});
 	expect([status, body.error]).toEqual([400, 'email_required']);
 });
 
-test('a visitor sees the board and the legal pages without an account', async ({ page }) => {
+test('a visitor sees the welcome, the way in and the legal pages without an account', async ({
+	page
+}) => {
 	await page.goto(LIVE);
-	// This is a build for live: it names the first nominees, and shows no sample places or likes.
-	await expect(page.getByRole('heading', { name: 'First nominees' })).toBeVisible();
-	await expect(page.getByText('Sample numbers')).toHaveCount(0);
-	await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Welcome to Maia City' })).toBeVisible();
 	const legal = page.getByRole('navigation', { name: 'Legal' });
 	await expect(legal.getByRole('link', { name: 'Site notice' })).toBeVisible();
 	await expect(legal.getByRole('link', { name: 'Privacy' })).toBeVisible();
-	await page.goto(`${LIVE}/?v=signin`);
+	await page.getByRole('button', { name: 'Sign up or sign in' }).click();
 	await expect(page.getByRole('button', { name: 'Sign in with this device' })).toBeVisible();
+	await page.getByRole('button', { name: 'Close' }).click();
+	await expect(page.getByRole('button', { name: 'Sign in with this device' })).toBeHidden();
 });

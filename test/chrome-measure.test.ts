@@ -34,7 +34,7 @@ test('the shell, signed-out pages, the account menu and content headings are fin
 		'src/lib/shell/Shell.svelte':
 			'<header class="top"><h1>{title}</h1></header>\n<aside>{left}</aside>',
 		'src/lib/shell/BottomBar.svelte': '<BottomBar />',
-		'src/lib/league/League.svelte': '<h1>We build the world</h1>',
+		'src/lib/Landing.svelte': '<h1>We build the world</h1>',
 		'src/lib/Legal.svelte': '<h1>{title}</h1>',
 		'src/routes/login/+page.svelte': '<h1>Sign in</h1>',
 		'src/routes/+page.svelte': '<Shell><NavPill {me} /></Shell>\n<BottomBar {center} />',
