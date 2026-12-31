@@ -2,8 +2,8 @@
 	// The front page of Maia City: the Solarpunk League, who leads this month, and the way in.
 	import { resolve } from '$app/paths';
 	import Button from '../brand/Button.svelte';
-	import LegalLinks from '../LegalLinks.svelte';
 	import Board from './Board.svelte';
+	import Footer from './Footer.svelte';
 	import Header from './Header.svelte';
 	import { FOUNDERS, PICTURES, shorts } from './league';
 	import { OPEN } from './open';
@@ -49,7 +49,7 @@
 		<div class="ways"><Button variant="primary" href={nominate}>Nominate a startup</Button></div>
 	</div>
 </Stage>
-<LegalLinks />
+<Footer />
 
 <style>
 	.welcome {
