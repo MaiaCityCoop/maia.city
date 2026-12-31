@@ -39,8 +39,13 @@
 	--text-display: clamp(2.5rem, 8vw, 4.5rem);
 	/* The one title of the front page. */
 	--text-hero: clamp(3rem, 11vw, 6.25rem);
+	/* A magazine's name, from edge to edge. */
+	--text-masthead: clamp(4rem, 11.4vw, 13rem);
+	/* The same, broken in two lines on a narrow screen. */
+	--text-masthead-broken: 19vw;
 	--text-code: 0.88em;
 	--tracking-tight: -0.02em;
+	--tracking-masthead: -0.055em;
 
 	--space-1: 0.25rem;
 	--space-2: 0.5rem;
@@ -336,6 +341,11 @@ button.control:hover:not(:disabled) {
 :is(.row, .ghost).on {
 	background: var(--paper);
 	font-weight: 600;
+}
+
+/* The brand's line of light, lying: it opens a page and rules its columns. */
+.beam {
+	background: linear-gradient(90deg, var(--light), var(--warm)) 0 0 / 100% 2px no-repeat;
 }
 
 /* Words. */

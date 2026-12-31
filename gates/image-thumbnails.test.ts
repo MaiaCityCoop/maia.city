@@ -174,10 +174,15 @@ test('a picture whose link expired is asked for once more, fresh, then falls bac
 test('the list, the viewer and the chat show stored images the one way (BlobImage)', () => {
 	const src = (f: string) => readFileSync(`src/lib/${f}`, 'utf8');
 	expect(src('ArtifactLibrary.svelte')).toMatch(/<BlobImage[\s\S]*?hash=\{r\.thumbnail_hash\}/);
-	expect(src('ArtifactView.svelte')).toMatch(
-		/isImage && r\.blob_hash\}\s*[\s\S]*?<BlobImage hash=\{r\.blob_hash\}/
-	);
+	// The viewer shows every file through the one Preview.
+	expect(src('ArtifactView.svelte')).toMatch(/<Preview\s+hash=\{r\.blob_hash\}/);
+	expect(src('files/Preview.svelte')).toMatch(/kind === 'image'\}\s*<BlobImage \{hash\}/);
 	expect(src('ChatImages.svelte')).toMatch(/<BlobImage hash=\{img\.hash\}/);
-	for (const f of ['ArtifactLibrary.svelte', 'ArtifactView.svelte', 'ChatImages.svelte'])
+	for (const f of [
+		'ArtifactLibrary.svelte',
+		'ArtifactView.svelte',
+		'files/Preview.svelte',
+		'ChatImages.svelte'
+	])
 		expect(src(f), f).not.toMatch(/<img /);
 });

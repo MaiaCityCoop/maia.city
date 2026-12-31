@@ -29,7 +29,7 @@ const MOST_A_DAY = 200;
 type With = Record<string, string>;
 /** All the Rust that a program is compiled from; none for what is no program by itself. `at` shows
  * some of the documents it uses at another version than it says. */
-async function rustOf(ctx: OpContext, { data, files }: Content, at: With = {}) {
+export async function rustOf(ctx: OpContext, { data, files }: Content, at: With = {}) {
 	const { type, uses = [] } = data as { type?: string; uses?: { id: string; program: Link }[] };
 	if (type === 'code') return {};
 	const used = uses.map(async ({ id, program }) => {

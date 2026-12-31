@@ -5,10 +5,10 @@
 	import { action, op } from './data.svelte';
 	import { ago } from './format';
 	import { onMount } from 'svelte';
-	import { blobUrl as urlOf, openBlob } from './blobs';
+	import { openBlob } from './blobs';
+	import Preview from './files/Preview.svelte';
 	import BlobImage from './BlobImage.svelte';
 	import Icon from './Icon.svelte';
-	import Markdown from './Markdown.svelte';
 	import ArtifactAbout from './ArtifactAbout.svelte';
 	import AsideMeta from './shell/AsideMeta.svelte';
 	import { useShell } from './shell/slots.svelte';
@@ -38,15 +38,7 @@
 	};
 	let r = $state<Full | null>(null);
 
-	/** What the preview shows: a signed URL for PDFs, text for text blobs (images: BlobImage). */
-	let blobUrl = $state<string | null>(null);
-	let text = $state<string | null>(null);
-
 	const group = $derived(r ? artifactGroup(r) : null);
-	const type = $derived(r?.blob_type ?? '');
-	const isImage = $derived(type.startsWith('image/'));
-	const isPdf = $derived(type === 'application/pdf');
-	const isMarkdown = $derived(/markdown/.test(type) || /\.md$/i.test(r?.title ?? ''));
 	const href = $derived(r ? artifactHref(r) : null);
 	const site = $derived.by(() => {
 		try {
@@ -60,14 +52,6 @@
 
 	const load = action(async () => {
 		r = await op<Full>('artifact.get', { id });
-		if (r.blob_hash) {
-			if (r.blob_type === 'application/pdf') blobUrl = await urlOf(r.blob_hash);
-			else if (!r.blob_type?.startsWith('image/'))
-				text = await op<{ text: string }>('blob.text', { hash: r.blob_hash })
-					.then((t) => t.text)
-					// a text that cannot be read shows the artifact without it
-					.catch(() => null);
-		}
 	});
 	onMount(() => {
 		void load.run();
@@ -109,19 +93,13 @@
 		<Card
 			><div class="preview">
 				<h3 class="eyebrow">Preview</h3>
-				{#if isImage && r.blob_hash}
-					<!-- The image itself, fitted to the screen; a picture that cannot load says so. -->
-					<BlobImage hash={r.blob_hash} class="radius-sm" alt={r.title} fallback={noImage} />
-				{:else if load.busy}
-					<p class="empty flush" role="status">Loading preview…</p>
-				{:else if isPdf && blobUrl}
-					<iframe class="radius-sm" src={blobUrl} title={r.title}></iframe>
-				{:else if text != null}
-					{#if isMarkdown}
-						<Markdown {text} />
-					{:else}
-						<pre class="text-sm radius-sm">{text}</pre>
-					{/if}
+				{#if r.blob_hash}
+					<Preview
+						hash={r.blob_hash}
+						type={r.blob_type ?? ''}
+						name={r.title}
+						size={r.blob_size ?? 0}
+					/>
 				{:else if r.thumbnail_hash}
 					<BlobImage
 						hash={r.thumbnail_hash}
@@ -136,7 +114,7 @@
 						<span class="hint text-xs">Links open on their own site.</span>
 					</div>
 				{:else}
-					<p class="empty flush">No preview for {type || 'this file'}.</p>
+					<p class="empty flush">No preview.</p>
 				{/if}
 			</div></Card
 		>
@@ -145,10 +123,6 @@
 {:else if !load.error}
 	<p class="empty flush" role="status">Loading artifact…</p>
 {/if}
-
-{#snippet noImage()}
-	<p class="empty flush">The image is loading or could not be shown.</p>
-{/snippet}
 
 {#snippet details()}
 	{#if r}
@@ -201,20 +175,6 @@
 		max-height: 70vh;
 		object-fit: contain;
 		margin: 0 auto;
-	}
-	.preview iframe {
-		width: 100%;
-		height: 70vh;
-		border: none;
-		background: var(--paper);
-	}
-	pre {
-		margin: 0;
-		max-height: 70vh;
-		overflow: auto;
-		padding: 0.8rem;
-		background: var(--sand);
-		white-space: pre-wrap;
 	}
 	.linkcard {
 		display: grid;

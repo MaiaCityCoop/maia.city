@@ -33,10 +33,34 @@ test('the board: most likes of all platforms first, each with its share of the f
 test('live shows no sample numbers: only the first nominees, until the likes are real', () => {
 	expect(['live', 'next', 'localhost'].map(votesIn)).toEqual([false, true, true]);
 	// Whatever shows a place or likes asks first whether there is a vote.
-	for (const file of ['Board', 'FounderPage', 'Film', 'Header', 'League']) {
+	for (const file of [
+		'Board',
+		'FounderPage',
+		'Film',
+		'Header',
+		'FrontCover',
+		'Movement',
+		'Ranking'
+	]) {
 		const text = readFileSync(`src/lib/league/${file}.svelte`, 'utf8');
 		expect(text).toContain("import { OPEN } from './open'");
 	}
+});
+
+test('the front page turns like a magazine: after each picture a calm page in a brand colour', () => {
+	const page = readFileSync('src/lib/league/League.svelte', 'utf8');
+	const order = [...page.matchAll(/<(Stage|Movement|Ranking)\b/g)].map(([, name]) => name);
+	expect(order).toEqual(['Stage', 'Movement', 'Stage', 'Ranking', 'Stage']);
+	for (const [name, tone] of [
+		['Movement', 'light'],
+		['Ranking', 'dark']
+	])
+		expect(readFileSync(`src/lib/league/${name}.svelte`, 'utf8')).toContain(
+			`<Spread tone="${tone}"`
+		);
+	// Nobody has voted on live: the page may promise the vote there, never claim it.
+	for (const name of ['FrontCover', 'Ranking'])
+		expect(readFileSync(`src/lib/league/${name}.svelte`, 'utf8')).toMatch(/OPEN\s*\?/);
 });
 
 test('the footer says how the ranking comes about, and that no founder endorses it', () => {

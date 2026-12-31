@@ -41,6 +41,8 @@ export interface FileStore {
 	putParts(key: string, parts: AsyncIterable<Uint8Array>, contentType: string): Promise<void>;
 	/** The stored bytes, or null if there are none under this key. */
 	get(key: string): Promise<Uint8Array | null>;
+	/** Takes files away for good; one that is not there counts as gone. At most 1,000 at once. */
+	remove(keys: string[]): Promise<void>;
 	/** A URL anyone holding it can download from until it expires. */
 	downloadUrl(key: string, expiresInSeconds: number): Promise<string>;
 }

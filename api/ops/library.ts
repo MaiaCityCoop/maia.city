@@ -22,9 +22,21 @@ import { offsetOf, paged, PAGING } from './page';
 const MAX_TEXT = 256 * 1024;
 const uuid = z.uuid();
 
-/** Blob content types whose bytes are shown as text. */
-const isText = (type: string) =>
-	/^text\//.test(type) || /json|markdown|xml|yaml|toml|javascript|typescript|svg/.test(type);
+/** The largest file looked into for text. */
+const MAX_READ = 5 * 1024 * 1024;
+/** The bytes as text, or null: the bytes themselves say it, for many a text is stored as a
+ * nameless octet-stream. A character that the cut goes through is left out. */
+function textIn(bytes: Uint8Array): string | null {
+	if (bytes.includes(0)) return null;
+	try {
+		const cut = bytes.length > MAX_TEXT;
+		return new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, MAX_TEXT), {
+			stream: cut
+		});
+	} catch {
+		return null;
+	}
+}
 
 const ARTIFACT_COLUMNS = `s.id, s.kind, s.title, s.note, s.url, s.blob_hash, s.created_at,
 	s.subtype, s.description, s.summary, s.source_hash, s.thumbnail_hash, s.meta, s.status,
@@ -214,7 +226,8 @@ export const libraryOps = [
 		name: 'blob.text',
 		kind: 'query',
 		outside: true,
-		description: 'The contents of a text blob (Markdown, text, JSON, code; up to 256 KB), by hash.',
+		description:
+			'The contents of a text blob (Markdown, text, JSON, code), by hash: its first 256 KB, cut true if there is more. Whatever type it was stored as, what reads as text is text.',
 		input: z.object({ hash: z.string().regex(/^[0-9a-f]{64}$/) }),
 		run: async (ctx, { hash }) => {
 			const b = await one(
@@ -223,10 +236,13 @@ export const libraryOps = [
 					[hash]
 				)
 			);
-			if (!isText(b.content_type) || Number(b.size) > MAX_TEXT) throw new OpError(400, 'not_text');
+			if (Number(b.size) > MAX_READ || /^(audio|video)\//.test(b.content_type))
+				throw new OpError(400, 'not_text');
 			const bytes = await ctx.files.get(`blobs/${hash}`);
 			if (!bytes) throw new OpError(404, 'not_found');
-			return { hash, content_type: b.content_type, text: new TextDecoder().decode(bytes) };
+			const text = textIn(bytes);
+			if (text === null) throw new OpError(400, 'not_text');
+			return { hash, content_type: b.content_type, text, cut: bytes.length > MAX_TEXT };
 		}
 	})
 ];

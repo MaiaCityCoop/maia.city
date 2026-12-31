@@ -1,131 +1,148 @@
 <script lang="ts">
 	import Card from './brand/Card.svelte';
-	// Every artifact, stored blob or link, as the same card. Read-only; filter by chips.
+	// What we keep and what we point to: every file in our storage on its shelf, and every link.
 	import { op, query } from './data.svelte';
 	import { ago } from './format';
 	import BlobImage from './BlobImage.svelte';
+	import FileGrid from './files/FileGrid.svelte';
+	import { type Shelf, shelved } from './files/files';
+	import { open } from './files/open.svelte';
+	import Shelves from './files/Shelves.svelte';
 	import Icon, { type IconName } from './Icon.svelte';
-	import {
-		artifactGroup,
-		artifactSource,
-		subtypeLabel,
-		type LibraryArtifact,
-		type ArtifactGroup
-	} from './artifacts';
-	import AsideNav from './shell/AsideNav.svelte';
+	import { artifactGroup, artifactSource, subtypeLabel, type LibraryArtifact } from './artifacts';
+	import AsideNav, { type NavItem } from './shell/AsideNav.svelte';
 	import { useShell } from './shell/slots.svelte';
 
-	// Every artifact is a file we store or a link elsewhere; intents and PRs are not here.
 	let { onOpen }: { onOpen: (id: string) => void } = $props();
 
 	const lib = query(() => op<LibraryArtifact[]>('artifact.library'));
-	const all = $derived(lib.value ?? []);
-	let group = $state<ArtifactGroup | 'all'>('all');
-	/** The source a link was read from (YouTube, Web), or every source. */
-	let subtype = $state<string | null>(null);
+	const stored = query(() => op<Shelf[]>('blob.shelves'));
+	const links = $derived((lib.value ?? []).filter((r) => artifactGroup(r) === 'link'));
+	const shelves = $derived(shelved(stored.value ?? []));
 
-	const GROUPS: { key: ArtifactGroup | 'all'; label: string }[] = [
-		{ key: 'all', label: 'All' },
-		{ key: 'file', label: 'Files' },
-		{ key: 'link', label: 'Links' }
-	];
 	const KIND_ICON: Record<string, IconName> = {
-		file: 'file',
 		article: 'link',
 		paper: 'note',
 		doc: 'note',
 		video: 'arrow',
 		image: 'file'
 	};
-	const count = (g: ArtifactGroup | 'all') =>
-		g === 'all' ? all.length : all.filter((r) => artifactGroup(r) === g).length;
+	/** The sources links were read from (YouTube, Web). */
 	const subtypes = $derived([
-		...new Set(all.map((r) => r.subtype).filter((s): s is string => !!s))
+		...new Set(links.map((r) => r.subtype).filter((s): s is string => !!s))
 	]);
-	const shown = $derived(
-		all.filter(
-			(r) => (group === 'all' || artifactGroup(r) === group) && (!subtype || r.subtype === subtype)
-		)
-	);
+	const shown = $derived(links.filter((r) => !open.tag || r.subtype === open.tag));
 
-	// What to show is the left aside: by kind, then by source.
+	/** What lies within a shelf, listed while it is open. */
+	const inside = (shelf: typeof open.shelf, tags: { tag: string; label: string; n: number }[]) =>
+		open.shelf === shelf
+			? tags.map(({ tag, label, n }) => ({
+					...{ key: tag, label, count: n, on: open.tag === tag },
+					pick: () => open.go(shelf, open.tag === tag ? null : tag)
+				}))
+			: undefined;
+	const files = $derived<NavItem[]>([
+		{ key: 'all', label: 'At a glance', on: !open.shelf, pick: () => open.go(null) },
+		...shelves.map((s) => ({
+			...{ key: s.type, label: s.name, count: s.files },
+			on: open.shelf === s.type && !open.tag,
+			pick: () => open.go(s.type),
+			inside: inside(
+				s.type,
+				s.tags.map((t) => ({ tag: t.tag!, label: t.tag!, n: t.files }))
+			)
+		}))
+	]);
+	const elsewhere = $derived<NavItem[]>([
+		{
+			...{ key: 'links', label: 'Links', count: links.length },
+			on: open.shelf === 'links' && !open.tag,
+			pick: () => open.go('links'),
+			inside: inside(
+				'links',
+				subtypes.map((st) => ({
+					tag: st,
+					label: subtypeLabel(st),
+					n: links.filter((r) => r.subtype === st).length
+				}))
+			)
+		}
+	]);
+
+	// What to show is the left aside: our files by type and tag, then what lies elsewhere.
 	useShell(() => ({ left: filters }));
 </script>
 
-{#if lib.error}
-	<p class="error" role="alert">{lib.error}</p>
+{#if lib.error || stored.error}
+	<p class="error" role="alert">{lib.error ?? stored.error}</p>
 {/if}
 
-<div class="grid" aria-busy={lib.loading}>
-	{#each shown as r (r.id)}
-		{#snippet tile()}
-			<span class="tile radius-sm">
-				<Icon name={r.blob_hash ? 'file' : (KIND_ICON[r.kind] ?? 'link')} size={20} />
-				<span class="type">{r.blob_type ?? r.kind}</span>
-			</span>
-		{/snippet}
-		<Card as="button" class="artifact" onclick={() => onOpen(r.id)}>
-			<!-- An image or a link with a picture shows its thumbnail; else the file tile. -->
-			{#if r.thumbnail_hash}
-				<BlobImage
-					class="tile thumb radius-sm"
-					hash={r.thumbnail_hash}
-					url={r.thumbnail_url}
-					alt=""
-					loading="lazy"
-					fallback={tile}
-				/>
-			{:else}
-				{@render tile()}
-			{/if}
-			<span class="body">
-				<span class="eyebrow text-2xs">
-					{r.kind}{#if r.subtype}
-						· {subtypeLabel(r.subtype)}
-					{/if}
-					· {ago(r.created_at)}
+{#if !open.shelf}
+	{#if stored.value}
+		<Shelves rows={stored.value} />
+	{:else if stored.loading}
+		<p class="empty" role="status">Loading…</p>
+	{/if}
+{:else if open.shelf !== 'links'}
+	{#key `${open.shelf} ${open.tag}`}
+		<FileGrid type={open.shelf} tag={open.tag} {onOpen} />
+	{/key}
+{:else}
+	{@render linked()}
+{/if}
+
+{#snippet linked()}
+	<div class="grid" aria-busy={lib.loading}>
+		{#each shown as r (r.id)}
+			{#snippet tile()}
+				<span class="tile radius-sm">
+					<Icon name={KIND_ICON[r.kind] ?? 'link'} size={20} />
+					<span class="type">{r.kind}</span>
 				</span>
-				<span class="title text-md">{r.title}</span>
-				<span class="source text-xs">{artifactSource(r)}</span>
-				{#if r.description || r.note}
-					<span class="note">{r.description || r.note}</span>
+			{/snippet}
+			<Card as="button" class="artifact" onclick={() => onOpen(r.id)}>
+				<!-- An image or a link with a picture shows its thumbnail; else the file tile. -->
+				{#if r.thumbnail_hash}
+					<BlobImage
+						class="tile thumb radius-sm"
+						hash={r.thumbnail_hash}
+						url={r.thumbnail_url}
+						alt=""
+						loading="lazy"
+						fallback={tile}
+					/>
+				{:else}
+					{@render tile()}
 				{/if}
-				{#if r.status === 'partial'}
-					<span class="partial text-2xs">No transcript or text</span>
-				{/if}
-			</span>
-			<span class="refs chip" title="referenced by">{r.refs}</span>
-		</Card>
-	{:else}
-		{#if !lib.loading}
-			<p class="empty">No artifacts yet.</p>
-		{/if}
-	{/each}
-</div>
+				<span class="body">
+					<span class="eyebrow text-2xs">
+						{r.kind}{#if r.subtype}
+							· {subtypeLabel(r.subtype)}
+						{/if}
+						· {ago(r.created_at)}
+					</span>
+					<span class="title text-md">{r.title}</span>
+					<span class="source text-xs">{artifactSource(r)}</span>
+					{#if r.description || r.note}
+						<span class="note">{r.description || r.note}</span>
+					{/if}
+					{#if r.status === 'partial'}
+						<span class="partial text-2xs">No transcript or text</span>
+					{/if}
+				</span>
+				<span class="refs chip" title="referenced by">{r.refs}</span>
+			</Card>
+		{:else}
+			{#if !lib.loading}
+				<p class="empty">No links yet.</p>
+			{/if}
+		{/each}
+	</div>
+{/snippet}
 
 {#snippet filters()}
-	<AsideNav
-		heading="Kind"
-		items={GROUPS.map((g) => ({
-			key: g.key,
-			label: g.label,
-			count: count(g.key),
-			on: group === g.key,
-			pick: () => (group = g.key)
-		}))}
-	/>
-	{#if subtypes.length}
-		<AsideNav
-			heading="Source"
-			items={subtypes.map((st) => ({
-				key: st,
-				label: subtypeLabel(st),
-				count: all.filter((r) => r.subtype === st).length,
-				on: subtype === st,
-				pick: () => (subtype = subtype === st ? null : st)
-			}))}
-		/>
-	{/if}
+	<AsideNav heading="Our storage" items={files} />
+	<AsideNav heading="Elsewhere" items={elsewhere} />
 {/snippet}
 
 <style>
