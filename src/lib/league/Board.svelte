@@ -2,7 +2,7 @@
 	// The leaderboard of the month: each row leads to a founder's own page.
 	import { resolve } from '$app/paths';
 	import { count } from '../format';
-	import { FOUNDERS, MONTH, ranked } from './league';
+	import { FOUNDERS, fromOf, MONTH, ranked } from './league';
 	import { OPEN } from './open';
 
 	const board = ranked(FOUNDERS);
@@ -30,7 +30,7 @@
 					<img class="radius-xs" src={founder.cover} alt="" loading="lazy" />
 					<span class="who">
 						<strong class="text-lg">{founder.short}</strong>
-						<span class="text-sm">{founder.startup}, {founder.country}</span>
+						<span class="text-sm">{fromOf(founder)}</span>
 					</span>
 					{#if OPEN}
 						<span class="votes text-lg">{count(votes)}</span>

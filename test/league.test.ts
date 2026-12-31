@@ -6,6 +6,7 @@ import {
 	FOOTNOTE,
 	FOUNDERS,
 	founderOf,
+	fromOf,
 	footnote,
 	MOST,
 	picked,
@@ -50,6 +51,16 @@ test('the footer says how the ranking comes about, and that no founder endorses 
 		for (const [name, url] of f.sources)
 			expect([!!name, new URL(url).protocol]).toEqual([true, 'https:']);
 	}
+});
+
+test('Omar Yaghi stands under the full name and Amman, and for no company', () => {
+	const omar = founderOf('sky');
+	expect([omar?.short, omar?.startup, omar && fromOf(omar)]).toEqual([
+		'Omar Yaghi',
+		undefined,
+		'Amman, Jordan'
+	]);
+	expect(FOUNDERS.map(fromOf)).toContain('Solar Foods, Finland');
 });
 
 test('a startup checks up to three categories, and may take one off again', () => {

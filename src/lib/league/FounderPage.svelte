@@ -13,6 +13,7 @@
 		MONTH,
 		PICTURES,
 		PLATFORMS,
+		fromOf,
 		ranked,
 		shorts
 	} from './league';
@@ -38,7 +39,7 @@
 			<article class="glass">
 				<p class="text-md">{OPEN ? `Place ${entry?.place} · ${MONTH}` : 'First nominee'}</p>
 				<h1 class="text-2xl">{founder.names}</h1>
-				<p class="text-lg"><strong>{founder.startup}</strong>, {founder.country}</p>
+				<p class="text-lg">{fromOf(founder)}</p>
 				<p class="line text-xl">{founder.line}</p>
 				{#each founder.brief as part (part)}
 					<p>{part}</p>

@@ -37,7 +37,8 @@ export type Founder = {
 	/** As one calls them. */
 	short: string;
 	names: string;
-	startup: string;
+	/** Not everybody we portray stands for a company. */
+	startup?: string;
 	country: string;
 	title: string;
 	cover: string;
@@ -58,11 +59,11 @@ export const FOUNDERS: Founder[] = [
 	{
 		...{ id: 'sand', short: 'Tommi & Markku', names: 'Tommi Eronen and Markku Ylönen' },
 		...{ startup: 'Polar Night Energy', country: 'Finland', title: 'They buried the sun' },
-		...{ cover: sand, picture: hall, line: 'Summer sun, kept in sand until winter.' },
+		...{ cover: sand, picture: hall, line: 'Spare sun and wind, kept as heat in sand.' },
 		what: 'Towers of sand that store surplus wind and sun as heat.',
 		brief: [
-			'When there is more wind and sun than anybody needs, they turn it into heat and keep it in a tower of sand. It stays hot for months.',
-			'When the snow comes, the tower warms the homes of a town. No fuel is burned for it.'
+			'When there is more wind and sun than anybody needs, they turn it into heat and keep it in a tower of hot sand or crushed stone.',
+			'Since 2025 the largest one warms the town of Pornainen: a full tower lasts about a week in winter, and almost a month in summer.'
 		],
 		categories: ['energy', 'homes', 'climate'],
 		likes: [4120, 6310, 8840, 1260, 540],
@@ -81,8 +82,8 @@ export const FOUNDERS: Founder[] = [
 		...{ cover: air, picture: city, line: 'Food, grown out of thin air.' },
 		what: 'Protein flour grown from air, clean electricity and a tiny microbe.',
 		brief: [
-			'They feed a tiny microbe with air and clean electricity. It grows into a golden flour that is rich in protein.',
-			'No field, no rain and no animal is needed for it, so forests can stay forests.'
+			'They feed a tiny microbe with carbon dioxide, and with hydrogen made from water and clean electricity. It grows into a golden flour that is rich in protein.',
+			'No field and no animal is needed for it, so forests can stay forests.'
 		],
 		categories: ['food', 'nature', 'climate'],
 		likes: [5230, 9470, 12180, 1910, 760],
@@ -98,7 +99,7 @@ export const FOUNDERS: Founder[] = [
 		...{ cover: planet, picture: city, line: 'Power from the heat under our feet.' },
 		what: 'Round-the-clock power from hot rock, reached with oil-field drilling.',
 		brief: [
-			'They took the drilling of the oil fields and point it at something better: hot rock, deep below us.',
+			'They took the drilling of the oil fields and point it at something better: hot rock, deep below us. Their first big plant, in Utah, has fed the grid since 2026.',
 			'Water goes down cold and comes up hot, and makes electricity by day and by night, in any weather.'
 		],
 		categories: ['energy', 'work', 'climate'],
@@ -113,12 +114,12 @@ export const FOUNDERS: Founder[] = [
 		]
 	},
 	{
-		...{ id: 'sky', short: 'Omar', names: 'Omar Yaghi' },
-		...{ startup: 'Atoco', country: 'Jordan', title: 'The child who drank the sky' },
+		...{ id: 'sky', short: 'Omar Yaghi', names: 'Omar Yaghi' },
+		...{ country: 'Amman, Jordan', title: 'The child who drank the sky' },
 		...{ cover: sky, picture: hall, line: 'Water, out of dry desert air.' },
 		what: 'Crystals that pull drinking water out of dry desert air.',
 		brief: [
-			'As a child in Amman he waited for water that came only every other week. He became a chemist.',
+			'As a child in Amman he fetched the family’s water, which came only once every week or two. He became a chemist.',
 			'His crystals catch water from the air, even in a desert, and give it back with nothing but the warmth of the sun. In 2025 he shared the Nobel Prize in Chemistry.'
 		],
 		categories: ['water', 'health', 'community'],
@@ -137,6 +138,9 @@ export const FOUNDERS: Founder[] = [
 	}
 ];
 
+/** What stands below the name: the startup if there is one, and where they are from. */
+export const fromOf = ({ startup, country }: Founder) =>
+	[startup, country].filter(Boolean).join(', ');
 export const founderOf = (id: string) => FOUNDERS.find((f) => f.id === id);
 export const votesOf = ({ likes }: Pick<Founder, 'likes'>) => likes.reduce((a, b) => a + b, 0);
 
