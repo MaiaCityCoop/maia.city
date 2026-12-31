@@ -13,7 +13,7 @@
 		picture: string;
 		id?: string;
 		first?: boolean;
-		/** Somebody looks out of it: on a phone what stands before it stays below. */
+		/** Somebody looks out of it: up to a tablet's width what stands before it stays below. */
 		face?: boolean;
 		/** What stands before it stays at the bottom, in the middle, right above the nav pill. */
 		low?: boolean;
@@ -39,7 +39,7 @@
 	.first {
 		align-items: end;
 	}
-	@media (max-width: 600px) {
+	@media (max-width: 1100px) {
 		.face {
 			align-items: end;
 			padding-bottom: calc(var(--space-6) + var(--under, 0px));

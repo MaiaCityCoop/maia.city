@@ -91,6 +91,13 @@ export function diskFiles(
 				return null;
 			}
 		},
+		async remove(keys) {
+			await Promise.all(
+				keys
+					.flatMap((key) => [pathFor(key), `${pathFor(key)}.type`])
+					.map((p) => rm(p, { force: true }))
+			);
+		},
 		async downloadUrl(key, expiresIn) {
 			const exp = Math.floor(Date.now() / 1000) + expiresIn;
 			return `${apiUrl}/files/${encodeURIComponent(key)}?exp=${exp}&sig=${sign(key, exp)}`;

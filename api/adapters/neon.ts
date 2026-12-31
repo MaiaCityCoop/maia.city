@@ -1,7 +1,12 @@
 // live and next: Neon Postgres, Neon Realtime, Neon Object Storage.
 import pg from 'pg';
 import { createRealtime, rawSql } from '@neon/realtime/server';
-import { S3Client, PutObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
+import {
+	DeleteObjectsCommand,
+	GetObjectCommand,
+	PutObjectCommand,
+	S3Client
+} from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import type { Adapters } from './types';
 import { putParts } from './parts';
@@ -50,6 +55,13 @@ export function neonAdapters(databaseUrl: string, bucket: string, secret: string
 					if ((e as { name?: string }).name === 'NoSuchKey') return null;
 					throw e;
 				}
+			},
+			remove: async (keys) => {
+				if (!keys.length) return;
+				const Delete = { Objects: keys.map((Key) => ({ Key })), Quiet: true };
+				const { Errors = [] } = await s3.send(new DeleteObjectsCommand({ Bucket: bucket, Delete }));
+				if (Errors.length)
+					throw new Error(`the storage kept ${Errors.length} files: ${Errors[0].Code}`);
 			},
 			downloadUrl: (key, expiresIn) =>
 				getSignedUrl(s3, new GetObjectCommand({ Bucket: bucket, Key: key }), { expiresIn })

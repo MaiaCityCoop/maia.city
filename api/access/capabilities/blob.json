@@ -1,4 +1,12 @@
 {
+	"blob.clear": {
+		"description": "Take old stored texts that nothing uses away for good",
+		"groups": ["admin"]
+	},
+	"blob.library": {
+		"description": "Every file in our storage by type and tag, and how many there are of each",
+		"groups": ["admin"]
+	},
 	"blob.put": {
 		"description": "Store bytes (base64, max 5 MB) by their BLAKE3 hash, computed here",
 		"groups": ["admin"]

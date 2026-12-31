@@ -5,10 +5,19 @@
 	import Film from './Film.svelte';
 	import { type Founder, SHORTS } from './league';
 
-	let { title, of }: { title: string; of: Founder[] } = $props();
+	let {
+		title,
+		of,
+		plain = false
+	}: {
+		title: string;
+		of: Founder[];
+		/** On a page of its own colour, without glass. */
+		plain?: boolean;
+	} = $props();
 </script>
 
-<section class="shorts glass">
+<section class="shorts" class:glass={!plain}>
 	<h2 class="text-2xl">{title}</h2>
 	<ul class="list">
 		{#each of as founder (founder.id)}
@@ -35,6 +44,10 @@
 		box-sizing: border-box;
 		margin: 0 auto;
 		padding: var(--space-6) clamp(var(--space-5), 4vw, 2.5rem);
+	}
+	.shorts:not(.glass) {
+		width: 100%;
+		padding: 0;
 	}
 	h2 {
 		margin: 0 0 var(--space-6);

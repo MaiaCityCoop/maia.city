@@ -18,6 +18,8 @@
 	import Members from '#lib/Members.svelte';
 	import ArtifactLibrary from '#lib/ArtifactLibrary.svelte';
 	import ArtifactView from '#lib/ArtifactView.svelte';
+	import { isHash } from '#lib/files/files.ts';
+	import FileView from '#lib/files/FileView.svelte';
 	import { readRoute, type Route, type View } from '#lib/views.ts';
 	import { arrivesAtNew, shouldReload } from '#lib/release.ts';
 
@@ -243,6 +245,10 @@
 					{#await import('#lib/StoriesView.svelte') then { default: StoriesView }}
 						<StoriesView story={route.c} onStory={(c) => go({ v: 'stories', c })} />
 					{/await}
+				{:else if view === 'artifacts' && route.r && isHash(route.r)}
+					{#key route.r}
+						<FileView hash={route.r} onClose={() => go({ v: 'artifacts' })} />
+					{/key}
 				{:else if view === 'artifacts' && route.r}
 					{#key route.r}
 						<ArtifactView

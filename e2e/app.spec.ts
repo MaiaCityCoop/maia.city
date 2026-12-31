@@ -32,8 +32,12 @@ test('one account system, roles per environment, artifacts, storage', async ({ b
 
 	// --- Artifact library: blobs and links alike, admins only
 	await alice.getByRole('button', { name: 'Open artifacts' }).click();
-	await alice.getByRole('button', { name: /^Files/ }).click();
-	await alice.locator('.grid .card', { hasText: 'plan.txt' }).click();
+	// Everything stored, by type; a shelf opens on its files.
+	await alice
+		.getByRole('main')
+		.getByRole('button', { name: /^Documents/ })
+		.click();
+	await alice.getByRole('button', { name: 'plan.txt', exact: true }).click();
 	await expect(alice.locator('pre', { hasText: `hello from ${run}` })).toBeVisible();
 	await expect(alice.locator('input, textarea, select')).toHaveCount(0);
 
