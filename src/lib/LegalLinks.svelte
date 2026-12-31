@@ -13,6 +13,6 @@
 		display: flex;
 		justify-content: center;
 		gap: var(--space-5);
-		padding: var(--space-4) var(--space-5) calc(var(--space-4) + var(--under, 0px));
+		padding: var(--space-4) var(--space-5);
 	}
 </style>

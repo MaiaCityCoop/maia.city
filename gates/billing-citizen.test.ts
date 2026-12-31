@@ -287,8 +287,8 @@ test('the membership says your level and next step; paying waits for level 3 wit
 
 test('every way to citizenship goes through the journey', () => {
 	const page = readFileSync('src/routes/+page.svelte', 'utf8');
-	// A signed-in non-admin's home is the league; the way to citizenship is parked.
-	expect(page).toMatch(/\{:else\}\s*<League \/>\s*\{\/if\}/);
+	// A signed-in non-admin's home is a plain welcome; the way to citizenship is parked.
+	expect(page).toMatch(/\{:else\}\s*<Welcome name=\{me\.name\} \/>\s*\{\/if\}/);
 	// The game's "Become a citizen" leads to the journey, never to the membership's checkout.
 	expect(
 		page.match(/<GameScreen onMembership=\{\(\) => go\(\{ v: 'journey' \}\)\} \/>/g)
@@ -300,6 +300,6 @@ test('every way to citizenship goes through the journey', () => {
 	// The browser test: levels 3 to 5 are parked, so nobody is asked to pay.
 	const e2e = readFileSync('e2e/journey.spec.ts', 'utf8');
 	expect(e2e).toContain("test('no address leads a fresh traveler to a checkout'");
-	expect(e2e).toContain("['journey', 'membership', 'game']");
+	expect(e2e).toContain("['journey', 'membership', 'game', ");
 	expect(e2e).toContain('toHaveCount(0)');
 });

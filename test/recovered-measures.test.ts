@@ -4,7 +4,7 @@ import { on } from './helpers/measure';
 
 test('views cannot acquire an editor outside the approved inputs', () => {
 	const fields = '<input><textarea></textarea><select></select><p contenteditable></p>';
-	const clean = { 'src/lib/league/Ask.svelte': fields, 'src/lib/Card.svelte': '<article/>' };
+	const clean = { 'src/lib/Auth.svelte': fields, 'src/lib/Card.svelte': '<article/>' };
 	expect(on(clean, '../no-inputs').count).toBe(0);
 	expect(on({ ...clean, 'src/lib/Card.svelte': fields }, '../no-inputs').count).toBe(4);
 });

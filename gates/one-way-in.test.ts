@@ -5,8 +5,9 @@
 // compact (icon, title, one count line) in a responsive grid, so many more fit. They are
 // bento cards in three sizes, set per app in the registry.
 import { readRoute } from '../src/lib/views';
+import { Glob } from 'bun';
 import { expect, test } from 'bun:test';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { APPS, appsFor, EXCEPTIONS, PARKED } from '../src/lib/apps';
 
@@ -41,8 +42,7 @@ test('app links, selections and fallback routes resolve through one registry', (
 	expect(changes).toEqual(['?v=stories&c=x']);
 });
 /** Views that are not apps: apps.ts names them, the Dashboard itself, the citizens' game
- *  (reached from Citizenship), the journey to it (both parked), the way in (reached from the
- *  league) and your own
+ *  (reached from Citizenship), the journey to it (both parked) and your own
  *  profile (reached from the account menu). One list, read here, not a copy. */
 const NOT_APPS: string[] = Object.keys(EXCEPTIONS);
 
@@ -92,12 +92,16 @@ test('the Dashboard draws one card per app the person may open, for their role',
 	for (const a of APPS) expect(a.title.length).toBeGreaterThan(2);
 });
 
-test('an admin reaches the front page visitors see from the Dashboard, edge to edge', () => {
-	expect(appsFor('admin').find((a) => a.title === 'Solarpunk League')?.view as string).toBe(
-		'league'
-	);
-	expect(markup(page)).toMatch(/view === 'league'\}\s*(<!--[^>]*-->\s*)?<League \/>/);
-	expect(page).toMatch(/const wide = \$derived\([^;]*view === 'league'/);
+test('the front page is a welcome and the way in; nominating a founder is for agents only', () => {
+	const shown = markup(page);
+	expect(shown).toMatch(/\{#if !me && !handoffTo\}\s*<Landing onEnter=/);
+	expect(shown).toContain('<Auth onSignedIn={signedIn} />');
+	// The operations stay (api/ops/league.ts); no page, address or button leads to them.
+	for (const gone of ['league', 'nominate', 'signin'])
+		expect<string>(readRoute('?v=' + gone).v, gone).toBe('home');
+	expect(existsSync('src/routes/league')).toBe(false);
+	for (const file of new Glob('src/**/*.{svelte,ts}').scanSync('.'))
+		expect(readFileSync(file, 'utf8'), file).not.toContain('league.nominate');
 });
 
 test('the home button always leads to the Dashboard; back still works inside an app', () => {
