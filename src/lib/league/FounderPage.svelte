@@ -4,6 +4,7 @@
 	import Button from '../brand/Button.svelte';
 	import { count } from '../format';
 	import Film from './Film.svelte';
+	import Footer from './Footer.svelte';
 	import Header from './Header.svelte';
 	import {
 		CATEGORIES,
@@ -75,6 +76,7 @@
 		<Shorts title="More founders to meet" of={shorts(FOUNDERS, founder.id)} />
 	</Stage>
 </main>
+<Footer sources={founder.sources} />
 
 <style>
 	.both {

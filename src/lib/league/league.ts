@@ -50,6 +50,8 @@ export type Founder = {
 	categories: Category[];
 	/** Likes, in the order of PLATFORMS. */
 	likes: number[];
+	/** Where what we say about them can be read: its name and address. */
+	sources: [string, string][];
 };
 
 export const FOUNDERS: Founder[] = [
@@ -63,7 +65,15 @@ export const FOUNDERS: Founder[] = [
 			'When the snow comes, the tower warms the homes of a town. No fuel is burned for it.'
 		],
 		categories: ['energy', 'homes', 'climate'],
-		likes: [4120, 6310, 8840, 1260, 540]
+		likes: [4120, 6310, 8840, 1260, 540],
+		sources: [
+			['Polar Night Energy', 'https://polarnightenergy.com/news'],
+			['Finland.fi', 'https://finland.fi/?p=114147'],
+			[
+				'pv magazine',
+				'https://www.pv-magazine.com/2025/06/11/worlds-largest-1-mw-100-mwh-sand-battery-commissioned-in-finland/'
+			]
+		]
 	},
 	{
 		...{ id: 'air', short: 'Pasi & Juha-Pekka', names: 'Pasi Vainikka and Juha-Pekka Pitkänen' },
@@ -75,7 +85,12 @@ export const FOUNDERS: Founder[] = [
 			'No field, no rain and no animal is needed for it, so forests can stay forests.'
 		],
 		categories: ['food', 'nature', 'climate'],
-		likes: [5230, 9470, 12180, 1910, 760]
+		likes: [5230, 9470, 12180, 1910, 760],
+		sources: [
+			['Solar Foods', 'https://solarfoods.com/about-us/'],
+			['Aalto University', 'https://aalto.fi/en/innovation-portfolio/solar-foods'],
+			['Reason', 'https://reason.com/2025/09/13/making-food-out-of-thin-air/']
+		]
 	},
 	{
 		...{ id: 'planet', short: 'Tim & Jack', names: 'Tim Latimer and Jack Norbeck' },
@@ -87,7 +102,15 @@ export const FOUNDERS: Founder[] = [
 			'Water goes down cold and comes up hot, and makes electricity by day and by night, in any weather.'
 		],
 		categories: ['energy', 'work', 'climate'],
-		likes: [4810, 7020, 9650, 2240, 910]
+		likes: [4810, 7020, 9650, 2240, 910],
+		sources: [
+			['Fervo Energy', 'https://ir.fervoenergy.com/corporate-governance/management-team'],
+			[
+				'NPR',
+				'https://www.npr.org/2024/10/15/nx-s1-5035523/petroleum-drilling-technology-carbon-free-power'
+			],
+			['Wikipedia', 'https://en.wikipedia.org/wiki/Fervo_Energy']
+		]
 	},
 	{
 		...{ id: 'sky', short: 'Omar', names: 'Omar Yaghi' },
@@ -99,7 +122,18 @@ export const FOUNDERS: Founder[] = [
 			'His crystals catch water from the air, even in a desert, and give it back with nothing but the warmth of the sun. In 2025 he shared the Nobel Prize in Chemistry.'
 		],
 		categories: ['water', 'health', 'community'],
-		likes: [5010, 8230, 10940, 1720, 830]
+		likes: [5010, 8230, 10940, 1720, 830],
+		sources: [
+			['Nobel Prize', 'https://www.nobelprize.org/prizes/chemistry/2025/yaghi/facts/'],
+			[
+				'UC Berkeley',
+				'https://news.berkeley.edu/2025/10/08/uc-berkeleys-omar-yaghi-shares-2025-nobel-prize-in-chemistry/'
+			],
+			[
+				'The National',
+				'https://www.thenationalnews.com/news/europe/2025/10/08/us-jordanian-scientist-omar-yaghi-shares-nobel-chemistry-prize-for-work-helping-capture-water-from-desert-air'
+			]
+		]
 	}
 ];
 
@@ -108,6 +142,12 @@ export const votesOf = ({ likes }: Pick<Founder, 'likes'>) => likes.reduce((a, b
 
 /** Live is read by strangers: no sample numbers there, so no places either, until likes are real. */
 export const votesIn = (env: string) => env !== 'live';
+
+export const FOOTNOTE =
+	'Independent portrait based on public sources, not affiliated with or endorsed by the founders.';
+/** What stands at the foot of the League. Without a vote nothing is ranked, so it does not say so. */
+export const footnote = (open: boolean) =>
+	open ? `Ranked by community vote. ${FOOTNOTE}` : FOOTNOTE;
 
 /** Most likes first. `share`: of what the first has. */
 export function ranked(founders: Founder[]) {

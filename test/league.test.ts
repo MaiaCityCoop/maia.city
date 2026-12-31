@@ -3,8 +3,10 @@ import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import {
 	CATEGORIES,
+	FOOTNOTE,
 	FOUNDERS,
 	founderOf,
+	footnote,
 	MOST,
 	picked,
 	PLATFORMS,
@@ -33,6 +35,20 @@ test('live shows no sample numbers: only the first nominees, until the likes are
 	for (const file of ['Board', 'FounderPage', 'Film', 'Header', 'League']) {
 		const text = readFileSync(`src/lib/league/${file}.svelte`, 'utf8');
 		expect(text).toContain("import { OPEN } from './open'");
+	}
+});
+
+test('the footer says how the ranking comes about, and that no founder endorses it', () => {
+	expect(footnote(true)).toBe(`Ranked by community vote. ${FOOTNOTE}`);
+	// Nothing is ranked before there is a vote.
+	expect(footnote(false)).toBe(FOOTNOTE);
+	for (const page of ['League', 'FounderPage']) {
+		expect(readFileSync(`src/lib/league/${page}.svelte`, 'utf8')).toContain('<Footer');
+	}
+	for (const f of FOUNDERS) {
+		expect(f.sources.length).toBeGreaterThanOrEqual(2);
+		for (const [name, url] of f.sources)
+			expect([!!name, new URL(url).protocol]).toEqual([true, 'https:']);
 	}
 });
 
