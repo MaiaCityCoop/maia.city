@@ -20,9 +20,9 @@ export class Ground {
 	readonly #map = new Map<string, number[]>();
 
 	constructor(parts: readonly Carrying[]) {
-		for (const part of parts) this.#add(part);
+		for (const part of parts) this.#take(part);
 	}
-	#add({ corners, faces, how }: Carrying) {
+	#take({ corners, faces, how }: Carrying) {
 		const { place, turn = 0, size = 1 } = how;
 		const [s, c] = [Math.sin((turn * Math.PI) / 180), Math.cos((turn * Math.PI) / 180)];
 		const at = (n: number) => {
