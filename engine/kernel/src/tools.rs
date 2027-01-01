@@ -3,6 +3,7 @@ use crate::facts::FACTS;
 use crate::grain;
 use crate::shader;
 use crate::shape::Copy1;
+use std::cell::OnceCell;
 use wgpu::util::DeviceExt;
 
 /** The light with its distance, and what passes may know of a surface (wgsl/lit.wgsl, Kept). */
@@ -33,7 +34,7 @@ pub struct Pass<'a> {
     /** Its function and what it writes; none: only how far away things are. */
     pub fragment: Option<(&'a str, &'a [wgpu::TextureFormat])>,
     /** Shapes in the world, or one triangle over the whole picture. */
-    pub shapes: bool,
+    pub shapes: Option<Sides>,
     /** Whether it stands in the world, with a distance. */
     pub deep: bool,
     pub groups: &'a [Option<&'a wgpu::BindGroupLayout>],
@@ -49,14 +50,23 @@ pub enum Turn {
     Filled,
 }
 pub const TURNS: [Turn; 3] = [Turn::Only, Turn::Outline, Turn::Filled];
-/** How a surface is drawn. */
-#[derive(Clone)]
-pub struct Drawn {
+/** What of a shape is drawn: what is closed shows its outside only, what is open both its sides. */
+#[derive(Clone, Copy)]
+pub enum Sides {
+    Outside,
+    Both,
+}
+/** How a surface is drawn on one kind of shape: whole, or its outline first. */
+struct Ways {
     whole: wgpu::RenderPipeline,
     outline: Option<wgpu::RenderPipeline>,
 }
-impl Drawn {
-    pub fn new(device: &wgpu::Device, groups: &[Option<&wgpu::BindGroupLayout>], text: &str) -> Drawn {
+/** How a surface is drawn. A GPU works on each way for a good part of a second, so it is made when a
+ * shape first asks for it. */
+#[derive(Default)]
+pub struct Drawn([OnceCell<Ways>; 2]);
+impl Ways {
+    fn new(device: &wgpu::Device, groups: &[Option<&wgpu::BindGroupLayout>], text: &str, sides: Sides) -> Ways {
         let of = |text, fragment, turn| {
             let (vertex, fragment) = ("corner", Some((fragment, &FACTS[..])));
             pipeline(
@@ -65,7 +75,7 @@ impl Drawn {
                     text,
                     vertex,
                     fragment,
-                    shapes: true,
+                    shapes: Some(sides),
                     deep: true,
                     groups,
                     turn,
@@ -73,21 +83,30 @@ impl Drawn {
             )
         };
         match shader::uncut(text) {
-            None => Drawn {
+            None => Ways {
                 whole: of(text, "shaded", Turn::Only),
                 outline: None,
             },
-            Some(filled) => Drawn {
+            Some(filled) => Ways {
                 whole: of(&filled, "shaded", Turn::Filled),
                 outline: Some(of(text, "kernel_outline", Turn::Outline)),
             },
         }
     }
+}
+impl Drawn {
     /** What it does in this turn, if anything. */
-    pub fn at(&self, turn: Turn) -> Option<&wgpu::RenderPipeline> {
+    pub fn at(
+        &self,
+        device: &wgpu::Device,
+        groups: &[Option<&wgpu::BindGroupLayout>],
+        text: &str,
+        (turn, sides): (Turn, Sides),
+    ) -> Option<&wgpu::RenderPipeline> {
+        let ways = self.0[sides as usize].get_or_init(|| Ways::new(device, groups, text, sides));
         match turn {
-            Turn::Outline => self.outline.as_ref(),
-            _ => Some(&self.whole).filter(|_| (turn == Turn::Only) == self.outline.is_none()),
+            Turn::Outline => ways.outline.as_ref(),
+            _ => Some(&ways.whole).filter(|_| (turn == Turn::Only) == ways.outline.is_none()),
         }
     }
 }
@@ -125,16 +144,19 @@ pub fn pipeline(device: &wgpu::Device, p: Pass) -> wgpu::RenderPipeline {
             module: &module,
             entry_point: Some(p.vertex),
             compilation_options: Default::default(),
-            buffers: if p.shapes { &[Some(CORNER), Some(COPY)] } else { &[] },
+            buffers: if p.shapes.is_some() {
+                &[Some(CORNER), Some(COPY)]
+            } else {
+                &[]
+            },
         },
-        // The far side of what is closed is never seen; what is open has its faces both ways.
         primitive: wgpu::PrimitiveState {
-            cull_mode: p.shapes.then_some(wgpu::Face::Back),
+            cull_mode: matches!(p.shapes, Some(Sides::Outside)).then_some(wgpu::Face::Back),
             ..Default::default()
         },
         depth_stencil: p.deep.then(|| wgpu::DepthStencilState {
             format: if p.fragment.is_none() { SHADE } else { DEPTH },
-            depth_write_enabled: Some(p.shapes && p.turn != Turn::Filled),
+            depth_write_enabled: Some(p.shapes.is_some() && p.turn != Turn::Filled),
             depth_compare: Some(if p.turn == Turn::Filled {
                 wgpu::CompareFunction::Equal
             } else {
@@ -249,19 +271,22 @@ pub const UNIFORM: wgpu::BindingType = wgpu::BindingType::Buffer {
 pub const IS_UNIFORM: wgpu::BufferUsages = wgpu::BufferUsages::UNIFORM.union(wgpu::BufferUsages::COPY_DST);
 
 /** What the sun sees, and a piece of that, larger. */
-pub fn shades(device: &wgpu::Device, bare: &wgpu::BindGroupLayout) -> [wgpu::RenderPipeline; 2] {
+/** For all and for the piece that is close, each for what is closed and for what is open. */
+pub fn shades(device: &wgpu::Device, bare: &wgpu::BindGroupLayout) -> [[wgpu::RenderPipeline; 2]; 2] {
     let text = shader::seen_by_sun();
     ["corner_shade", "corner_near"].map(|vertex| {
-        let pass = Pass {
-            text: &text,
-            vertex,
-            fragment: None,
-            shapes: true,
-            deep: true,
-            groups: &[Some(bare)],
-            turn: Turn::Only,
-        };
-        pipeline(device, pass)
+        [Sides::Outside, Sides::Both].map(|sides| {
+            let pass = Pass {
+                text: &text,
+                vertex,
+                fragment: None,
+                shapes: Some(sides),
+                deep: true,
+                groups: &[Some(bare)],
+                turn: Turn::Only,
+            };
+            pipeline(device, pass)
+        })
     })
 }
 pub fn cleared(view: &wgpu::TextureView, store: wgpu::StoreOp) -> wgpu::RenderPassDepthStencilAttachment<'_> {

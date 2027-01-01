@@ -9,11 +9,11 @@ use crate::time::Clock;
 use crate::tools::*;
 use crate::world::{in_near, sight, world, Light, Sight, World};
 use glam::Vec3;
-use std::collections::HashMap;
+use std::{collections::HashMap, rc::Rc};
 
 struct Material {
     text: String,
-    drawn: Drawn,
+    drawn: Rc<Drawn>,
     params: wgpu::Buffer,
     group: wgpu::BindGroup,
 }
@@ -30,7 +30,7 @@ pub struct Gpu {
     /** For the sun's own pass, where the sun's picture cannot be read yet, and for ours. */
     groups: [wgpu::BindGroup; 2],
     layouts: [wgpu::BindGroupLayout; 2],
-    shades: [wgpu::RenderPipeline; 2],
+    shades: [[wgpu::RenderPipeline; 2]; 2],
     look: Look,
     /** One for each of the look's lights. */
     lights: Vec<wgpu::RenderPipeline>,
@@ -203,12 +203,11 @@ impl Gpu {
 
     /** How a surface is drawn. Many materials differ in their numbers only: they share it, for a GPU
      * works on each new one for a good part of a second. */
-    fn surface(&self, text: &str) -> Drawn {
+    fn surface(&self, text: &str) -> Rc<Drawn> {
         if let Some(same) = self.materials.values().find(|m| m.text == text) {
             return same.drawn.clone();
         }
-        let groups = [Some(&self.layouts[0]), Some(&self.layouts[1])];
-        Drawn::new(&self.device, &groups, text)
+        Rc::default()
     }
 
     fn resize(&mut self, size: [u32; 2]) {
@@ -289,7 +288,7 @@ impl Gpu {
         });
         pass.set_bind_group(0, &self.groups[0], &[]);
         pass.set_vertex_buffer(1, copies.slice(..));
-        for (n, pipeline) in self
+        for (n, pipelines) in self
             .shades
             .iter()
             .enumerate()
@@ -297,27 +296,28 @@ impl Gpu {
         {
             let side = SHADE_SIDE as f32;
             pass.set_viewport(side * n as f32, 0.0, side, side, 0.0, 1.0);
-            pass.set_pipeline(pipeline);
             for run in runs(places) {
                 let Some(shape) = self.parts.get(&places[run.start].part) else {
                     continue;
                 };
+                pass.set_pipeline(&pipelines[shape.sides() as usize]);
                 let there = |i: &usize| {
                     let [x, y, z, size] = places[*i].copy.at;
                     !places[*i].around && (n == 0 || in_near(seen, r, Vec3::new(x, y, z), shape.reach * size))
                 };
                 // Neighbours that count are still one draw.
                 for on in run.filter(there).collect::<Vec<_>>().chunk_by(|a, b| a + 1 == *b) {
-                    put(&mut pass, shape, shape.count, on[0]..on[on.len() - 1] + 1);
+                    put(&mut pass, shape, on[0]..on[on.len() - 1] + 1);
                 }
             }
         }
     }
 
     /** Puts a material on for this turn, if it has anything to do in it. */
-    fn wear(&self, pass: &mut wgpu::RenderPass, id: u32, turn: Turn) -> Option<&wgpu::BindGroup> {
+    fn wear(&self, pass: &mut wgpu::RenderPass, id: u32, how: (Turn, Sides)) -> Option<&wgpu::BindGroup> {
         let m = self.materials.get(&id)?;
-        pass.set_pipeline(m.drawn.at(turn)?);
+        let groups = [Some(&self.layouts[0]), Some(&self.layouts[1])];
+        pass.set_pipeline(m.drawn.at(&self.device, &groups, &m.text, how)?);
         Some(&m.group)
     }
 
@@ -334,23 +334,24 @@ impl Gpu {
         for turn in TURNS {
             for run in runs(places) {
                 let first = &places[run.start];
-                let (Some(shape), Some(group)) =
-                    (self.parts.get(&first.part), self.wear(&mut pass, first.material, turn))
-                else {
+                let Some(shape) = self.parts.get(&first.part) else {
+                    continue;
+                };
+                // What stands round everything is seen from within only.
+                let sides = if places[run.clone()].iter().all(|p| p.around) {
+                    Sides::Outside
+                } else {
+                    shape.sides()
+                };
+                let Some(group) = self.wear(&mut pass, first.material, (turn, sides)) else {
                     continue;
                 };
                 pass.set_bind_group(1, group, &[]);
-                // What stands round everything is seen from within only.
-                let count = if places[run.clone()].iter().all(|p| p.around) {
-                    shape.front
-                } else {
-                    shape.count
-                };
-                put_seen(&mut pass, shape, count, (run.start as u32, &copies[run]), sight);
+                put_seen(&mut pass, shape, (run.start as u32, &copies[run]), sight);
             }
-            if let Some(group) = self.wear(&mut pass, self.light.floor, turn) {
+            if let Some(group) = self.wear(&mut pass, self.light.floor, (turn, Sides::Outside)) {
                 pass.set_bind_group(1, group, &[]);
-                put(&mut pass, &self.floor, self.floor.front, places.len()..places.len() + 1);
+                put(&mut pass, &self.floor, places.len()..places.len() + 1);
             }
         }
         drop(pass);

@@ -61,10 +61,17 @@ fn kept(light: vec3f, far: f32, n: vec3f, rough: f32, metal: f32) -> Kept {
 @vertex fn whole(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
 	return vec4f(f32(i32(i & 1u) * 4 - 1), f32(i32(i >> 1u) * 4 - 1), 1.0, 1.0);
 }
-/// One of the surfaces that a pixel shows, lit.
-fn met(at: vec2i, i: i32, far: f32, turns: vec4u, way: vec3f) -> Kept {
-	let color = textureLoad(colors, at, i);
-	let kind = textureLoad(kinds, at, i);
+/// Whether two samples are so close and turned so alike that one light does for both, as with the
+/// leaves of a tree: each has its own edges, and a pixel shows some of four.
+fn alike(far: vec2f, a: vec4u, b: vec4u) -> bool {
+	if (far.x == far.y && all(a == b)) { return true; }
+	if (abs(far.x - far.y) > 0.01 * min(far.x, far.y)) { return false; }
+	let s = vec4f(a) / 65535.0;
+	let t = vec4f(b) / 65535.0;
+	return dot(kernel_unfolded(s.xy), kernel_unfolded(t.xy)) > 0.9 && dot(kernel_unfolded(s.zw), kernel_unfolded(t.zw)) > 0.9;
+}
+/// One of the surfaces that a pixel shows, lit; `color` and `kind` as its samples have them on average.
+fn met(color: vec4f, kind: vec4f, far: f32, turns: vec4u, way: vec3f) -> Kept {
 	let t = vec4f(turns) / 65535.0;
 	let n = kernel_unfolded(t.zw);
 	let place = world.eye.xyz + way * far;
@@ -101,25 +108,37 @@ fn met(at: vec2i, i: i32, far: f32, turns: vec4u, way: vec3f) -> Kept {
 		turns[i] = textureLoad(turned_to, at, i);
 	}
 	var sum = Kept(vec4f(0.0), vec4f(0.0));
+	var done = array<bool, 4>(false, false, false, false);
 	for (var i = 0; i < 4; i++) {
-		// Samples of one surface have the same numbers to the last bit: they are lit once.
-		var many = 0.0;
-		var first = true;
-		for (var j = 0; j < 4; j++) {
-			if (far[i] == far[j] && all(turns[i] == turns[j])) {
-				many += 0.25;
-				first = first && j >= i;
-			}
-		}
-		if (!first) { continue; }
-		var one: Kept;
+		if (done[i]) { continue; }
 		if (far[i] == 0.0) {
-			one = kept(sky(way, 0.15, world.sky.x, look), 1000.0, vec3f(0.0, 1.0, 0.0), 1.0, 0.0);
-		} else {
-			one = met(at, i, far[i], turns[i], way);
+			// Nothing stands there: the sky, once for all that see it.
+			var many = 0.0;
+			for (var j = i; j < 4; j++) {
+				if (far[j] == 0.0) { many += 0.25; done[j] = true; }
+			}
+			let one = kept(sky(way, 0.15, world.sky.x, look), 1000.0, vec3f(0.0, 1.0, 0.0), 1.0, 0.0);
+			sum.light += one.light * many;
+			sum.facts += one.facts * many;
+			continue;
 		}
-		sum.light += one.light * many;
-		sum.facts += one.facts * many;
+		let kind = textureLoad(kinds, at, i);
+		var colors_ = textureLoad(colors, at, i);
+		var kinds_ = kind;
+		var many = 1.0;
+		for (var j = i + 1; j < 4; j++) {
+			if (done[j] || !alike(vec2f(far[i], far[j]), turns[i], turns[j])) { continue; }
+			// The metal says what a surface is made of: what differs there is two surfaces.
+			let other = textureLoad(kinds, at, j);
+			if (abs(other.y - kind.y) > 0.01) { continue; }
+			colors_ += textureLoad(colors, at, j);
+			kinds_ += other;
+			many += 1.0;
+			done[j] = true;
+		}
+		let one = met(colors_ / many, kinds_ / many, far[i], turns[i], way);
+		sum.light += one.light * many * 0.25;
+		sum.facts += one.facts * many * 0.25;
 	}
 	return sum;
 }

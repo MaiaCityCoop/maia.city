@@ -75,7 +75,7 @@ impl Facts {
                 text: &light.lit,
                 vertex: "whole",
                 fragment: Some(("lit", &KEPT)),
-                shapes: false,
+                shapes: None,
                 deep: false,
                 groups: &[Some(world), Some(&self.layout)],
                 turn: Turn::Only,
