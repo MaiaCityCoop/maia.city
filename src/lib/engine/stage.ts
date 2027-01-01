@@ -3,6 +3,7 @@
 import { linkKey, type Loaded, type Manifest } from '../../../api/shared';
 import { broke, leave } from './broke';
 import type { Shown } from './cut';
+import { Carriers, type Ground } from './ground';
 import { type Gpu, type Kernel, openKernel } from './kernel';
 import { type LightNow, litBy } from './light';
 import { Flight, memory, Pace, type Size, sized } from './pace';
@@ -71,6 +72,9 @@ export class Stage implements Screen<Moved> {
 	#look = { own: {} as Record<string, number>, sent: '', apart: '' };
 	#passes: string[] = [];
 	loading = { grown: 0, kernel: 0, first: 0 };
+	/** What carries somebody who walks through the world, where it says what does. */
+	ground: Ground | null = null;
+	#carriers = new Carriers();
 	/** Why the kernel broke. After that it answers nothing sensible, so this is said instead. */
 	#broken: Error | null = null;
 
@@ -155,7 +159,7 @@ export class Stage implements Screen<Moved> {
 		const { parts, materials } = s.dataOf<s.ProgramData>(program);
 		const params = s.settings(program, data.params);
 		const { key, wasm } = await wasmOf(program, this.say);
-		const name = JSON.stringify([key, data.seed, params]);
+		const name = JSON.stringify([key, data.seed, params, this.#carriers.of(at)]);
 		let grown = this.#grown.get(at);
 		if (grown?.name !== name) {
 			const input = { seed: data.seed, tick: 0, params, text: '' };
@@ -167,6 +171,7 @@ export class Stage implements Screen<Moved> {
 				const bytes = p.corners.byteLength + p.faces.byteLength;
 				const which = `part ${parts[p.name]} of ${program.id}, ${bytes} bytes`;
 				this.#ask((k) => k.part(part, p.corners, p.faces), which);
+				this.#carriers.grew(`${at} ${parts[p.name]}`, p);
 				this.#triangles.set(part, p.faces.length / 3);
 				return { part, own: parts[p.name], in: materials[p.material], box: s.boxOf(p.corners) };
 			});
@@ -197,7 +202,10 @@ export class Stage implements Screen<Moved> {
 	async show(m: Manifest, world: s.WorldData) {
 		this.loading = { grown: 0, kernel: 0, first: 0 };
 		this.#looks(m, world.look);
+		const carrying = s.carrying(world);
+		this.#carriers.want(carrying);
 		await this.#ahead(m, world);
+		this.ground = this.#carriers.ground(carrying);
 		const still: number[] = [];
 		const steps: Built['steps'] = [];
 		for (const node of world.nodes) {

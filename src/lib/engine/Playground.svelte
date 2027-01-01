@@ -37,8 +37,10 @@
 		if (root && walked) untrack(() => walk.enter(views[0]));
 	});
 
-	const prepare = (stage: Stage, manifest: Manifest) =>
-		stage.show(manifest, dataOf<WorldData>(manifest.docs[manifest.root]));
+	const prepare = async (stage: Stage, manifest: Manifest) => {
+		await stage.show(manifest, dataOf<WorldData>(manifest.docs[manifest.root]));
+		walk.ground = stage.ground;
+	};
 </script>
 
 <EngineView kind="world" heading="Worlds" {viewed} {whole}>

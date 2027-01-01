@@ -63,7 +63,7 @@ export type WorldData = {
 	look?: MaterialData;
 	floor: MaterialData;
 	assets: Record<string, Link>;
-	nodes: (Standing & { id: string; asset: string; parts: string[] })[];
+	nodes: (Standing & { id: string; asset: string; parts: string[]; ground?: string[] })[];
 	steps: StepData[];
 	views?: View[];
 };
@@ -88,6 +88,12 @@ export const settings = (program: Loaded, own: Record<string, number>) =>
 		Object.entries(dataOf<ProgramData>(program).params ?? {})
 			.sort(([a], [b]) => (a < b ? -1 : 1))
 			.map(([name, dial]) => [name, own[name] ?? dial.value])
+	);
+
+/** The parts that carry somebody who walks, each by its asset and its name, and how it stands. */
+export const carrying = ({ nodes, assets }: WorldData) =>
+	nodes.flatMap((how) =>
+		(how.ground ?? []).map((part) => ({ key: `${linkKey(assets[how.asset])} ${part}`, how }))
 	);
 
 /** What a world's look says of each of its settings. */

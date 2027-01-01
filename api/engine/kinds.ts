@@ -212,6 +212,8 @@ const KINDS = {
 				turn: z.number().optional(),
 				/** How many times as large as it grew. */
 				size: z.number().positive().max(100).optional(),
+				/** Which of its parts carry somebody who walks: floors, steps, the land. */
+				ground: z.array(name).optional(),
 				/** It stands round everything, as a hall does, and throws no shadow. */
 				around: z.boolean().optional()
 			})
