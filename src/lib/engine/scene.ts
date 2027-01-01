@@ -25,6 +25,8 @@ export type AssetData = {
 	seed: number;
 	params: Record<string, number>;
 	materials: Record<string, MaterialData>;
+	/** Its parts belong together as they grew. */
+	whole?: boolean;
 	/** What it is shown in when it stands alone. */
 	look?: MaterialData;
 };
@@ -36,6 +38,24 @@ export type StepData = {
 	params: Record<string, number>;
 	text: string;
 };
+/** Where somebody stands, and what they look at. */
+export type View = {
+	id: string;
+	title: string;
+	eye: readonly [number, number, number];
+	look: readonly [number, number, number];
+	fov: number;
+};
+/** How something stands in a world. */
+export type Standing = {
+	place: readonly number[];
+	/** Degrees round its own middle, against the clock as seen from above. */
+	turn?: number;
+	/** How many times as large as it grew. */
+	size?: number;
+	/** It stands round everything and throws no shadow, as a hall does. */
+	around?: boolean;
+};
 export type WorldData = {
 	seconds: number;
 	sun: { height: number; turn: number; strength: number; warmth: number };
@@ -43,15 +63,9 @@ export type WorldData = {
 	look?: MaterialData;
 	floor: MaterialData;
 	assets: Record<string, Link>;
-	nodes: {
-		id: string;
-		asset: string;
-		parts: string[];
-		place: [number, number, number];
-		/** It stands round everything and throws no shadow, as a hall does. */
-		around?: boolean;
-	}[];
+	nodes: (Standing & { id: string; asset: string; parts: string[] })[];
 	steps: StepData[];
+	views?: View[];
 };
 
 export const dataOf = <T>(doc: Loaded) => doc.data as T;
@@ -103,12 +117,20 @@ export function boxOf(corners: Float32Array): Box {
 	return box;
 }
 
+const most = (all: readonly number[]) => Math.max(...all);
 /** Wider than this to each side, a part is no piece to put on a table. */
 const LARGE = 4;
 /** Parts beside each other on the floor, each as wide as it is; answers where, and how wide the
- * row is and how high. What is large (a hall, a meadow) stands as it grew, all round one middle. */
-export function row(boxes: readonly Box[]) {
+ * row is and how high. What is large (a hall, a meadow) stands as it grew, all round one middle;
+ * so does what is one thing (`whole`), which is looked at from outside, its lowest on the floor. */
+export function row(boxes: readonly Box[], whole = false) {
 	const GAP = 0.12;
+	if (whole) {
+		const [wide, top] = [boxes.map((b) => b.wide), boxes.map((b) => b.top)].map(most);
+		const low = -most(boxes.map((b) => -b.low));
+		const places = boxes.map(() => [0, -low, 0]);
+		return { places, large: false, width: wide * 2, height: top - low };
+	}
 	const width = boxes.reduce((n, b) => n + b.wide * 2 + GAP, -GAP);
 	let x = -width / 2;
 	const large = boxes.some((b) => b.wide > LARGE);
@@ -137,13 +159,16 @@ export class Numbers {
 	}
 }
 
-/** One part as it stands, not turned; `around` is for what throws no shadow, as a hall does. */
-export const standing = (
-	part: number,
-	material: number,
-	[x, y, z]: readonly number[],
-	around = false
-) => [...[part, material, x, y, z], ...[0, 0, 0, 1], ...[1, 0, around ? 1 : 0]];
+/** One part as it stands: its place, its turn as a quaternion, its size, no seed, and how. */
+export function standing(part: number, material: number, how: Standing): number[] {
+	const { place, turn = 0, size = 1, around = false } = how;
+	const half = (turn * Math.PI) / 360;
+	return [
+		...[part, material, ...place],
+		...[0, Math.sin(half), 0, Math.cos(half)],
+		...[size, 0, around ? 1 : 0]
+	];
+}
 
 type Some = readonly (number | undefined)[];
 /** Every part and every material that programs may place, each at least once, in the middle. A GPU
@@ -154,7 +179,7 @@ export function eachOnce(all: readonly { parts: Some; materials: Some }[]): numb
 		const [parts, materials] = [there(one.parts), there(one.materials)];
 		if (!parts.length || !materials.length) return [];
 		return Array.from({ length: Math.max(parts.length, materials.length) }, (_, i) =>
-			standing(parts[i % parts.length], materials[i % materials.length], [0, 0, 0])
+			standing(parts[i % parts.length], materials[i % materials.length], { place: [0, 0, 0] })
 		).flat();
 	});
 }

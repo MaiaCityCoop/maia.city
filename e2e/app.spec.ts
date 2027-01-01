@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { LIVE, signUp, roleIs, liveOp, checkEnvironments } from './accounts';
 import { checkDataStates } from './data-states';
 import { checkMcp } from './mcp';
+import { checkWalked } from './walked';
 
 const run = Date.now().toString(36);
 
@@ -55,6 +56,7 @@ test('one account system, roles per environment, artifacts, storage', async ({ b
 	await expect(chat.getByRole('alert')).toContainText('not connected in this environment');
 	await chat.getByRole('button', { name: 'Close' }).click();
 	await expect(chat).toHaveCount(0);
+	await checkWalked(alice);
 
 	// --- No view pans sideways on a phone, scrolled to the top or the bottom.
 	await alice.setViewportSize({ width: 390, height: 844 });

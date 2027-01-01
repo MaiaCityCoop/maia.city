@@ -8,7 +8,7 @@
 	import { untrack } from 'svelte';
 	import { action } from '../data.svelte';
 	import { Again } from './again';
-	import type { Clock, Orbit } from './clock.svelte';
+	import type { Clock } from './clock.svelte';
 	import type { Size } from './pace';
 	import { Reporter } from './report';
 	import type { Shown } from './cut';
@@ -40,7 +40,8 @@
 		moment: () => Shown | null;
 		/** Puts the manifest on the stage. */
 		prepare: (stage: S, manifest: Manifest) => Promise<void>;
-		orbit?: Orbit;
+		/** What a drag and a wheel on the picture do: turn it, or look round and walk in it. */
+		orbit?: { drag(x: number, y: number): void; zoom(by: number): void };
 		/** What a hand on the picture does, where it does not turn it. */
 		hand?: Attachment<HTMLCanvasElement>;
 		/** What `moment` goes by: it stands still until there is a picture. */
