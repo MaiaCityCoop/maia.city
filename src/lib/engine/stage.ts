@@ -204,10 +204,7 @@ export class Stage implements Screen<Moved> {
 			const link = world.assets[node.asset];
 			const parts = await this.#asset(m, linkKey(link), s.linked(m, link));
 			for (const name of node.parts)
-				if (parts[name])
-					still.push(
-						...s.standing(parts[name].part, parts[name].material, node.place, node.around)
-					);
+				if (parts[name]) still.push(...s.standing(parts[name].part, parts[name].material, node));
 		}
 		for (const data of world.steps) {
 			const link = world.assets[data.asset];
@@ -263,23 +260,27 @@ export class Stage implements Screen<Moved> {
 			const part = this.#numbers.parts.of(`sample ${name}`);
 			this.#ask((k) => k.part(part, corners, faces));
 			this.#triangles.set(part, faces.length / 3);
-			return s.standing(part, material, [i ? 0.75 : -0.75, i ? 0 : 0.5, 0]);
+			return s.standing(part, material, { place: [i ? 0.75 : -0.75, i ? 0 : 0.5, 0] });
 		});
 		const floor = this.#material('floor', s.PLAIN_FLOOR);
 		this.#built = { still: new Float32Array(still), steps: [], lit: { ...s.STUDIO, floor } };
 		return { width: 3.2, height: 1, large: false };
 	}
 
-	/** One asset alone: the parts named, side by side; answers how wide and high they stand. */
+	/** One asset alone: the parts named, side by side or as the one thing they are; answers how wide and high they stand. */
 	async lay(m: Manifest, asset: Loaded, names: readonly string[], most: number) {
-		this.#looks(m, s.dataOf<s.AssetData>(asset).look);
+		const { look, whole } = s.dataOf<s.AssetData>(asset);
+		this.#looks(m, look);
 		const parts = await this.#asset(m, asset.id, asset);
 		let chosen = names.map((name) => parts[name]).filter((p) => p !== undefined);
 		// Of small things only the first few, of a large one all of it.
-		if (!s.row(chosen.map((p) => p.box)).large || chosen.length === 1)
+		if (!whole && (!s.row(chosen.map((p) => p.box)).large || chosen.length === 1))
 			chosen = chosen.slice(0, most);
-		const { places, width, height, large } = s.row(chosen.map((p) => p.box));
-		const still = chosen.flatMap((p, i) => s.standing(p.part, p.material, places[i], large));
+		const boxes = chosen.map((p) => p.box);
+		const { places, width, height, large } = s.row(boxes, whole);
+		const still = chosen.flatMap((p, i) =>
+			s.standing(p.part, p.material, { place: places[i], around: large })
+		);
 		const floor = this.#material('floor', s.PLAIN_FLOOR);
 		this.#built = { still: new Float32Array(still), steps: [], lit: { ...s.STUDIO, floor } };
 		return { width, height, large };

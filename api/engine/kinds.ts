@@ -186,6 +186,8 @@ const KINDS = {
 		seed: z.number().int().min(0).default(1),
 		params: params.default({}),
 		materials: z.record(name, material),
+		/** Its parts belong together as they grew, as a chair's do: the Library shows it as one thing. */
+		whole: z.boolean().optional(),
 		/** A program of type look, in which the Library shows it; without one the kernel's plain one. */
 		look: material.optional()
 	}),
@@ -206,10 +208,24 @@ const KINDS = {
 		nodes: z.array(
 			z.object({
 				...{ id: z.string(), asset: name, parts: z.array(name), place: point },
+				/** Degrees round its own middle, against the clock as seen from above. */
+				turn: z.number().optional(),
+				/** How many times as large as it grew. */
+				size: z.number().positive().max(100).optional(),
 				/** It stands round everything, as a hall does, and throws no shadow. */
 				around: z.boolean().optional()
 			})
 		),
+		/** Where it can be looked at from, and walked about from; the Playground opens at the first. */
+		views: z
+			.array(
+				z.object({
+					...{ id: z.string(), title: z.string().min(1).max(60), eye: point, look: point },
+					fov: z.number().min(10).max(110).default(60)
+				})
+			)
+			.max(24)
+			.optional(),
 		steps: z.array(
 			z.object({
 				id: z.string(),

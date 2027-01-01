@@ -1,7 +1,7 @@
 // The engine's viewer without a GPU: the sample documents are ones the ops take, a program gets
 // nothing but its input, and pictures keep their pace.
 import { expect, test } from 'bun:test';
-import { TRACE } from '../api/engine';
+import { checkKind, TRACE } from '../api/engine';
 import type { Manifest } from '../api/shared';
 import { rowsOf, stepOf } from '../src/lib/engine/lanes';
 import { Flight, Pace, pixels } from '../src/lib/engine/pace';
@@ -307,8 +307,8 @@ test('what sounds at the same time lies in rows below each other', () => {
 });
 
 test('what stands round everything says so, so that it throws no shadow', () => {
-	expect(standing(3, 4, [1, 2, 5])).toEqual([3, 4, 1, 2, 5, 0, 0, 0, 1, 1, 0, 0]);
-	expect(standing(3, 4, [1, 2, 5], true).at(-1)).toBe(1);
+	expect(standing(3, 4, { place: [1, 2, 5] })).toEqual([3, 4, 1, 2, 5, 0, 0, 0, 1, 1, 0, 0]);
+	expect(standing(3, 4, { place: [1, 2, 5], around: true }).at(-1)).toBe(1);
 });
 
 test('a late picture says whether the browser itself came late', () => {
@@ -354,4 +354,49 @@ test('the picture nobody sees has every part and every material a world will eve
 	expect(at(0)).toEqual([1, 2, 3, 4, 4]);
 	expect(at(1)).toEqual([10, 11, 10, 12, 13]);
 	expect(at(9)).toEqual([1, 1, 1, 1, 1]);
+});
+
+test('a thing of a world is turned and sized where it stands', () => {
+	const [as, turned] = [
+		standing(1, 2, { place: [3, 0, 4] }),
+		standing(1, 2, { place: [3, 0, 4], turn: 90, size: 2, around: true })
+	];
+	expect(as).toEqual([1, 2, 3, 0, 4, 0, 0, 0, 1, 1, 0, 0]);
+	expect(turned.slice(0, 5)).toEqual([1, 2, 3, 0, 4]);
+	expect(turned[6]).toBeCloseTo(Math.SQRT1_2, 6);
+	expect(turned[8]).toBeCloseTo(Math.SQRT1_2, 6);
+	expect(turned.slice(9)).toEqual([2, 0, 1]);
+});
+
+test('what is one thing stands together, and is looked at from outside however large it is', () => {
+	const boxes = [
+		{ wide: 6, top: 5, low: 0.5 },
+		{ wide: 1, top: 2, low: -0.5 }
+	];
+	expect(row(boxes, true)).toEqual({
+		places: [
+			[0, 0.5, 0],
+			[0, 0.5, 0]
+		],
+		large: false,
+		width: 12,
+		height: 5.5
+	});
+});
+
+test('a world says how its things are turned and where it is looked at from', () => {
+	const say = {
+		sun: { height: 40, turn: 0, strength: 3, warmth: 0 },
+		sky: { strength: 1 },
+		floor: { shader: { doc: 'plain', at: 'main' }, params: {} },
+		assets: {},
+		nodes: [{ id: 'a', asset: 'box', parts: ['box'], place: [0, 0, 0], turn: 30, size: 2 }],
+		steps: [],
+		views: [{ id: 'in', title: 'Inside', eye: [0, 1.6, 0], look: [0, 1.6, 1], fov: 60 }]
+	};
+	const files = {};
+	expect(() => checkKind('world', { data: say, files })).not.toThrow();
+	const wrong = (now: object) => () => checkKind('world', { data: { ...say, ...now }, files });
+	expect(wrong({ nodes: [{ ...say.nodes[0], size: 0 }] })).toThrow();
+	expect(wrong({ views: [{ ...say.views[0], fov: 0 }] })).toThrow();
 });
