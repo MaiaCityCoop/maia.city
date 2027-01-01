@@ -5,13 +5,15 @@ import type { Ground } from './ground';
 import type { View } from './scene';
 
 /** Metres in a second. */
-const PACE = 2.2;
+const PACE = 4.4;
 /** How far before them the point lies that they look at: what is near it has the finest shadow. */
 const AHEAD = 4;
 /** Nearly straight up or down. */
 const STEEP = 1.45;
 /** No more than this is walked at once, however long the page stood. */
 const STRIDE = 0.1;
+/** A slow picture is walked in parts of so many seconds: its stride is no longer than a stair's tread. */
+const PART = 0.02;
 /** How high their eyes are over their feet. */
 const TALL = 1.6;
 /** How wide a foot is to each side: small gaps in the ground do not swallow it. */
@@ -70,7 +72,7 @@ export class Walk {
 		this.#up = Math.min(Math.max(this.#up - y * 0.0035, -STEEP), STEEP);
 	}
 	zoom(by: number) {
-		this.#walk(Math.min(Math.max(-by * 0.003, -0.6), 0.6), 0);
+		this.#walk(Math.min(Math.max(-by * 0.006, -0.6), 0.6), 0);
 	}
 	/** Whether this key is one to walk with. */
 	press(code: string, down: boolean) {
@@ -85,6 +87,11 @@ export class Walk {
 	}
 	/** Call for every picture with the seconds since the last one. */
 	step(seconds: number) {
+		const all = Math.min(seconds, STRIDE);
+		const parts = Math.max(1, Math.ceil(all / PART));
+		for (let i = 0; i < parts; i++) this.#part(all / parts);
+	}
+	#part(seconds: number) {
 		this.#settle(seconds);
 		let [ahead, right] = [0, 0];
 		for (const code of this.#held) {
@@ -93,7 +100,7 @@ export class Walk {
 		}
 		const both = Math.hypot(ahead, right);
 		if (!both) return;
-		const far = (PACE * Math.min(seconds, STRIDE)) / both;
+		const far = (PACE * seconds) / both;
 		this.#walk(ahead * far, right * far);
 	}
 	#walk(ahead: number, right: number) {
@@ -138,7 +145,7 @@ export class Walk {
 		const [x, y, z] = this.#eye;
 		const to = this.#feet + TALL;
 		if (Math.abs(to - y) < 1e-4) return;
-		this.#eye = [x, to + (y - to) * SETTLE ** Math.min(seconds, STRIDE), z];
+		this.#eye = [x, to + (y - to) * SETTLE ** seconds, z];
 	}
 }
 

@@ -44,6 +44,21 @@ test('keys walk where it looks, as fast on a slow screen, and never up or down',
 	expect([...once.camera]).toEqual(before);
 });
 
+test('a second takes them four and a half metres or so, in short steps however slow the screen', () => {
+	const [w, tall] = [walk(), walk()];
+	for (const one of [w, tall]) one.press('KeyW', true);
+	for (let i = 0; i < 60; i++) w.step(1 / 60);
+	expect(2 - w.camera[2]).toBeCloseTo(4.4, 3);
+	// A stair of 20 cm treads, each 19 cm high: no slow picture leaps over two of them.
+	const under = (_: number, z: number, feet: number) => {
+		const y = Math.max(0, Math.ceil((1.5 - z) / 0.2)) * 0.19;
+		return y <= feet + 0.35 ? y : null;
+	};
+	tall.ground = { under } as unknown as NonNullable<typeof tall.ground>;
+	for (let i = 0; i < 30; i++) tall.step(0.1);
+	expect(tall.camera[1]).toBeGreaterThan(3);
+});
+
 test('two ways at once are no faster than one, and right is at the right hand', () => {
 	const [one, two] = [walk(), walk()];
 	one.press('ArrowRight', true);
