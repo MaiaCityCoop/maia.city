@@ -132,7 +132,7 @@ impl Look {
                 text,
                 vertex: "whole",
                 fragment: Some((writes.0, writes.1)),
-                shapes: false,
+                shapes: None,
                 deep: false,
                 groups: &[Some(&self.layout)],
             };

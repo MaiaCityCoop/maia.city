@@ -26,10 +26,10 @@ pub fn reach(corners: &[f32], faces: &[u32]) -> Result<f32, String> {
         .fold(0.0, f32::max))
 }
 
-/** The faces to draw when only what is turned to the eye is drawn: each runs round the way its corners'
- * normals look. A shape with an open edge can be seen from behind and has each face both ways; one
- * that is closed cannot, and its far side costs nothing. */
-pub fn turned(corners: &[f32], faces: &[u32]) -> Vec<u32> {
+/** The faces, each running round the way its corners' normals look, and whether the shape has an open
+ * edge: then it can be seen from behind and is drawn from both sides. One that is closed cannot, and its
+ * far side costs nothing. */
+pub fn turned(corners: &[f32], faces: &[u32]) -> (Vec<u32>, bool) {
     let at = |i: u32, from: usize| Vec3::from_slice(&corners[i as usize * 8 + from..]);
     let out = |f: &[u32]| {
         let across = (at(f[1], 0) - at(f[0], 0)).cross(at(f[2], 0) - at(f[0], 0));
@@ -40,7 +40,7 @@ pub fn turned(corners: &[f32], faces: &[u32]) -> Vec<u32> {
             [f[0], f[1], f[2]]
         }
     };
-    let mut all: Vec<u32> = faces.chunks_exact(3).flat_map(out).collect();
+    let all: Vec<u32> = faces.chunks_exact(3).flat_map(out).collect();
     // In a closed shape every edge is walked once each way, so all of them together come to zero.
     let open = all.chunks_exact(3).fold(0u64, |sum, f| {
         let [a, b, c] = [f[0], f[1], f[2]].map(|i| named(at(i, 0)));
@@ -49,11 +49,7 @@ pub fn turned(corners: &[f32], faces: &[u32]) -> Vec<u32> {
             .wrapping_add(edge(b, c))
             .wrapping_add(edge(c, a))
     });
-    if open != 0 {
-        let back: Vec<u32> = all.chunks_exact(3).flat_map(|f| [f[0], f[2], f[1]]).collect();
-        all.extend(back);
-    }
-    all
+    (all, open != 0)
 }
 /** A number for a place, the same for corners less than a hair apart. */
 fn named(at: Vec3) -> u64 {
@@ -78,14 +74,11 @@ pub struct Piece {
     pub at: Vec3,
     pub reach: f32,
 }
-/** `front`: no piece goes over from the first so many corners of faces to those after them. */
-pub fn pieces(corners: &[f32], faces: &[u32], front: usize) -> Vec<Piece> {
+pub fn pieces(corners: &[f32], faces: &[u32]) -> Vec<Piece> {
     let at = |i: &u32| Vec3::from_slice(&corners[*i as usize * 8..]);
-    let (first, back) = faces.split_at(front);
     let mut from = 0;
-    first
+    faces
         .chunks(TOGETHER * 3)
-        .chain(back.chunks(TOGETHER * 3))
         .map(|some| {
             let (low, high) = some
                 .iter()
@@ -173,16 +166,17 @@ mod tests {
         assert!(reach(&[f32::NAN; 8], &[0, 0, 0]).is_err());
     }
     #[test]
-    fn a_closed_shape_shows_its_outside_and_an_open_one_both_sides() {
+    fn a_shape_with_an_open_edge_is_known_and_has_no_face_twice() {
         let corner = |p: [f32; 3]| [p[0], p[1], p[2], p[0] - 0.2, p[1] - 0.2, p[2] - 0.2, 0.0, 0.0];
         let corners = [[0., 0., 0.], [1., 0., 0.], [0., 1., 0.], [0., 0., 1.]]
             .map(corner)
             .concat();
         // The second one runs the wrong way round.
         let faces = [0, 2, 1, 0, 3, 1, 0, 3, 2, 1, 2, 3];
-        assert_eq!(turned(&corners, &faces), [0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3]);
-        assert_eq!(turned(&corners, &faces[..9]).len(), 18);
-        assert_eq!(turned(&corners, &faces[9..]), [1, 2, 3, 1, 3, 2]);
+        let round = [0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3];
+        assert_eq!(turned(&corners, &faces), (round.to_vec(), false));
+        assert_eq!(turned(&corners, &faces[..9]), (round[..9].to_vec(), true));
+        assert_eq!(turned(&corners, &faces[9..]), (round[9..].to_vec(), true));
     }
     #[test]
     fn a_shape_is_drawn_in_pieces_of_neighbours() {
@@ -192,13 +186,11 @@ mod tests {
             .flat_map(|i| [(i / 3) as f32, (i % 3) as f32, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0])
             .collect();
         let faces: Vec<u32> = (0..n * 3).collect();
-        let all = pieces(&corners, &faces, faces.len());
+        let all = pieces(&corners, &faces);
         let ends: Vec<_> = all.iter().map(|p| p.faces.clone()).collect();
         assert_eq!(ends, [0..TOGETHER as u32 * 3, TOGETHER as u32 * 3..n * 3]);
         assert_eq!(all[1].at, Vec3::new(TOGETHER as f32 + 4.5, 1.0, 0.0));
         assert!((4.5..5.0).contains(&all[1].reach));
-        // None goes over from the front to what is only its back.
-        assert_eq!(pieces(&corners, &faces, 30)[0].faces, 0..30);
         let turned = Copy1 {
             at: [1.0, 0.0, 0.0, 2.0],
             turn: [0.0, 1.0, 0.0, 0.0],
