@@ -35,7 +35,16 @@ export async function checkWalked(alice: Page) {
 		'aria-pressed',
 		'true'
 	);
-	await expect(alice.getByRole('button', { name: 'Fill the screen' })).toBeVisible();
+	// The whole screen is the picture's, from side to side.
+	await alice.getByRole('button', { name: 'Fill the screen' }).click();
+	const leave = alice.getByRole('button', { name: 'Leave fullscreen' });
+	await expect(leave).toBeVisible();
+	const wide = () =>
+		alice.evaluate(
+			() => document.querySelector('canvas')!.getBoundingClientRect().width / innerWidth
+		);
+	await expect.poll(wide).toBe(1);
+	await leave.click();
 	await expect(alice.getByRole('slider')).toHaveCount(0);
 	await expect(alice.getByRole('button', { name: /^(Play|Pause) the world/ })).toHaveCount(0);
 }

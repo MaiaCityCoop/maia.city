@@ -78,3 +78,12 @@ test('nobody looks over their own head', () => {
 	// Still before them, and not behind.
 	expect(w.camera[5]).toBeLessThan(view.eye[2]);
 });
+
+test('the look goes where the hand goes: right is right, and down is down', () => {
+	const [right, down] = [walk(), walk()];
+	right.drag(100, 0);
+	// Ahead is -z, so to the right is +x.
+	expect(right.camera[3]).toBeGreaterThan(view.eye[0]);
+	down.drag(0, 100);
+	expect(down.camera[4]).toBeLessThan(view.eye[1]);
+});
