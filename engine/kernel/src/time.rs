@@ -3,8 +3,8 @@ use crate::tools::buffer;
 use std::{cell::RefCell, rc::Rc};
 use wgpu::BufferUsages as Is;
 
-/** The sun's pass, the scene's, and the most passes of a look. */
-const MOST: u32 = 8;
+/** The sun's pass, the one that says what the surfaces are, the light's, and the most passes of a look. */
+const MOST: u32 = 9;
 const BYTES: u64 = MOST as u64 * 16;
 
 struct Marks {
@@ -42,21 +42,11 @@ impl Clock {
     }
     /** What pass `n` of this picture writes, if it is measured. */
     pub fn of(&self, n: usize) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
-        self.marks(n, true, true)
-    }
-    /** The same where `n` is two passes: the first of them, and the last. */
-    pub fn from(&self, n: usize) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
-        self.marks(n, true, false)
-    }
-    pub fn till(&self, n: usize) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
-        self.marks(n, false, true)
-    }
-    fn marks(&self, n: usize, from: bool, till: bool) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
         let n = n as u32 * 2;
         self.free().map(|m| wgpu::RenderPassTimestampWrites {
             query_set: &m.set,
-            beginning_of_pass_write_index: from.then_some(n),
-            end_of_pass_write_index: till.then_some(n + 1),
+            beginning_of_pass_write_index: Some(n),
+            end_of_pass_write_index: Some(n + 1),
         })
     }
     pub fn end(&self, encoder: &mut wgpu::CommandEncoder) {

@@ -356,7 +356,7 @@ export class Stage implements Screen<Moved> {
 	passes(): Record<string, number> {
 		let took = new Float32Array();
 		this.#ask((k) => (took = new Float32Array(k.times())));
-		const names = ['shadow', 'scene', ...this.#passes];
+		const names = ['shadow', 'facts', 'light', ...this.#passes];
 		return Object.fromEntries(
 			[...took].flatMap((ms, i) => (ms && names[i] ? [[names[i], ms]] : []))
 		);
