@@ -3,6 +3,7 @@
 	// through it; see any branch or version of anything in it.
 	import { untrack } from 'svelte';
 	import type { Manifest } from '../../../api/shared';
+	import Icon from '../Icon.svelte';
 	import Chips from './Chips.svelte';
 	import { Clock, Orbit, runs } from './clock.svelte';
 	import EngineView from './EngineView.svelte';
@@ -54,21 +55,44 @@
 		/>
 	{/snippet}
 	{#if walked}
-		<Chips
-			label="Places to stand"
-			items={views.map((v) => ({
-				key: v.id,
-				label: v.title,
-				on: v.id === walk.at,
-				pick: () => walk.enter(v)
-			}))}
-		/>
+		<div class="walk">
+			<Chips
+				label="Places to stand"
+				items={views.map((v) => ({
+					key: v.id,
+					label: v.title,
+					on: v.id === walk.at,
+					pick: () => walk.enter(v)
+				}))}
+			/>
+			<button
+				type="button"
+				class="control"
+				aria-label={whole.on ? 'Leave fullscreen' : 'Fill the screen'}
+				onclick={() => (whole.on ? whole.leave() : whole.play())}
+			>
+				<Icon name={whole.on ? 'shrink' : 'expand'} size={18} />
+			</button>
+		</div>
 		<p class="hint text-sm">Drag to look round. Walk with W A S D, the arrow keys or the wheel.</p>
+	{:else}
+		<Transport {clock} {whole} what="the world" />
 	{/if}
-	<Transport {clock} {whole} what="the world" />
 </EngineView>
 
 <style>
+	.walk {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: center;
+		gap: var(--space-3);
+	}
+	.control {
+		width: 2.75rem;
+		height: 2.75rem;
+		display: grid;
+		place-items: center;
+	}
 	p {
 		margin: 0;
 	}

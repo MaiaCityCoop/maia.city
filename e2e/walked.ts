@@ -1,0 +1,41 @@
+import { expect, type Page } from '@playwright/test';
+import { liveOp } from './accounts';
+
+/** A world with views is a place to walk in: buttons for where to stand, no second to go to. Call it
+ * from the Dashboard. */
+export async function checkWalked(alice: Page) {
+	const view = (id: string, title: string, x: number) => ({
+		...{ id, title, eye: [x, 1.6, 4], look: [x, 1.6, 0] }
+	});
+	const ground = {
+		...{ id: 'plain-ground', kind: 'program', title: 'Plain ground', data: { type: 'shade' } },
+		files: {
+			'surface.wgsl':
+				'fn surface(p: SurfaceIn) -> SurfaceOut { return SurfaceOut(vec3f(0.5), 0.9, 0.0, 0.0, p.normal); }'
+		}
+	};
+	const data = {
+		...{ seconds: 8, assets: {}, nodes: [], steps: [], sky: { strength: 1 } },
+		sun: { height: 44, turn: 38, strength: 3, warmth: 0.3 },
+		floor: { shader: { doc: 'plain-ground', at: 'main' }, params: {} },
+		views: [view('gate', 'At the gate', 0), view('well', 'By the well', 2)]
+	};
+	for (const doc of [ground, { id: 'a-walk', kind: 'world', title: 'A walk', data }]) {
+		const made = await liveOp(alice, 'engine.create', doc);
+		expect(made.status, JSON.stringify(made.body)).toBe(200);
+	}
+	await alice.getByRole('button', { name: 'Open playground' }).click();
+	const places = alice.getByRole('group', { name: 'Places to stand' });
+	await expect(places.getByRole('button', { name: 'At the gate' })).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
+	await places.getByRole('button', { name: 'By the well' }).click();
+	await expect(places.getByRole('button', { name: 'By the well' })).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
+	await expect(alice.getByRole('button', { name: 'Fill the screen' })).toBeVisible();
+	await expect(alice.getByRole('slider')).toHaveCount(0);
+	await expect(alice.getByRole('button', { name: /^(Play|Pause) the world/ })).toHaveCount(0);
+}
