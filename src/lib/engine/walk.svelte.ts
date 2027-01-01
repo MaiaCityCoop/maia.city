@@ -45,10 +45,10 @@ export class Walk {
 		];
 		return [x, y, z, ...to, this.#fov, 1];
 	}
-	/** The picture follows the hand, as in a map of a street. */
+	/** The look follows the hand, as with a mouse in a game. */
 	drag(x: number, y: number) {
-		this.#turn -= x * 0.0035;
-		this.#up = Math.min(Math.max(this.#up + y * 0.0035, -STEEP), STEEP);
+		this.#turn += x * 0.0035;
+		this.#up = Math.min(Math.max(this.#up - y * 0.0035, -STEEP), STEEP);
 	}
 	zoom(by: number) {
 		this.#walk(Math.min(Math.max(-by * 0.003, -0.6), 0.6), 0);

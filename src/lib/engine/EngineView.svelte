@@ -154,6 +154,7 @@
 	}
 	.whole .pictures:not(.film) {
 		align-content: stretch;
+		justify-content: stretch;
 	}
 	.whole .film:not(.two) {
 		grid-template-columns: min(100%, 100dvh * 16 / 9);
