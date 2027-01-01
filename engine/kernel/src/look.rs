@@ -259,7 +259,7 @@ impl Look {
                         store: wgpu::StoreOp::Store,
                     },
                 })],
-                timestamp_writes: clock.of(n + 2),
+                timestamp_writes: clock.of(n + 3),
                 ..Default::default()
             });
             pass.set_pipeline(pipeline);

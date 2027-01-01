@@ -90,7 +90,7 @@ impl Facts {
         encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             color_attachments: &to,
             depth_stencil_attachment: Some(cleared(&self.depth, wgpu::StoreOp::Discard)),
-            timestamp_writes: clock.from(1),
+            timestamp_writes: clock.of(1),
             ..Default::default()
         })
     }
@@ -105,7 +105,7 @@ impl Facts {
         let to = [0, 1].map(|i| kept(&seen[i]));
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             color_attachments: &to,
-            timestamp_writes: clock.till(1),
+            timestamp_writes: clock.of(2),
             ..Default::default()
         });
         pass.set_pipeline(pipeline);
