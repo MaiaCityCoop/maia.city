@@ -104,3 +104,10 @@ export function mailDay(iso: string, now = Date.now()) {
 /** Times the viewer needs in their own time zone (leases, posts and trace details). */
 export const localStamp = (iso: string, options?: Intl.DateTimeFormatOptions) =>
 	new Date(iso).toLocaleString(undefined, options);
+
+/** An hour of any day as a clock says it, to five minutes: 18.5 is "18:30". */
+export function atHour(hour: number) {
+	const two = (n: number) => String(n).padStart(2, '0');
+	const minutes = Math.round(hour * 12) * 5;
+	return `${two(Math.floor(minutes / 60) % 24)}:${two(minutes % 60)}`;
+}

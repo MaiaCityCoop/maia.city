@@ -5,6 +5,7 @@ import type { AiAnswer, AiGateway } from '../api/ai';
 import type { User } from '../api/identity';
 import { useCompiler } from '../api/engine/sabi';
 import {
+	alongSpots,
 	broken,
 	cutIn,
 	type Data,
@@ -257,4 +258,14 @@ test('cut-off text sends a new component back to her before anybody sees it', as
 	expect(steps).toMatchObject([{ tool: 'execute', ok: true, again: true }]);
 	expect(told).toContainEqual(['step-coming', { round: 0, op: 'face.make', lines: 5 }]);
 	expect(told.find(([event]) => event === 'step-done')?.[1]).toMatchObject({ again: true });
+});
+
+test('a hand over the spots of a face is at one of them, or between two', () => {
+	const spots = [0, 1, 2].map((n) => ({
+		...{ item: `items.${n}`, label: `${n}`, y: 0, h: 10 },
+		x: n * 20,
+		w: 20
+	}));
+	expect([-5, 10, 20, 50, 90].map((x) => alongSpots(spots, x))).toEqual([0, 0, 0.5, 2, 2]);
+	expect(alongSpots([], 4)).toBe(0);
 });

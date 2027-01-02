@@ -3,7 +3,7 @@
 	// What a button is called comes from the data, never from the program, so a hand, a voice and an
 	// agent all pick what is really there.
 	import { tick } from 'svelte';
-	import type { Data, Link } from '../../../api/shared';
+	import { alongSpots, type Data, type Link } from '../../../api/shared';
 	import { query } from '../data.svelte';
 	import { drawn, paint, pictureOf } from './draw';
 
@@ -11,12 +11,15 @@
 		link,
 		data,
 		onpick,
+		onpull,
 		ondrawn,
 		busy = false
 	}: {
 		link: Link;
 		data: Data;
 		onpick?: (item: string) => void;
+		/** Told where a hand that goes over its spots is: 1.5 is half way from the second to the third. */
+		onpull?: (at: number) => void;
 		/** Told when it has its height. */
 		ondrawn?: () => void;
 		busy?: boolean;
@@ -34,6 +37,26 @@
 	});
 	const now = $derived(face.value);
 
+	function pulls(node: HTMLElement) {
+		let held: number | null = null;
+		const to = (e: PointerEvent) =>
+			now && onpull?.(alongSpots(now.spots, e.clientX - node.getBoundingClientRect().x));
+		const down = (e: PointerEvent) => {
+			held = e.pointerId;
+			node.setPointerCapture(held);
+			to(e);
+		};
+		const move = (e: PointerEvent) => e.pointerId === held && to(e);
+		const up = () => (held = null);
+		node.addEventListener('pointerdown', down);
+		node.addEventListener('pointermove', move);
+		node.addEventListener('lostpointercapture', up);
+		return () => {
+			node.removeEventListener('pointerdown', down);
+			node.removeEventListener('pointermove', move);
+			node.removeEventListener('lostpointercapture', up);
+		};
+	}
 	$effect(() => {
 		if (!canvas || !now) return;
 		now.paint(canvas);
@@ -43,7 +66,9 @@
 
 <div class="face" bind:clientWidth={wide}>
 	<canvas bind:this={canvas} style:height="{now?.high ?? 96}px" aria-hidden="true"></canvas>
-	{#if now && onpick}
+	{#if now && onpull}
+		<div class="pulled" {@attach pulls}></div>
+	{:else if now && onpick}
 		{#each now.spots as s (s.item)}
 			<button
 				type="button"
@@ -71,6 +96,12 @@
 	canvas {
 		display: block;
 		width: 100%;
+	}
+	.pulled {
+		position: absolute;
+		inset: 0;
+		cursor: ew-resize;
+		touch-action: none;
 	}
 	.spot {
 		position: absolute;

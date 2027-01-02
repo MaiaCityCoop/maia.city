@@ -217,6 +217,19 @@ const KINDS = {
 			warmth: z.number()
 		}),
 		sky: z.object({ strength: z.number() }),
+		/** Its light by the hour, the hour it opens at, and the face that one pulls from hour to
+		 * hour in the Playground. Between two hours each setting goes from one to the other, and from the
+		 * last over midnight to the first. */
+		day: z
+			.object({
+				starts: n.min(0).max(24).default(12),
+				slider: link.optional(),
+				keys: z
+					.array(z.object({ id: name, at: n.min(0).max(24), light }))
+					.min(2)
+					.max(12)
+			})
+			.optional(),
 		/** A program of type look; without one the kernel's own plain one. */
 		look: material.optional(),
 		floor: material,

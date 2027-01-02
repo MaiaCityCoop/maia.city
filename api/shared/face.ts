@@ -146,3 +146,13 @@ export function readFace({ strokes, texts }: Drawn, data: Data, wide: number): F
 	if (out) throw new Error(`The spot "${out.label}" is not inside its box`);
 	return { high, spots };
 }
+
+/** Where between its spots, from left to right, a hand is: 1.5 is half way from the second to the
+ * third. Before the first and after the last there is nothing more. */
+export function alongSpots(spots: readonly Spot[], x: number): number {
+	const at = spots.map((s) => s.x + s.w / 2);
+	const after = at.findIndex((a) => a > x);
+	if (after === 0 || !at.length) return 0;
+	if (after < 0) return at.length - 1;
+	return after - 1 + (x - at[after - 1]) / (at[after] - at[after - 1]);
+}

@@ -6,7 +6,9 @@
 	import Icon from '../Icon.svelte';
 	import Chips from './Chips.svelte';
 	import { Clock, Orbit, runs } from './clock.svelte';
+	import Daytime from './Daytime.svelte';
 	import EngineView from './EngineView.svelte';
+	import { lightAt } from './light';
 	import { dataOf, type View, type WorldData } from './scene';
 	import { Stage } from './stage';
 	import Stick from './Stick.svelte';
@@ -29,6 +31,9 @@
 	const world = $derived(m && dataOf<WorldData>(m.docs[m.root]));
 	const views = $derived<View[]>(world?.views ?? []);
 	const walked = $derived(views.length > 0);
+	/** The hour it is there; a world without a day has the one light it says. */
+	let hour = $state(12);
+	const light = $derived(lightAt(world?.day, hour));
 	/** What the hand moves: somebody in the world, or the world before them. */
 	const eye = $derived(walked ? walk : orbit);
 	walks(() => (walked ? walk : null));
@@ -38,6 +43,7 @@
 	// Another version of the same world is seen from where they stand.
 	const root = $derived(m?.docs[m.root].id);
 	$effect(() => {
+		if (root) hour = untrack(() => world?.day?.starts ?? 12);
 		if (root && walked) untrack(() => walk.enter(views[0]));
 	});
 
@@ -66,7 +72,7 @@
 			orbit={eye}
 			{clock}
 			label={manifest.docs[manifest.root].title}
-			moment={() => ({ second: clock.second, camera: eye.camera })}
+			moment={() => ({ second: clock.second, camera: eye.camera, light })}
 		>
 			{#if walked}
 				<Stick push={(ahead, right) => walk.push(ahead, right)} />
@@ -84,6 +90,9 @@
 					pick: () => walk.enter(v)
 				}))}
 			/>
+			{#if world?.day?.slider}
+				<Daytime face={world.day.slider} bind:hour />
+			{/if}
 			<button
 				type="button"
 				class="control"
@@ -111,10 +120,13 @@
 
 <style>
 	.walk {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto;
+		display: flex;
 		align-items: center;
 		gap: var(--space-3);
+	}
+	.walk > :global([role='group']) {
+		flex: 1;
+		min-width: 0;
 	}
 	.control {
 		width: 2.75rem;
@@ -138,6 +150,11 @@
 	}
 	.thumb {
 		display: none;
+	}
+	@media (max-width: 30rem) {
+		.walk {
+			flex-wrap: wrap;
+		}
 	}
 	@media (hover: none) and (pointer: coarse) {
 		.keys {
