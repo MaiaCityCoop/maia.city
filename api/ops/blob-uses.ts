@@ -54,7 +54,9 @@ export async function engineUses(ctx: OpContext): Promise<Use[]> {
 	);
 	const last = kept.get(ctx.db.pool);
 	if (last?.state === state) return last.uses;
-	const docs = await ctx.db.query<{ id: string }>('SELECT id FROM engine_doc ORDER BY id');
+	const docs = await ctx.db.query<{ id: string }>(
+		`SELECT doc_id AS id FROM engine_ref WHERE name = 'main' AND draft_of IS NULL ORDER BY doc_id`
+	);
 	const uses = Promise.all(docs.map(({ id }) => usesOf(ctx, id))).then((all) => all.flat());
 	kept.set(ctx.db.pool, { state, uses });
 	uses.catch(() => kept.delete(ctx.db.pool));

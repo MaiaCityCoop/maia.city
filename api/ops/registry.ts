@@ -28,6 +28,10 @@ export type Op<I extends z.ZodType = z.ZodType, O = unknown> = {
 	 * agent gets the answer fenced as data (api/fence.ts).
 	 */
 	outside?: boolean;
+	/** It answers a screen, which the chat shows whole (api/shared/face.ts). */
+	shows?: boolean;
+	/** A mutation that only keeps its maker's own draft, and changes nothing anybody uses. */
+	drafts?: boolean;
 	input: I;
 	run: (ctx: OpContext, input: z.output<I>) => Promise<O>;
 };

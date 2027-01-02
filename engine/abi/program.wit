@@ -83,6 +83,9 @@ interface types {
 	///   29 the film's clip of this moment, cut to fill x y w h
 	///   30 the same, soft: x y w h and how far around each spot it is blurred. Once for each picture
 	///      it costs next to nothing; many copies laid over each other do not
+	///   31 text in a box: which text, x y of its upper left, how wide, size, weight, lines at most, 0
+	///      left to 1 right. The page breaks it between words; what is too much ends in three dots
+	///   32 a face's: how high it is      33 a face's: a spot (see world facer)
 	record drawing {
 		strokes: list<f32>,
 		/// Each one line; a stroke names it by where it stands here, from 0.
@@ -139,6 +142,20 @@ world cutter {
 /// by 1920 where the film's shape is 9:16. With a row `cover shown true` it is the film's cover that
 /// is asked for: the scene that `cover scene` names, and no words over it.
 world drawer {
+	use types.{input, drawing};
+	export run: func(i: input) -> result<drawing, string>;
+}
+
+/// Draws one component of a screen that Maia shows in the chat: a card, a list, a chart. It gets the
+/// setting `wide`, the pixels of its box, and answers as high as it needs to be (stroke 32). The
+/// text is rows, tabs between names and value: `data <path>` is every value it is given, items of
+/// a list by their place from 0, and `ems <path>` how wide a space and then each of its words
+/// runs in letters 1 high, for a program cannot measure. A spot (stroke 33: which text, x y w h, intent) is a place that can be
+/// picked, by hand, by voice or by an agent. Its text is the path of a value in the data (`items 2`
+/// with a dot between: `items.2`), never words: the page reads what it is called in the data, so a
+/// face cannot say one thing and ask another. The one intent there is: 1, tell Maia it was picked.
+/// An error it answers is read by whoever filled it in: say what the data lacks.
+world facer {
 	use types.{input, drawing};
 	export run: func(i: input) -> result<drawing, string>;
 }

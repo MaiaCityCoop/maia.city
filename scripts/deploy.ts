@@ -36,7 +36,7 @@ export const TARGETS = {
 		/** Runtime settings of the function: name on the function <- name of the GitHub secret. */
 		secrets: { POLAR_API_KEY: 'POLAR_API_KEY', POSTMARK_SERVER_TOKEN: 'POSTMARK_MAIL_KEY' },
 		/** Handed over once they are set; without them what they are for says so. */
-		optional: { FAL_KEY: 'FAL_API_KEY' },
+		optional: { FAL_KEY: 'FAL_API_KEY', REDPILL_API_KEY: 'REDPILL_API_KEY' },
 		pghost: 'MAIA_NEXT_PGHOST'
 	},
 	live: {

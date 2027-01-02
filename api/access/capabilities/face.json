@@ -1,0 +1,28 @@
+{
+	"face.approve": {
+		"description": "Say that a draft of a face is good, so that everyone may use it",
+		"humanOnly": true,
+		"groups": ["admin"]
+	},
+	"face.drafts": {
+		"description": "Which faces are still your drafts",
+		"offered": false,
+		"groups": ["admin"]
+	},
+	"face.find": {
+		"description": "The components a screen in the chat is made of",
+		"groups": ["admin", "avenmaia"]
+	},
+	"face.make": {
+		"description": "Write or adapt a component, as a draft only its maker sees",
+		"groups": ["admin", "avenmaia"]
+	},
+	"face.read": {
+		"description": "A component's source, to adapt it or to learn from it",
+		"groups": ["admin", "avenmaia"]
+	},
+	"face.show": {
+		"description": "Show a screen made of components",
+		"groups": ["admin", "avenmaia"]
+	}
+}

@@ -149,13 +149,27 @@ const shot = z.object({
 		.default([])
 });
 
+/** Whether a text is JSON with named values in it. */
+function isData(text: string) {
+	try {
+		const value: unknown = JSON.parse(text);
+		return !!value && typeof value === 'object' && !Array.isArray(value);
+	} catch {
+		return false; // no JSON at all: the document is refused with this answer
+	}
+}
+
 const KINDS = {
 	/** grow makes parts once, step places them for a moment in time, shade is a surface in WGSL, gate
 	 * says what is wrong with a run (trace.ts), look is the light and the passes that make the picture,
 	 * say the words over a film, cut works out what a film shows and when, draw draws a film's scenes
-	 * or what lies over them, code is no program by itself but Rust that others share. */
+	 * or what lies over them, face draws one component of a screen in the chat, code is no program by itself but Rust that others share. */
 	program: z.object({
-		type: z.enum(['grow', 'step', 'shade', 'gate', 'look', 'say', 'cut', 'draw', 'code']),
+		type: z.enum(['grow', 'step', 'shade', 'gate', 'look', 'say', 'cut', 'draw', 'face', 'code']),
+		/** A face's: what it is good for, and data that fills it, as JSON, which shows its shape. */
+		face: z
+			.object({ for: z.string().min(1).max(300), example: z.string().max(20_000).refine(isData) })
+			.optional(),
 		/** Documents of type code that it is compiled with, each a module by its id: `mod kit;`. */
 		uses: z
 			.array(z.object({ id: name, program: link }))
@@ -323,13 +337,15 @@ export function checkKind(kind: DocKind, { data, files }: Content) {
 	}
 	if (kind === 'timeline') checkFilm(read.data as z.infer<typeof KINDS.timeline>);
 	if (kind !== 'program') return;
-	const { type, passes, apart, params } = read.data as z.infer<typeof KINDS.program>;
+	const { type, passes, apart, params, face } = read.data as z.infer<typeof KINDS.program>;
 	const own: Record<string, string> = { shade: 'surface.wgsl', look: 'light.wgsl' };
 	const wants = [own[type] ?? 'src/lib.rs', ...passes.map((p) => p.file)];
 	const missing = wants.find((file) => !files[file]);
 	if (missing) throw new OpError(400, `bad_input: a program like this has a file ${missing}`);
 	if (type === 'look' && !passes.length)
 		throw new OpError(400, 'bad_input: data.passes: a look has at least the pass that is shown');
+	if (type === 'face' && !face)
+		throw new OpError(400, 'bad_input: data.face: what it is for, and an example of its data');
 	if (apart && !params[apart])
 		throw new OpError(400, `bad_input: data.apart: ${apart} is none of data.params`);
 }

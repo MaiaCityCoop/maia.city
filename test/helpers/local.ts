@@ -78,13 +78,22 @@ export async function startTestLocal(
 	};
 }
 
-/** Starts a fresh local environment for this file's tests (startTestLocal in beforeAll). */
+/**
+ * Starts a fresh local environment for this file's tests (startTestLocal in beforeAll). Afterwards
+ * the env is as it was: the next file may run in the same process.
+ */
 export function useLocal(tag: string, opts: Options = {}): Local {
 	let local: (Local & { stop: () => Promise<void> }) | undefined;
+	const before = Object.keys(opts.env ?? {}).map((k) => [k, process.env[k]] as const);
 	beforeAll(async () => {
 		local = await startTestLocal(tag, opts);
 	});
-	afterAll(() => local?.stop());
+	afterAll(async () => {
+		await local?.stop();
+		for (const [k, was] of before)
+			if (was === undefined) delete process.env[k];
+			else process.env[k] = was;
+	});
 	const ready = () => {
 		if (!local) throw new Error('useLocal: ready only inside tests and hooks');
 		return local;

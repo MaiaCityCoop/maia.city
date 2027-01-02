@@ -9,6 +9,7 @@ import billing from './billing.json';
 import blob from './blob.json';
 import dashboard from './dashboard.json';
 import engine from './engine.json';
+import face from './face.json';
 import fal from './fal.json';
 import game from './game.json';
 import identity from './identity.json';
@@ -33,6 +34,7 @@ export const AREAS: Record<string, Record<string, object>> = {
 	blob,
 	dashboard,
 	engine,
+	face,
 	fal,
 	game,
 	identity,

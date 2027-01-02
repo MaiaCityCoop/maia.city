@@ -10,6 +10,8 @@
 	import { changeLine } from './maia-calls.ts';
 	import ChatSteps from './ChatSteps.svelte';
 	import { streamText, tidy } from './maia-stream.ts';
+	import type { Pick, Screen } from '../../api/shared';
+	import ScreenView from './faces/ScreenView.svelte';
 	import ChatImages from './ChatImages.svelte';
 	import ChatThinking from './ChatThinking.svelte';
 	import Logo from './Logo.svelte';
@@ -17,7 +19,7 @@
 	import { addImages, MAX_IMAGES, type Attached } from './maia-images';
 
 	/** ok is undefined while the step runs. */
-	type Step = { tool: string; input: string; ok?: boolean; changed?: string[] };
+	type Step = { tool: string; input: string; ok?: boolean; changed?: string[]; screens?: Screen[] };
 	/** One message of the conversation kept on live, with her tool steps in summary. */
 	type Msg = { role: 'user' | 'assistant'; content: string; steps?: Step[]; images?: Attached[] };
 	type Reply = { reply: string; steps: Step[]; receipts: string[] };
@@ -61,8 +63,9 @@
 	let log: HTMLElement | undefined = $state();
 	/** One rule keeps the newest message in view. An effect runs after the DOM is updated, so
 	 *  it scrolls to the real bottom, whatever grew the log: history, a message, a step, the stream. */
+	let drawn = $state(0);
 	$effect(() => {
-		void [messages.length, liveText, liveSteps.length, busy, error, loading];
+		void [messages.length, liveText, liveSteps.length, busy, error, loading, drawn];
 		log?.scrollTo({ top: log.scrollHeight });
 	});
 
@@ -77,14 +80,15 @@
 			liveSteps = [...liveSteps, { tool: String(d.tool), input: String(d.input ?? '') }];
 		if (event === 'step-done') {
 			const i = liveSteps.findLastIndex((s) => s.tool === d.tool && s.ok === undefined);
-			if (i >= 0) liveSteps[i] = { ...liveSteps[i], ok: d.ok === true };
+			if (i >= 0)
+				liveSteps[i] = { ...liveSteps[i], ok: d.ok === true, screens: d.screens as Screen[] };
 		}
 	}
 
 	/** Streams the answer; falls back to the plain op only if the stream never opened. */
-	async function ask(text: string, sent: Attached[]): Promise<Reply> {
+	async function ask(text: string, sent: Attached[], pick?: Pick): Promise<Reply> {
 		const images = sent.map((i) => i.hash);
-		const input = images.length ? { message: text, images } : { message: text };
+		const input = pick ? { pick } : images.length ? { message: text, images } : { message: text };
 		try {
 			return await opStream<Reply>('maia.chat', input, onEvent);
 		} catch (e) {
@@ -93,19 +97,19 @@
 		}
 	}
 
-	async function send() {
-		const text = draft.trim();
+	/** Sends what is written, or what was picked on a screen: then the draft stays as it is. */
+	async function send(pick?: Pick, words = '') {
+		const text = pick ? words : draft.trim();
 		if (!text || busy) return;
-		const images = attached;
+		const images = pick ? [] : attached;
 		messages = [...messages, { role: 'user', content: text, images }];
-		draft = '';
-		attached = [];
+		if (!pick) [draft, attached] = ['', []];
 		busy = true;
 		error = null;
 		rounds = [];
 		liveSteps = [];
 		try {
-			const r = await ask(text, images);
+			const r = await ask(text, images, pick);
 			messages = [...messages, { role: 'assistant', content: r.reply, steps: r.steps }];
 		} catch (e) {
 			const said = chatError(e instanceof ApiError ? e.code.split(':')[0] : '');
@@ -113,13 +117,10 @@
 			// The message goes back into the field, ready to send again.
 			if (said.keep) {
 				messages = messages.slice(0, -1);
-				draft = text;
-				attached = images;
+				if (!pick) [draft, attached] = [text, images];
 			}
 		} finally {
-			busy = false;
-			rounds = [];
-			liveSteps = [];
+			[busy, rounds, liveSteps] = [false, [], []];
 		}
 	}
 
@@ -131,6 +132,12 @@
 		if (e.key === 'Escape') onClose();
 	}
 </script>
+
+{#snippet shown(steps: Step[])}
+	{#each steps.flatMap((s) => s.screens ?? []) as screen (screen.id)}
+		<ScreenView {screen} {busy} onpick={send} ondrawn={() => drawn++} />
+	{/each}
+{/snippet}
 
 <!-- A click on the backdrop closes the chat; out of the tab order, as Escape and the close tab are the keyboard's. -->
 <button type="button" class="backdrop" aria-label="Close" tabindex="-1" onclick={onClose}></button>
@@ -147,6 +154,7 @@
 				<ChatImages images={m.images} />
 			{/if}
 			{#if m.steps?.length}
+				{@render shown(m.steps)}
 				<ChatSteps steps={m.steps} />
 			{/if}
 			<!-- What changed is read from the ops that ran, not from her words. -->
@@ -158,6 +166,7 @@
 			{/if}
 		{/each}
 		{#if busy && liveSteps.length}
+			{@render shown(liveSteps)}
 			<ChatSteps steps={liveSteps} />
 		{/if}
 		{#if busy && liveText}

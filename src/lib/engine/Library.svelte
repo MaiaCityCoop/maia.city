@@ -3,6 +3,7 @@
 	// it; the others, and the parts of the one in view, are the list at the left.
 	import type { Manifest } from '../../../api/shared';
 	import Card from '../brand/Card.svelte';
+	import FaceView from '../faces/FaceView.svelte';
 	import AsideNav, { type NavItem } from '../shell/AsideNav.svelte';
 	import { Orbit } from './clock.svelte';
 	import EngineView from './EngineView.svelte';
@@ -29,6 +30,8 @@
 	const drawn = $derived(
 		!!doc && (doc.kind !== 'program' || dataOf<ProgramData>(doc).type === 'shade')
 	);
+	/** A component of a screen is shown with the data that is its example. */
+	const face = $derived(doc?.kind === 'program' ? dataOf<ProgramData>(doc).face : undefined);
 	/** Which part stands there alone; null: the pieces among them. */
 	let part = $state<string | null>(null);
 
@@ -110,6 +113,16 @@
 						moment={() => ({ second: 0, camera: orbit.camera })}
 					/>
 				{/key}
+			{:else if face}
+				<div class="face panel">
+					<FaceView
+						link={{
+							doc: manifest.docs[manifest.root].id,
+							at: manifest.docs[manifest.root].version
+						}}
+						data={JSON.parse(face.example)}
+					/>
+				</div>
 			{:else}
 				<p class="empty panel none">
 					{manifest.docs[manifest.root].title} has no picture of its own: it works in what uses it.
@@ -161,6 +174,11 @@
 		font-family: var(--heading);
 		font-weight: 600;
 		color: var(--ink);
+	}
+	.face {
+		width: min(36rem, 100%);
+		margin: 0 auto;
+		padding: 0;
 	}
 	.none {
 		display: grid;

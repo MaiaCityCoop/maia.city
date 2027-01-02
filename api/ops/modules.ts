@@ -14,6 +14,7 @@ export { engineBuildOps } from './engine-builds';
 export { enginePackOps } from './engine-packs';
 export { engineRunOps } from './engine-runs';
 export { engineSoundOps } from './engine-sounds';
+export { faceOps } from './faces';
 export { falOps } from './fal';
 export { identityOps } from './identities';
 export { jobOps } from './jobs';

@@ -84,6 +84,7 @@ jobs:
           NEXT_PAGES_DEPLOY_KEY: ${{ secrets.NEXT_PAGES_DEPLOY_KEY }}
           POLAR_API_KEY: ${{ secrets.POLAR_API_KEY }}
           POSTMARK_MAIL_KEY: ${{ secrets.POSTMARK_MAIL_KEY }}
+          REDPILL_API_KEY: ${{ secrets.REDPILL_API_KEY }}
       # The adapters against next's real services, on this commit's migrations and API.
       - name: Adapter contract on next
         timeout-minutes: 10

@@ -2,6 +2,7 @@
 // and how one answer's calls run in order. Split from ./maia.ts so each file stays readable.
 import type { AiMessage, ToolCall, ToolDef } from '../ai';
 import type { User } from '../identity';
+import type { Screen } from '../shared';
 import type { Emit } from './registry';
 import { EXECUTE_DESCRIPTION, SEARCH_DESCRIPTION } from '../tool-descriptions';
 
@@ -10,16 +11,33 @@ import { EXECUTE_DESCRIPTION, SEARCH_DESCRIPTION } from '../tool-descriptions';
  * when she runs, never at import, so the two form no import cycle.
  */
 export const ops = async () => {
-	const [{ runAll, searchOps }, { isMutation }] = await Promise.all([
+	const [{ runAll, searchOps }, { isMutation, isScreen, changesThings }] = await Promise.all([
 		import('../agent-tools'),
 		import('./index')
 	]);
-	return { runAll, searchOps, isMutation };
+	return { runAll, searchOps, isMutation, isScreen, changesThings };
 };
 
 /** changed: the mutations that succeeded, from the op results; absent on older steps. */
 /** error: the failed op and its code, for the reply when the budget ends the turn. */
-export type Step = { tool: string; input: string; ok: boolean; changed?: string[]; error?: string };
+/** screens: what the step showed in the chat (face.show). */
+export type Step = {
+	tool: string;
+	input: string;
+	ok: boolean;
+	changed?: string[];
+	error?: string;
+	screens?: Screen[];
+};
+/** What one call of hers came to; refused: authorize said no, which ends her turn. */
+export type Ran = {
+	ok: boolean;
+	refused?: string;
+	error?: string;
+	changed: string[];
+	screens?: Screen[];
+	result: unknown;
+};
 
 /** Her two tools, as the model sees them: the same execute as every agent's. */
 export function maiaToolsFor(user: User): ToolDef[] {
@@ -81,17 +99,7 @@ export function toolText(result: unknown) {
 export async function runCalls(o: {
 	as: User;
 	/** Runs one call as her; a refusal comes back in refused. */
-	run: (
-		user: User,
-		name: string,
-		args: string
-	) => Promise<{
-		ok: boolean;
-		refused?: string;
-		error?: string;
-		changed: string[];
-		result: unknown;
-	}>;
+	run: (user: User, name: string, args: string) => Promise<Ran>;
 	calls: ToolCall[];
 	round: number;
 	steps: Step[];
@@ -102,8 +110,9 @@ export async function runCalls(o: {
 		const input = c.function.arguments.slice(0, 2000);
 		o.emit('step-started', { round: o.round, tool: c.function.name, input });
 		const r = await o.run(o.as, c.function.name, c.function.arguments);
-		o.steps.push({ tool: c.function.name, input, ok: r.ok, changed: r.changed, error: r.error });
-		o.emit('step-done', { round: o.round, tool: c.function.name, ok: r.ok });
+		const { ok, changed, error, screens } = r;
+		o.steps.push({ tool: c.function.name, input, ok, changed, error, screens });
+		o.emit('step-done', { round: o.round, tool: c.function.name, ok, screens });
 		o.convo.push({ role: 'tool', tool_call_id: c.id, content: toolText(r.result) });
 		if (r.refused) return r.refused;
 	}

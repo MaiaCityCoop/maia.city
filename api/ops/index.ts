@@ -29,6 +29,10 @@ export const allOps = () => ops;
 const byName = new Map(ops.map((op) => [op.name, op]));
 /** True for an op that writes: what avenMAIA's replies report as changed. */
 export const isMutation = (name: string) => byName.get(name)?.kind === 'mutation';
+/** True for an op whose answer is a screen for the chat. */
+export const isScreen = (name: string) => byName.get(name)?.shows === true;
+/** True for an op that changes what others use: what no pick on a screen may start. */
+export const changesThings = (name: string) => isMutation(name) && !byName.get(name)?.drafts;
 /**
  * Checks an op once before a batch (each): it exists and the principal may run it, so a
  * refused op is refused whole and its kind is told only to who may run it. Answers its kind.

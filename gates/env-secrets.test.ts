@@ -43,7 +43,7 @@ test('each kind of misplaced read is caught', () => {
 });
 
 test('what a deploy hands over is asked of GitHub and declared on the function', () => {
-	const declared = readFileSync('neon.ts', 'utf8');
+	const declared = readFileSync('neon.ts', 'utf8').replace(/\s+/g, ' ');
 	const files = { next: 'deploy.yml', live: 'promote.yml' };
 	for (const env of ['next', 'live'] as const) {
 		const { secrets, optional } = TARGETS[env];

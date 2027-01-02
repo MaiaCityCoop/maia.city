@@ -132,6 +132,13 @@ viewer only show them.
   rows and what those before it answered. They run once for each version; while it plays the page
   only looks up what they said (`src/lib/engine/cut.ts`). A clip lies at a second of the film, or goes
   with something (`to`) and moves along: with what is theirs to know.
+- A screen that avenMAIA shows in the chat is made of programs of type `face` (`api/ops/faces.ts`,
+  `src/lib/faces`): each gets its data and the width of its box and answers strokes, its height and the
+  spots that can be picked. A screen is only data that names components at exact versions. She uses
+  one that fits (`face.find`, `face.show`), adapts one on a branch or writes a new one (`face.make`);
+  what is new is compiled, tried, and stays its maker's draft until they share it (`face.approve`, never
+  an agent). A spot names a place in the data, so what a pick says is read from the data and never
+  from the program, and a turn that begins with a pick may change nothing.
 - Every view reports its runs as one kind of trace (`api/shared/engine.ts`): frame and GPU times, each
   program's time, errors, pages the browser closed, by the exact versions that played and without
   who watched. Agents read them with `engine.runs`, where a program of type `gate` says what is
@@ -205,10 +212,11 @@ bun run test:e2e  # two environments on PGlite: passkeys, hand-off, roles, stora
 
 Secrets live only in GitHub; never in the repository, never printed by a workflow.
 
-- Repository: `NEON_API_KEY`, `HETZNER_API_KEY` (DNS and Postmark workflows), variables
+- Repository: `NEON_API_KEY`, `HETZNER_API_KEY` (DNS and Postmark workflows), `REDPILL_API_KEY`
+  (avenMAIA's model, handed to `next` only: live's function keeps its own), variables
   `MAIA_LIVE_PGHOST` and `MAIA_NEXT_PGHOST` (each deploy checks the database host against them)
 - Environment `next`: `POLAR_API_KEY` (sandbox), `POSTMARK_MAIL_KEY`, `POSTMARK_API_KEY`,
   `NEXT_PAGES_DEPLOY_KEY` (write deploy key for `MaiaCityCoop/next.maia.city`)
 - Environment `live`: `POLAR_API_KEY` (production), `POSTMARK_MAIL_KEY`, `POSTMARK_API_KEY`,
   `BETTER_AUTH_SECRET` (losing it signs everyone out once; accounts and passkeys stay),
-  `ZERNIO_API_KEY`, `ZERNIO_WEBHOOK_SECRET`, `SUPADATA_API_KEY`, `REDPILL_API_KEY`
+  `ZERNIO_API_KEY`, `ZERNIO_WEBHOOK_SECRET`, `SUPADATA_API_KEY`
