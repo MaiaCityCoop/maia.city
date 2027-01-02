@@ -1,6 +1,9 @@
 //! How long each pass took, as the GPU itself says, where the browser lets it.
 use crate::tools::buffer;
-use std::{cell::RefCell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 use wgpu::BufferUsages as Is;
 
 /** The sun's pass, the one that says what the surfaces are, the light's, and the most passes of a look. */
@@ -18,6 +21,8 @@ struct Marks {
 pub struct Clock {
     marks: Option<Marks>,
     state: Rc<RefCell<(bool, Vec<f32>)>>,
+    /** Which passes this picture has, a bit for each: of the others an old time is still there. */
+    has: Cell<u32>,
 }
 impl Clock {
     pub const WANTS: wgpu::Features = wgpu::Features::TIMESTAMP_QUERY;
@@ -35,6 +40,7 @@ impl Clock {
         Clock {
             marks,
             state: Default::default(),
+            has: Cell::new(0),
         }
     }
     fn free(&self) -> Option<&Marks> {
@@ -42,6 +48,7 @@ impl Clock {
     }
     /** What pass `n` of this picture writes, if it is measured. */
     pub fn of(&self, n: usize) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
+        self.has.set(self.has.get() | 1 << n);
         let n = n as u32 * 2;
         self.free().map(|m| wgpu::RenderPassTimestampWrites {
             query_set: &m.set,
@@ -57,6 +64,7 @@ impl Clock {
     }
     /** Once the picture is with the GPU. */
     pub fn ask(&self) {
+        let has = self.has.take();
         let Some(m) = self.free() else { return };
         self.state.borrow_mut().0 = true;
         let (tell, told) = futures_channel::oneshot::channel();
@@ -71,7 +79,10 @@ impl Clock {
             if let Ok(bytes) = read.slice(..).get_mapped_range() {
                 let all: Vec<u64> = bytes.chunks_exact(8).map(bytemuck::pod_read_unaligned).collect();
                 let took = |p: &[u64]| p[1].saturating_sub(p[0]) as f32 * step / 1e6;
-                state.borrow_mut().1 = all.chunks_exact(2).map(took).collect();
+                let passes = all.chunks_exact(2).enumerate();
+                state.borrow_mut().1 = passes
+                    .map(|(n, p)| if has >> n & 1 == 1 { took(p) } else { 0.0 })
+                    .collect();
             }
             read.unmap();
             state.borrow_mut().0 = false;
