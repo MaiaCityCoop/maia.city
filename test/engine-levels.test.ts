@@ -22,3 +22,14 @@ test('what has the same name is one part, the finest level first', () => {
 test('a level cannot be of another material', () => {
 	expect(() => levelsOf([part(0, 9, 1), part(0, 3, 2)])).toThrow('one material');
 });
+
+test('a phone leaves out fine levels that weigh too much, and never the last one', () => {
+	const heavy = 150_000; // corners: 4.8 million bytes
+	const grown = [part(0, heavy), part(0, 9_000), part(0, 90), part(1, heavy), part(2, 900)];
+	expect(sizes(levelsOf(grown, true))).toEqual([
+		[0, 9_000, 90],
+		[1, heavy],
+		[2, 900]
+	]);
+	expect(sizes(levelsOf(grown))[0]).toEqual([0, heavy, 9_000, 90]);
+});
