@@ -4,10 +4,10 @@ use crate::lasting::{Copies, Lost};
 use crate::look::Look;
 use crate::shader;
 use crate::shape::{self, runs, Copy1, Place};
-use crate::solid::{floor, put, put_seen, shape, Shape, FLOOR};
+use crate::solid::{floor, put, shape, Shape, FLOOR};
 use crate::time::Clock;
 use crate::tools::*;
-use crate::world::{in_near, sight, world, Light, Sight, World};
+use crate::world::{in_near, sight, sun_dots, world, Light, Sight, World};
 use glam::Vec3;
 use std::{collections::HashMap, rc::Rc};
 
@@ -41,6 +41,8 @@ pub struct Gpu {
     parts: HashMap<u32, Shape>,
     materials: HashMap<u32, Material>,
     pub light: Light,
+    /** How many triangles the last picture had. */
+    pub drawn: u32,
 }
 
 impl Gpu {
@@ -131,6 +133,7 @@ impl Gpu {
                 sky: 1.0,
                 floor: 0,
             },
+            drawn: 0,
             device,
             queue,
             surface,
@@ -142,8 +145,9 @@ impl Gpu {
         }
     }
 
-    pub fn part(&mut self, id: u32, corners: &[f32], faces: &[u32]) -> Result<(), String> {
-        if let Some(before) = self.parts.insert(id, shape(&self.device, corners, faces)?) {
+    /** Corners and faces of each of its levels (level.rs), the finest first. */
+    pub fn part(&mut self, id: u32, levels: &[(Vec<f32>, Vec<u32>)]) -> Result<(), String> {
+        if let Some(before) = self.parts.insert(id, shape(&self.device, levels)?) {
             before.end();
         }
         Ok(())
@@ -233,7 +237,14 @@ impl Gpu {
             .min(FLOOR)
     }
 
-    pub fn draw(&mut self, size: [u32; 2], camera: &[f32], numbers: &[f32], level: u32) -> Result<(), String> {
+    /** `all`: everything is drawn in each of its levels, seen or not, so that the GPU has had it once. */
+    pub fn draw(
+        &mut self,
+        size: [u32; 2],
+        camera: &[f32],
+        numbers: &[f32],
+        (level, all): (u32, bool),
+    ) -> Result<(), String> {
         if camera.len() != 9 || !camera.iter().all(|c| c.is_finite()) || size.contains(&0) {
             return Err("a camera has 9 numbers, a picture a size".into());
         }
@@ -256,8 +267,9 @@ impl Gpu {
         };
         let view = frame.texture.create_view(&Default::default());
         let mut encoder = self.device.create_command_encoder(&Default::default());
-        self.sun_pass(&mut encoder, &places, &given, (&seen, r));
-        self.main_pass(&mut encoder, &places, (&given, &copies), &sight(&seen));
+        self.sun_pass(&mut encoder, &places, &given, (&seen, r, all));
+        let sight = (!all).then(|| sight(&seen));
+        self.drawn = self.main_pass(&mut encoder, &places, (&given, &copies), sight);
         self.look.draw(&mut encoder, &view, level, &self.clock);
         self.clock.end(&mut encoder);
         self.queue.submit([encoder.finish()]);
@@ -279,7 +291,7 @@ impl Gpu {
         encoder: &mut wgpu::CommandEncoder,
         places: &[Place],
         copies: &wgpu::Buffer,
-        (seen, r): (&World, f32),
+        (seen, r, all): (&World, f32, bool),
     ) {
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             depth_stencil_attachment: Some(cleared(&self.shade, wgpu::StoreOp::Store)),
@@ -288,6 +300,7 @@ impl Gpu {
         });
         pass.set_bind_group(0, &self.groups[0], &[]);
         pass.set_vertex_buffer(1, copies.slice(..));
+        let dots = sun_dots(seen, r, SHADE_SIDE as f32);
         for (n, pipelines) in self
             .shades
             .iter()
@@ -301,14 +314,15 @@ impl Gpu {
                     continue;
                 };
                 pass.set_pipeline(&pipelines[shape.sides() as usize]);
-                let there = |i: &usize| {
-                    let [x, y, z, size] = places[*i].copy.at;
-                    !places[*i].around && (n == 0 || in_near(seen, r, Vec3::new(x, y, z), shape.reach * size))
+                let throws = run.filter(|i| !places[*i].around).map(|i| (i as u32, &places[i].copy));
+                let draws = if all {
+                    throws.flat_map(|(i, _)| shape.cut.whole(i..i + 1)).collect()
+                } else {
+                    shape.cut.draws(throws, |at, reach| {
+                        (n == 0 || in_near(seen, r, at, reach)).then_some(dots[n])
+                    })
                 };
-                // Neighbours that count are still one draw.
-                for on in run.filter(there).collect::<Vec<_>>().chunk_by(|a, b| a + 1 == *b) {
-                    put(&mut pass, shape, on[0]..on[on.len() - 1] + 1);
-                }
+                put(&mut pass, shape, &draws);
             }
         }
     }
@@ -326,8 +340,9 @@ impl Gpu {
         encoder: &mut wgpu::CommandEncoder,
         places: &[Place],
         (given, copies): (&wgpu::Buffer, &[Copy1]),
-        sight: &Sight,
-    ) {
+        sight: Option<Sight>,
+    ) -> u32 {
+        let mut drawn = 0;
         let mut pass = self.facts.begin(encoder, &self.clock);
         pass.set_bind_group(0, &self.groups[1], &[]);
         pass.set_vertex_buffer(1, given.slice(..));
@@ -347,15 +362,23 @@ impl Gpu {
                     continue;
                 };
                 pass.set_bind_group(1, group, &[]);
-                put_seen(&mut pass, shape, (run.start as u32, &copies[run]), sight);
+                let numbered = (run.start as u32..).zip(&copies[run.clone()]);
+                let draws = match &sight {
+                    Some(sight) => shape.cut.draws(numbered, |at, reach| sight.pixel(at, reach)),
+                    None => shape.cut.whole(run.start as u32..run.end as u32),
+                };
+                let many = put(&mut pass, shape, &draws);
+                drawn += if turn == Turn::Outline { 0 } else { many };
             }
             if let Some(group) = self.wear(&mut pass, self.light.floor, (turn, Sides::Outside)) {
                 pass.set_bind_group(1, group, &[]);
-                put(&mut pass, &self.floor, places.len()..places.len() + 1);
+                let own = places.len() as u32;
+                put(&mut pass, &self.floor, &self.floor.cut.whole(own..own + 1));
             }
         }
         drop(pass);
         let light = (&self.lights[self.look.which()], &self.groups[1]);
         self.facts.light(encoder, &self.seen, light, &self.clock);
+        drawn
     }
 }

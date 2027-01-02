@@ -23,9 +23,16 @@ impl Kernel {
         std::panic::set_hook(Box::new(|why| wasm_bindgen::throw_str(&why.to_string())));
         gpu::Gpu::open(canvas).await.map(Kernel)
     }
-    /** A shape under a number: 8 numbers for each corner (place, normal, uv), 3 corners a face. */
-    pub fn part(&mut self, id: u32, corners: &[f32], faces: &[u32]) -> Result<(), String> {
-        self.0.part(id, corners, faces)
+    /** A shape under a number: 8 numbers for each corner (place, normal, uv), 3 corners a face; for each
+     * of its levels (level.rs), the finest first. */
+    pub fn part(
+        &mut self,
+        id: u32,
+        corners: Vec<js_sys::Float32Array>,
+        faces: Vec<js_sys::Uint32Array>,
+    ) -> Result<(), String> {
+        let levels = corners.iter().zip(&faces).map(|(c, f)| (c.to_vec(), f.to_vec()));
+        self.0.part(id, &levels.collect::<Vec<_>>())
     }
     /** A surface under a number, with its settings by name. */
     pub fn material(&mut self, id: u32, wgsl: &str, names: Vec<String>, values: &[f32]) -> Result<(), String> {
@@ -71,9 +78,22 @@ impl Kernel {
         self.0.tune(values)
     }
     /** One picture. camera: eye, look, field of view in degrees, brightness 0 to 1, the world's
-     * second. places: 12 numbers each (part, material, place, turn, size, seed, 0). level: which of the look's passes. */
-    pub fn draw(&mut self, width: u32, height: u32, camera: &[f32], places: &[f32], level: u32) -> Result<(), String> {
-        self.0.draw([width, height], camera, places, level)
+     * second. places: 12 numbers each (part, material, place, turn, size, seed, 0). level: which of the
+     * look's passes. all: every level of every part, seen or not. */
+    pub fn draw(
+        &mut self,
+        width: u32,
+        height: u32,
+        camera: &[f32],
+        places: &[f32],
+        level: u32,
+        all: bool,
+    ) -> Result<(), String> {
+        self.0.draw([width, height], camera, places, (level, all))
+    }
+    /** How many triangles the last picture had: what was seen of each part, in the level it was drawn in. */
+    pub fn drawn(&self) -> u32 {
+        self.0.drawn
     }
     /** The milliseconds of each pass of a picture not long ago; empty where the browser does not say. */
     pub fn times(&self) -> Vec<f32> {

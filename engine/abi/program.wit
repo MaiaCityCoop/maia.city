@@ -18,6 +18,9 @@ interface types {
 	}
 
 	/// One shape: 8 numbers for each corner (place, normal, uv), 3 corners for each face, metres.
+	/// A part may be given several times, the finest first, each time with fewer and larger faces: these
+	/// are its levels, all of one material. Where the faces of one would be smaller than a pixel or so,
+	/// the next is drawn, and of what is wide (a meadow) each place on its own.
 	record part {
 		/// Which of the contract's parts, and which of its materials it is made of.
 		name: u32,

@@ -5,6 +5,7 @@ import { broke, leave } from './broke';
 import type { Shown } from './cut';
 import { Carriers, type Ground } from './ground';
 import { type Gpu, type Kernel, openKernel } from './kernel';
+import { levelsOf } from './levels';
 import { type LightNow, litBy } from './light';
 import { Flight, memory, Pace, type Size, sized } from './pace';
 import { PLACE } from './program';
@@ -56,7 +57,6 @@ export interface Screen<Moment = unknown> {
 }
 
 export class Stage implements Screen<Moved> {
-	#triangles = new Map<number, number>();
 	#flight = new Flight();
 	/** Which of the look's passes this device draws. */
 	pace = new Pace(memory);
@@ -166,13 +166,14 @@ export class Stage implements Screen<Moved> {
 			const { answer, ms } = await this.#programs.run(key, wasm, input);
 			this.loading.grown += ms;
 			if (!('parts' in answer)) throw new Error(`${program.title} grows nothing`);
-			const boxes = answer.parts.map((p) => {
+			const boxes = levelsOf(answer.parts).map((levels) => {
+				const [p] = levels;
 				const part = this.#numbers.parts.of(`${at} ${parts[p.name]}`);
-				const bytes = p.corners.byteLength + p.faces.byteLength;
+				const bytes = levels.reduce((n, l) => n + l.corners.byteLength + l.faces.byteLength, 0);
 				const which = `part ${parts[p.name]} of ${program.id}, ${bytes} bytes`;
-				this.#ask((k) => k.part(part, p.corners, p.faces), which);
+				const [corners, faces] = [levels.map((l) => l.corners), levels.map((l) => l.faces)];
+				this.#ask((k) => k.part(part, corners, faces), which);
 				this.#carriers.grew(`${at} ${parts[p.name]}`, p);
-				this.#triangles.set(part, p.faces.length / 3);
 				return { part, own: parts[p.name], in: materials[p.material], box: s.boxOf(p.corners) };
 			});
 			grown = { name, boxes };
@@ -253,7 +254,7 @@ export class Stage implements Screen<Moved> {
 		const ends = apart ? [0, 1].map((n) => ({ [`look.${apart}`]: n })) : [];
 		for (const now of [...ends, {}]) {
 			this.#light(lit, now);
-			this.#ask((k) => k.draw(320, 180, camera, new Float32Array(places), 0));
+			this.#ask((k) => k.draw(320, 180, camera, new Float32Array(places), 0, true));
 		}
 		await this.#finished();
 		this.loading.first = performance.now() - began;
@@ -266,8 +267,7 @@ export class Stage implements Screen<Moved> {
 		const parts = { ball: ball(), slab: slab() };
 		const still = Object.entries(parts).flatMap(([name, { corners, faces }], i) => {
 			const part = this.#numbers.parts.of(`sample ${name}`);
-			this.#ask((k) => k.part(part, corners, faces));
-			this.#triangles.set(part, faces.length / 3);
+			this.#ask((k) => k.part(part, [corners], [faces]));
 			return s.standing(part, material, { place: [i ? 0.75 : -0.75, i ? 0 : 0.5, 0] });
 		});
 		const floor = this.#material('floor', s.PLAIN_FLOOR);
@@ -382,9 +382,12 @@ export class Stage implements Screen<Moved> {
 		}
 		if (all.length % PLACE) throw new Error('A place is not whole');
 		const [w, h] = sized(this.canvas, this, most);
-		this.#ask((k) => k.draw(w, h, new Float32Array([...camera, second]), all, this.pace.level));
+		const eye = new Float32Array([...camera, second]);
 		let triangles = 0;
-		for (let i = 0; i < all.length; i += PLACE) triangles += this.#triangles.get(all[i]) ?? 0;
+		this.#ask((k) => {
+			k.draw(w, h, eye, all, this.pace.level, false);
+			triangles = k.drawn();
+		});
 		return { places: all.length / PLACE, triangles };
 	}
 

@@ -1,17 +1,16 @@
-//! One shape on the GPU, and how it is drawn.
-use crate::shape::{self, Copy1, Piece};
+//! One shape on the GPU, in each of its levels (level.rs), and how it is drawn.
+use crate::level::{self, Draw, Levels};
+use crate::shape;
 use crate::tools::{buffer, Sides};
-use crate::world::Sight;
 
 pub const FLOOR: f32 = 120.0;
 
 pub struct Shape {
-    corners: wgpu::Buffer,
-    faces: wgpu::Buffer,
-    pub count: u32,
+    /** For each level its corners and its faces. */
+    levels: Vec<[wgpu::Buffer; 2]>,
+    pub cut: Levels,
     /** It has an edge past which one sees its other side. */
     pub open: bool,
-    pub pieces: Vec<Piece>,
     pub reach: f32,
 }
 
@@ -25,46 +24,51 @@ impl Shape {
     }
     /** Its memory is free at once, and not when the browser gets round to it. */
     pub fn end(self) {
-        self.corners.destroy();
-        self.faces.destroy();
+        self.levels.iter().flatten().for_each(wgpu::Buffer::destroy);
     }
 }
 
-pub fn shape(device: &wgpu::Device, corners: &[f32], faces: &[u32]) -> Result<Shape, String> {
-    let reach = shape::reach(corners, faces)?;
-    let (faces, open) = shape::turned(corners, faces);
+/** Corners and faces of each level, the finest first. */
+pub fn shape(device: &wgpu::Device, given: &[(Vec<f32>, Vec<u32>)]) -> Result<Shape, String> {
+    let mut reach = 0f32;
+    for (corners, faces) in given {
+        reach = reach.max(shape::reach(corners, faces)?);
+    }
+    if given.is_empty() {
+        return Err("a shape has one level or more".into());
+    }
+    let turned = given.iter().map(|(corners, faces)| shape::turned(corners, faces));
+    let (faces, open): (Vec<_>, Vec<_>) = turned.unzip();
+    let mut all: Vec<_> = given.iter().map(|(corners, _)| &corners[..]).zip(faces).collect();
+    let cut = level::cut(&mut all);
+    let held = |(corners, faces): &(&[f32], Vec<u32>)| {
+        [
+            buffer(device, bytemuck::cast_slice(corners), wgpu::BufferUsages::VERTEX),
+            buffer(device, bytemuck::cast_slice(faces), wgpu::BufferUsages::INDEX),
+        ]
+    };
     Ok(Shape {
+        levels: all.iter().map(held).collect(),
+        cut,
+        open: open.contains(&true),
         reach,
-        pieces: shape::pieces(corners, &faces),
-        corners: buffer(device, bytemuck::cast_slice(corners), wgpu::BufferUsages::VERTEX),
-        faces: buffer(device, bytemuck::cast_slice(&faces), wgpu::BufferUsages::INDEX),
-        count: faces.len() as u32,
-        open,
     })
 }
 pub fn floor(device: &wgpu::Device) -> Shape {
     let at = |x: f32, z: f32| [x * FLOOR, 0.0, z * FLOOR, 0.0, 1.0, 0.0, x * FLOOR, z * FLOOR];
     let corners = [at(-1.0, -1.0), at(-1.0, 1.0), at(1.0, 1.0), at(1.0, -1.0)].concat();
-    shape(device, &corners, &[0, 1, 2, 0, 2, 3]).expect("the kernel's own floor")
+    shape(device, &[(corners, vec![0, 1, 2, 0, 2, 3])]).expect("the kernel's own floor")
 }
 
-fn hold(pass: &mut wgpu::RenderPass, shape: &Shape) {
-    pass.set_vertex_buffer(0, shape.corners.slice(..));
-    pass.set_index_buffer(shape.faces.slice(..), wgpu::IndexFormat::Uint32);
-}
-pub fn put(pass: &mut wgpu::RenderPass, shape: &Shape, run: std::ops::Range<usize>) {
-    hold(pass, shape);
-    pass.draw_indexed(0..shape.count, 0, run.start as u32..run.end as u32);
-}
-/** Of copies of it, the first of which is number `from`, what may be in the picture. */
-pub fn put_seen(pass: &mut wgpu::RenderPass, shape: &Shape, copies: (u32, &[Copy1]), sight: &Sight) {
-    hold(pass, shape);
-    for (n, copy) in (copies.0..).zip(copies.1) {
-        let sees = |p: &&Piece| sight.sees(copy.ball(p.at, p.reach));
-        let seen: Vec<_> = shape.pieces.iter().filter(sees).collect();
-        // Neighbours are one draw.
-        for on in seen.chunk_by(|a, b| a.faces.end == b.faces.start) {
-            pass.draw_indexed(on[0].faces.start..on[on.len() - 1].faces.end, 0, n..n + 1);
+/** Draws what was chosen, level by level; answers how many triangles that were. */
+pub fn put(pass: &mut wgpu::RenderPass, shape: &Shape, draws: &[Draw]) -> u32 {
+    for of in draws.chunk_by(|a, b| a.level == b.level) {
+        let [corners, faces] = &shape.levels[of[0].level];
+        pass.set_vertex_buffer(0, corners.slice(..));
+        pass.set_index_buffer(faces.slice(..), wgpu::IndexFormat::Uint32);
+        for draw in of {
+            pass.draw_indexed(draw.faces.clone(), 0, draw.copies.clone());
         }
     }
+    draws.iter().map(|d| (d.faces.len() / 3 * d.copies.len()) as u32).sum()
 }
