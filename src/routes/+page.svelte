@@ -208,8 +208,8 @@
 					{/await}
 				{:else if view === 'playground'}
 					<!-- The engine's three apps bring a GPU kernel: each its own chunk, fetched when opened. -->
-					{#await import('#lib/engine/Playground.svelte') then { default: Playground }}
-						<Playground />
+					{#await import('#lib/engine/Worlds.svelte') then { default: Worlds }}
+						<Worlds />
 					{/await}
 				{:else if view === 'assets'}
 					{#await import('#lib/engine/Library.svelte') then { default: Library }}

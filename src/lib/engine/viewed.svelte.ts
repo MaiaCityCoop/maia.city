@@ -1,7 +1,14 @@
 // What one of the engine's apps is showing: a document with all it links to, any of them at
 // another branch or version than its link says, and a second state beside it to compare. The apps
 // and the version aside share this one state. It only shows: every change is an agent's, by op.
-import { type DocKind, type DocRow, linkKey, MAIN, type Manifest } from '../../../api/shared';
+import {
+	type Content,
+	type DocKind,
+	type DocRow,
+	linkKey,
+	MAIN,
+	type Manifest
+} from '../../../api/shared';
 import { op, query } from '../data.svelte';
 import { unfolded } from './composite';
 
@@ -12,6 +19,39 @@ const EVERY_MS = 5_000;
 
 export const docsOf = (kind?: DocKind) =>
 	query(() => op<DocRow[]>('engine.docs', kind ? { kind } : {}), { every: EVERY_MS });
+
+/** Every document of a kind with its settings, for a page of cards. */
+export function readingOf<D>(kind: DocKind) {
+	const docs = docsOf(kind);
+	/** A version never changes, so each is read once. */
+	const read = new Map<string, Promise<D>>();
+	const dataOf = ({ id, refs }: DocRow): Promise<D> => {
+		const at = refs.find((r) => r.name === MAIN)?.version ?? MAIN;
+		const known = read.get(`${id}@${at}`);
+		if (known) return known;
+		const asked = op<Omit<Content, 'data'> & { data: D }>('engine.read', { id, at }).then(
+			(c) => c.data
+		);
+		read.set(`${id}@${at}`, asked);
+		// What failed is asked for again with the next look.
+		asked.catch(() => read.delete(`${id}@${at}`));
+		return asked;
+	};
+	const all = query(() => {
+		const rows = docs.value;
+		return rows
+			? Promise.all(rows.map(async (d) => ({ ...(await dataOf(d)), id: d.id, title: d.title })))
+			: Promise.resolve(undefined);
+	});
+	return {
+		get value() {
+			return all.value;
+		},
+		get error() {
+			return docs.error ?? all.error;
+		}
+	};
+}
 
 const load = (id: string | null, picks: Picks) =>
 	id

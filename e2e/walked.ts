@@ -25,6 +25,9 @@ export async function checkWalked(alice: Page) {
 		expect(made.status, JSON.stringify(made.body)).toBe(200);
 	}
 	await alice.getByRole('button', { name: 'Open playground' }).click();
+	// Every world is a card; without a picture it says its title.
+	await alice.getByRole('button', { name: 'A walk', exact: true }).click();
+	await expect(alice.getByRole('button', { name: 'Back to the Playground' })).toBeVisible();
 	const places = alice.getByRole('group', { name: 'Places to stand' });
 	await expect(places.getByRole('button', { name: 'At the gate' })).toHaveAttribute(
 		'aria-pressed',
