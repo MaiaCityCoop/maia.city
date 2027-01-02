@@ -165,6 +165,19 @@ fn light(s: Lit, k: Look) -> vec3f { if (k.day > 0.0) { return s.color * k.day; 
         assert!(light(&sly, &names()).is_err());
     }
     #[test]
+    fn the_light_looks_less_closely_the_farther_off_something_is() {
+        let text = light(DAY, &names()).unwrap().lit;
+        // Leaves that share a pixel are lit as one, turned as they are on average, and a shadow far off is looked at four times.
+        for part in [
+            "far > FAR_OFF",
+            "mix(0.9, 0.0, off)",
+            "normalize(bent)",
+            "normalize(flat_)",
+        ] {
+            assert!(text.contains(part), "{part}");
+        }
+    }
+    #[test]
     fn only_a_setting_stands_apart_and_nobody_takes_its_name() {
         assert_eq!(lights(DAY, &names(), "").unwrap().len(), 1);
         assert!(lights(DAY, &names(), "night").is_err());
