@@ -8,18 +8,17 @@
 	// until its receipt checks out; the plain op is the fallback when the stream cannot open.
 	import { ApiError, opStream } from './api.ts';
 	import { changeLine } from './maia-calls.ts';
-	import ChatSteps from './ChatSteps.svelte';
+	import ChatJourney from './ChatJourney.svelte';
+	import type { Coming, Did } from './maia-journey';
 	import { streamText, tidy } from './maia-stream.ts';
-	import type { Pick, Screen } from '../../api/shared';
+	import { type Pick, type Screen, screensIn } from '../../api/shared';
 	import ScreenView from './faces/ScreenView.svelte';
 	import ChatImages from './ChatImages.svelte';
-	import ChatThinking from './ChatThinking.svelte';
-	import Logo from './Logo.svelte';
 	import { sendsOnEnter } from './chat-keys';
 	import { addImages, MAX_IMAGES, type Attached } from './maia-images';
 
 	/** ok is undefined while the step runs. */
-	type Step = { tool: string; input: string; ok?: boolean; changed?: string[]; screens?: Screen[] };
+	type Step = Did & { changed?: string[]; screens?: Screen[] };
 	/** One message of the conversation kept on live, with her tool steps in summary. */
 	type Msg = { role: 'user' | 'assistant'; content: string; steps?: Step[]; images?: Attached[] };
 	type Reply = { reply: string; steps: Step[]; receipts: string[] };
@@ -58,14 +57,16 @@
 	/** The answer being written: its text per model round, and which rounds are verified. */
 	let rounds = $state<{ text: string; verified: boolean }[]>([]);
 	let liveSteps = $state<Step[]>([]);
-	const liveText = $derived(streamText(rounds));
+	let coming = $state<Coming | null>(null);
+	/** What she says now takes the place of what she said before her last calls. */
+	const liveText = $derived(streamText(rounds.filter((r) => tidy(r.text)).slice(-1)));
 	const unverified = $derived(rounds.some((r) => r.text && !r.verified));
 	let log: HTMLElement | undefined = $state();
 	/** One rule keeps the newest message in view. An effect runs after the DOM is updated, so
 	 *  it scrolls to the real bottom, whatever grew the log: history, a message, a step, the stream. */
 	let drawn = $state(0);
 	$effect(() => {
-		void [messages.length, liveText, liveSteps.length, busy, error, loading, drawn];
+		void [messages.length, liveText, liveSteps.length, coming, busy, error, loading, drawn];
 		log?.scrollTo({ top: log.scrollHeight });
 	});
 
@@ -75,20 +76,25 @@
 		const r = (rounds[round] ??= { text: '', verified: false });
 		if (event === 'text-delta') r.text += String(d.text ?? '');
 		if (event === 'verified') r.verified = true;
-		if (event === 'withdrawn') r.text = '';
-		if (event === 'step-started')
+		if (event === 'withdrawn') [r.text, coming] = ['', null];
+		if (event === 'step-coming') coming = { op: String(d.op), lines: Number(d.lines) };
+		if (event === 'step-started') {
+			coming = null;
 			liveSteps = [...liveSteps, { tool: String(d.tool), input: String(d.input ?? '') }];
+		}
 		if (event === 'step-done') {
 			const i = liveSteps.findLastIndex((s) => s.tool === d.tool && s.ok === undefined);
-			if (i >= 0)
-				liveSteps[i] = { ...liveSteps[i], ok: d.ok === true, screens: d.screens as Screen[] };
+			const [ok, again, screens] = [d.ok === true, d.again === true, d.screens as Screen[]];
+			if (i >= 0) liveSteps[i] = { ...liveSteps[i], ok, again, screens };
 		}
 	}
 
 	/** Streams the answer; falls back to the plain op only if the stream never opened. */
 	async function ask(text: string, sent: Attached[], pick?: Pick): Promise<Reply> {
 		const images = sent.map((i) => i.hash);
-		const input = pick ? { pick } : images.length ? { message: text, images } : { message: text };
+		const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+		const said = pick ? { pick } : images.length ? { message: text, images } : { message: text };
+		const input = { ...said, zone };
 		try {
 			return await opStream<Reply>('maia.chat', input, onEvent);
 		} catch (e) {
@@ -120,7 +126,7 @@
 				if (!pick) [draft, attached] = [text, images];
 			}
 		} finally {
-			[busy, rounds, liveSteps] = [false, [], []];
+			[busy, rounds, liveSteps, coming] = [false, [], [], null];
 		}
 	}
 
@@ -134,7 +140,7 @@
 </script>
 
 {#snippet shown(steps: Step[])}
-	{#each steps.flatMap((s) => s.screens ?? []) as screen (screen.id)}
+	{#each screensIn(steps) as screen (screen.id)}
 		<ScreenView {screen} {busy} onpick={send} ondrawn={() => drawn++} />
 	{/each}
 {/snippet}
@@ -144,7 +150,7 @@
 <div class="chat sheet" role="dialog" aria-label="avenMAIA" aria-modal="true" tabindex="-1">
 	<div class="log" bind:this={log}>
 		{#if loading}
-			<p class="hint">Loading your conversation with avenMAIA.</p>
+			<p class="hint" role="status">Loading your conversation with avenMAIA.</p>
 		{:else if messages.length === 0}
 			<p class="hint">Tell avenMAIA what you want: a new idea, a memory, or a story to tell.</p>
 		{/if}
@@ -155,7 +161,7 @@
 			{/if}
 			{#if m.steps?.length}
 				{@render shown(m.steps)}
-				<ChatSteps steps={m.steps} />
+				<ChatJourney steps={m.steps} />
 			{/if}
 			<!-- What changed is read from the ops that ran, not from her words. -->
 			{@const changed = m.role === 'assistant' ? changeLine(m.steps) : null}
@@ -167,7 +173,6 @@
 		{/each}
 		{#if busy && liveSteps.length}
 			{@render shown(liveSteps)}
-			<ChatSteps steps={liveSteps} />
 		{/if}
 		{#if busy && liveText}
 			<!-- pre-wrap: the bubble holds the text alone; its note goes under it. -->
@@ -177,8 +182,8 @@
 			{/if}
 		{/if}
 		{#if busy}
-			<div class="msg assistant thinking radius-sm" role="status" aria-live="polite">
-				<Logo size={22} class="spark" /><ChatThinking />
+			<div class="msg assistant thinking radius-sm">
+				<ChatJourney steps={liveSteps} {coming} live />
 			</div>
 		{/if}
 		{#if error}
@@ -303,29 +308,8 @@
 		background: color-mix(in srgb, var(--ink) 8%, transparent);
 		margin-right: 3rem;
 	}
-	.thinking {
-		display: flex;
-		align-items: center;
-		gap: 0.6rem;
-	}
-	.thinking :global(.spark) {
-		flex: none;
-		animation: spark 1.6s ease-in-out infinite;
-	}
-	@keyframes spark {
-		0%,
-		100% {
-			transform: scale(0.85) rotate(0deg);
-			opacity: 0.6;
-		}
-		50% {
-			transform: scale(1.1) rotate(45deg);
-			opacity: 1;
-		}
-	}
 	@media (prefers-reduced-motion: reduce) {
-		.chat,
-		.thinking :global(.spark) {
+		.chat {
 			animation: none;
 		}
 	}

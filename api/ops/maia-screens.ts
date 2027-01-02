@@ -12,6 +12,21 @@ export const pickOf = z.object({
 	item: z.string().min(1).max(200)
 });
 
+/** What day and time it is where the admin is, so that she knows what is past. */
+export const nowFor = (timeZone = 'UTC', now = new Date()) => {
+	const at = now.toLocaleString('en-GB', { dateStyle: 'full', timeStyle: 'short', timeZone });
+	return `\n\nFor the admin it is now ${at} (${timeZone}). Work out from this, never by guessing, which day is meant and what is past (done), now or still to come (next).`;
+};
+const known = (timeZone: string) => {
+	try {
+		return !!new Intl.DateTimeFormat('en', { timeZone });
+	} catch {
+		return false; // no such zone
+	}
+};
+/** Where the admin's clock is, such as Europe/Berlin. */
+export const zoneOf = z.string().max(64).refine(known, 'a time zone such as Europe/Berlin');
+
 type Called = { op: string; ok: boolean; result?: unknown };
 /** The screens that these calls showed. */
 export const screensOf = (results: readonly Called[], isScreen: (op: string) => boolean) =>

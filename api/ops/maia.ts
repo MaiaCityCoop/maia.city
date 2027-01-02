@@ -29,8 +29,16 @@ import {
 } from '../maia-ground';
 import { asMaia } from '../principal';
 import { PROMPTS } from '../prompts';
-import { beyondPick, lastScreen, pickOf, readPick, screensOf } from './maia-screens';
-import { maiaToolsFor, ops, type Ran, runCalls, type Step } from './maia-tools';
+import {
+	beyondPick,
+	lastScreen,
+	nowFor,
+	pickOf,
+	readPick,
+	screensOf,
+	zoneOf
+} from './maia-screens';
+import { maiaToolsFor, ops, type Ran, runCalls, type Step, telling } from './maia-tools';
 import { defineOp, OpError, type OpContext } from './registry';
 import { offsetOf, paged, PAGING } from './page';
 
@@ -111,7 +119,10 @@ async function runTool(
 		const failed = r.results.find((x) => !x.ok);
 		const error = failed && !failed.ok ? `${failed.op} (${failed.error})` : undefined;
 		const screens = screensOf(r.results, isScreen);
-		return { ok: !('stoppedAt' in r), refused, error, changed, screens, result: r };
+		const again = r.results.some(
+			(x) => x.ok && (x.result as { ok?: unknown } | null)?.ok === false
+		);
+		return { ok: !('stoppedAt' in r), again, refused, error, changed, screens, result: r };
 	}
 	const error = `unknown tool ${name}`;
 	return { ok: false, error, changed: [], result: { error } };
@@ -239,7 +250,8 @@ async function converse(
 			tools: maiaToolsFor(as),
 			budget: limit,
 			toolChoice,
-			onDelta: (text) => ((streamed = true), emit('text-delta', { round, text }))
+			onDelta: (text) => ((streamed = true), emit('text-delta', { round, text })),
+			onCall: telling(emit, round)
 		})
 			// Busy after she already ran calls: the turn keeps its record.
 			.catch((e) => {
@@ -271,8 +283,10 @@ async function converse(
 				return done(toldInstead(invented, changes));
 			}
 			pressed = invented;
-			toolChoice = 'required';
-			convo.push(answer.message, note(PROMPTS.maiaNudge));
+			// Of a screen she only has to speak otherwise: another call would show it twice.
+			const showed = invented === 'action' && steps.some((s) => s.screens?.length);
+			toolChoice = showed ? undefined : 'required';
+			convo.push(answer.message, note(showed ? PROMPTS.maiaShown : PROMPTS.maiaNudge));
 			continue;
 		}
 		convo.push(answer.message);
@@ -308,7 +322,8 @@ export const maiaOps = [
 					.max(MAX_IMAGES)
 					.optional(),
 				/** What was picked on a screen she showed, instead of a message. */
-				pick: pickOf.optional()
+				pick: pickOf.optional(),
+				zone: zoneOf.optional()
 			})
 			.refine((i) => i.message ?? i.messages ?? i.pick, { message: 'message is required' }),
 		run: async (ctx, i) => {
@@ -330,7 +345,7 @@ export const maiaOps = [
 					images: await dataUrls(ctx, images)
 				};
 			const result = await converse(ctx, gateway, {
-				context: context + ledger(turns) + lastScreen(turns) + (pick?.note ?? ''),
+				context: context + nowFor(i.zone) + ledger(turns) + lastScreen(turns) + (pick?.note ?? ''),
 				convo,
 				picked: !!pick
 			}).catch(async (e) => {
