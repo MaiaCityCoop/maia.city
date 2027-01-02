@@ -6,8 +6,9 @@ use glam::Vec3;
 use std::ops::Range;
 
 /** How many pixels the middle one of a level's faces covers at least, and how many it is wide: below
- * that the next level shows the same. */
-const COVERS: f32 = 1.5;
+ * that the next level shows the same. A GPU works on four pixels at a time, so a face that covers
+ * fewer costs as much as one that covers four. */
+const COVERS: f32 = 4.0;
 const WIDE: f32 = 0.6;
 /** What is not so many pixels wide is not drawn at all. */
 const SEEN: f32 = 1.5;
@@ -259,7 +260,7 @@ mod tests {
             }]
         );
         // A copy twice as large is fine twice as far.
-        let at = |size: f32| levels.draws([(0, &copy(0.0, size))].into_iter(), |_, _| Some(0.02))[0].level;
+        let at = |size: f32| levels.draws([(0, &copy(0.0, size))].into_iter(), |_, _| Some(0.01))[0].level;
         assert_eq!((at(1.0), at(2.0)), (1, 0));
     }
     #[test]
@@ -308,7 +309,7 @@ mod tests {
             grain(&corners.concat(), &[0, 1, 2])
         };
         let (square, thin) = (of(0.02, 0.02), of(0.002, 0.2));
-        assert!((square - 0.01155).abs() < 1e-4, "{square}");
+        assert!((square - 0.00707).abs() < 1e-4, "{square}");
         assert!((thin - 0.00333).abs() < 1e-4, "{thin}");
     }
     #[test]
