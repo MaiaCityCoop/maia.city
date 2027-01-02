@@ -5,7 +5,7 @@ import { broke, leave } from './broke';
 import type { Shown } from './cut';
 import { Carriers, type Ground } from './ground';
 import { type Gpu, type Kernel, openKernel } from './kernel';
-import { levelsOf } from './levels';
+import { levelsOf, onPhone } from './levels';
 import { type LightNow, litBy } from './light';
 import { Flight, memory, Pace, type Size, sized } from './pace';
 import { PLACE } from './program';
@@ -166,7 +166,7 @@ export class Stage implements Screen<Moved> {
 			const { answer, ms } = await this.#programs.run(key, wasm, input);
 			this.loading.grown += ms;
 			if (!('parts' in answer)) throw new Error(`${program.title} grows nothing`);
-			const boxes = levelsOf(answer.parts).map((levels) => {
+			const boxes = levelsOf(answer.parts, onPhone()).map((levels) => {
 				const [p] = levels;
 				const part = this.#numbers.parts.of(`${at} ${parts[p.name]}`);
 				const bytes = levels.reduce((n, l) => n + l.corners.byteLength + l.faces.byteLength, 0);
