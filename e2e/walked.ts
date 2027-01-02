@@ -44,13 +44,17 @@ export async function checkWalked(alice: Page) {
 			() => document.querySelector('canvas')!.getBoundingClientRect().width / innerWidth
 		);
 	await expect.poll(wide).toBe(1);
+	await leave.click();
 	// On a phone held sideways the places are one line at the top, and the picture is free.
 	const size = alice.viewportSize()!;
 	await alice.setViewportSize({ width: 844, height: 290 });
+	await alice.getByRole('button', { name: 'Fill the screen' }).click();
+	await expect(leave).toBeVisible();
 	const ends = () => places.evaluate((e) => e.getBoundingClientRect().bottom);
 	await expect.poll(ends).toBeLessThan(60);
-	await alice.setViewportSize(size);
 	await leave.click();
+	await expect.poll(() => alice.evaluate(() => !document.fullscreenElement)).toBe(true);
+	await alice.setViewportSize(size);
 	await expect(alice.getByRole('slider')).toHaveCount(0);
 	await expect(alice.getByRole('button', { name: /^(Play|Pause) the world/ })).toHaveCount(0);
 }
