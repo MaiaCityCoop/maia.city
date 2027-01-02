@@ -28,6 +28,7 @@
 		"check:neon": "bun --no-env-file scripts/check-neon-config.ts",
 		"ci:lanes": "bun scripts/ci-lanes.ts",
 		"checks": "bun scripts/checks.ts",
+		"check:push": "bun run lint && bun run checks",
 		"model": "bun scripts/tlc.ts",
 		"proofs": "bun scripts/lean.ts",
 		"build:fn": "bun scripts/build-fn.ts",

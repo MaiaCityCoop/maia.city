@@ -1,4 +1,5 @@
-// CI's independent checks run side by side in the one required job 'ci'. Each lane is a
+// CI's independent checks run side by side, on a few runners (PARTS): `ci-lanes.ts <part>` runs one
+// runner's share, without a part all of it. Each lane is a
 // list of package scripts run in order; lanes run in parallel and every lane must pass. Output is
 // printed per lane when it ends, so logs do not interleave. Nothing is skipped: the same checks
 // as before, only not one after another.
@@ -16,21 +17,33 @@ export const BUILD_ENV = {
 };
 const ENV: Record<string, Record<string, string>> = { build: BUILD_ENV };
 
-export const LANES: string[][] = [
-	['lint'],
-	// svelte-kit sync writes .svelte-kit: typecheck and the app build share one lane.
-	['typecheck', 'build'],
-	['check:neon'],
-	['test'],
-	// Neon Functions run Node 24: bundle the API like Neon does and load it there.
-	['test:bundle'],
+/** The tests, dealt out over this many runners, each on all of its cores. gates/timings.json only
+ * deals the files out evenly: a file it does not know runs all the same. */
+const SHARDS = 4;
+const shard = (n: number) =>
+	`test --parallel=4 --timings=gates/timings.json --shard=${n}/${SHARDS}`;
+
+/** The runners of CI's job `lanes` (its matrix in ci.yml) and the lanes of each. */
+export const PARTS: Record<string, string[][]> = {
+	code: [
+		['lint'],
+		// svelte-kit sync writes .svelte-kit: typecheck and the app build share one lane.
+		['typecheck', 'build'],
+		['check:neon'],
+		// Neon Functions run Node 24: bundle the API like Neon does and load it there.
+		['test:bundle'],
+		// The 3D city's types; its gates have runners of their own (job `city` in ci.yml).
+		...(CITY_PAUSED ? [] : [['munich:types']])
+	],
 	// The repo's metric checks (scripts/checks.ts), each against its rule.
-	['checks'],
+	checks: [['checks']],
 	// The 3D engine's kernel (Rust): its tests and build, or nothing when the cache has this one.
-	['engine'],
-	// The 3D city's types; its gates have runners of their own (job `city` in ci.yml).
-	...(CITY_PAUSED ? [] : [['munich:types']])
-];
+	engine: [['engine']],
+	...Object.fromEntries(
+		Array.from({ length: SHARDS }, (_, i) => [`tests-${i + 1}`, [[shard(i + 1)]]])
+	)
+};
+export const LANES: string[][] = Object.values(PARTS).flat();
 
 // Only the bundle smoke test invokes Node. Check its runtime on PATH, not Bun's.
 export function runtimeNote(script: string, node?: string): string | null {
@@ -41,7 +54,7 @@ export function runtimeNote(script: string, node?: string): string | null {
 		: `${script} ran on Node ${version}; CI runs it on Node 24`;
 }
 
-const run = (s: string) => ['bun', 'run', s];
+const run = (s: string) => ['bun', 'run', ...s.split(' ')];
 
 /** One lane: its scripts in order, each with its own env (the build gets BUILD_ENV). */
 export async function lane(scripts: string[], cmd: (s: string) => string[] = run) {
@@ -65,7 +78,9 @@ export async function lane(scripts: string[], cmd: (s: string) => string[] = run
 }
 
 if (import.meta.main) {
-	const lanes = LANES;
+	const part = process.argv[2];
+	const lanes = part === undefined ? LANES : PARTS[part];
+	if (!lanes) throw new Error(`ci-lanes.ts [${Object.keys(PARTS).join(' | ')}], not ${part}`);
 	const results = await inParallel(lanes, lanes.length, (l) => lane(l));
 	for (const r of results) {
 		console.log(

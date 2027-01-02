@@ -60,7 +60,8 @@ export type EnsureOptions = {
 };
 
 /**
- * Makes Zernio hold exactly one webhook as wanted, fires its test delivery and waits for the
+ * Makes Zernio hold exactly one webhook as wanted. Unless nothing changed since the last test
+ * delivery was answered 200, fires a test delivery and waits for the
  * answer our endpoint gave: 200 means Zernio's signature is the one api/zernio.ts accepts.
  * Throws when anything fails; never prints the secret.
  */
@@ -110,6 +111,13 @@ export async function ensureWebhook(o: EnsureOptions) {
 		await call(`/webhooks/settings?webhookId=${encodeURIComponent(r)}`, { method: 'DELETE' });
 	log(`zernio webhook ${id}: ${action}; ${plan.remove.length} duplicate(s) removed; ${o.url}`);
 
+	// Nothing changed and Zernio's last test delivery was answered 200: that proof still holds. A
+	// run that failed there is no proof, so the next one fires again.
+	if (action === 'unchanged' && (await testLogs(call, id!))[0]?.statusCode === 200) {
+		log('zernio test delivery: the last one was answered 200, and nothing has changed since');
+		return { id, action, removed: plan.remove, delivered: 200 };
+	}
+
 	// Zernio's clock may run a little behind ours: a log from just before this counts as this one.
 	const since = Date.now() - 5000;
 	await call('/webhooks/test', { method: 'POST', body: JSON.stringify({ webhookId: id }) });
@@ -121,6 +129,17 @@ export async function ensureWebhook(o: EnsureOptions) {
 
 type Call = <T>(path: string, init?: RequestInit) => Promise<T>;
 
+type Log = { event?: string; statusCode?: number; createdAt?: string };
+
+/** The test deliveries Zernio has logged for a webhook, the newest first. */
+async function testLogs(call: Call, id: string): Promise<Log[]> {
+	const { logs = [] } = await call<{ logs?: Log[] }>(
+		`/webhooks/logs?webhookId=${encodeURIComponent(id)}&event=webhook.test&limit=5`
+	);
+	const at = (l: Log) => Date.parse(l.createdAt ?? '') || 0;
+	return logs.filter((l) => l.event === 'webhook.test').sort((a, b) => at(b) - at(a));
+}
+
 /** The status our endpoint gave the test delivery, read from Zernio's logs (it is async there). */
 async function testAnswer(
 	call: Call,
@@ -128,14 +147,10 @@ async function testAnswer(
 	since: number,
 	sleep?: (ms: number) => Promise<void>
 ) {
-	type Log = { event?: string; statusCode?: number; createdAt?: string };
 	const fresh = (l: Log) => !l.createdAt || Date.parse(l.createdAt) >= since;
 	return retry(
 		async () => {
-			const { logs = [] } = await call<{ logs?: Log[] }>(
-				`/webhooks/logs?webhookId=${encodeURIComponent(id)}&event=webhook.test&limit=5`
-			);
-			const code = logs.find((l) => l.event === 'webhook.test' && fresh(l))?.statusCode;
+			const code = (await testLogs(call, id)).find(fresh)?.statusCode;
 			if (code === undefined) throw new Error('zernio test delivery: no answer logged yet');
 			return code;
 		},
