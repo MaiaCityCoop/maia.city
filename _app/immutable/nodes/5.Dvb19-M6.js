@@ -1,1 +1,0 @@
-import{H as e,h as t,tt as n}from"../chunks/BZfIyCme.js";import{t as r}from"../chunks/BCi8mDyh.js";import{t as i}from"../chunks/CqnzbKnj.js";function a(a){t(`qqtvpp`,t=>{n(()=>{e.title=`Munich in 3D`})}),r(a,{children:(e,t)=>{i(e,{view:`explore`})},$$slots:{default:!0}})}export{a as component};
