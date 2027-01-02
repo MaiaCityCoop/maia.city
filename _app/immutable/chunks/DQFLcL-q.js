@@ -1,1 +1,0 @@
-import{n as e}from"./D8a3cxc9.js";var t=(t,n)=>e(`blob.url`,{hash:t,seconds:n}),n=async e=>(await t(e)).url,r=async e=>window.open(await n(e),`_blank`,`noopener`);export{n,r,t};

@@ -1,1 +1,0 @@
-import{H as e,h as t,tt as n}from"../chunks/UUz4ZiL1.js";import{t as r}from"../chunks/DCXRJ_fc.js";import{t as i}from"../chunks/DM5mSOKn.js";function a(a){t(`luz8n5`,t=>{n(()=>{e.title=`Maia builds Munich`})}),r(a,{children:(e,t)=>{i(e,{view:`story`})},$$slots:{default:!0}})}export{a as component};
