@@ -89,6 +89,10 @@ export function inventedIn(
 export const NO_CALL_NUDGE =
 	'Your last answer said something was done, but no tool call ran in this turn, so nothing changed. Make the call now with execute; if you cannot or should not, call search and then say plainly that you did not do it.';
 
+/** The same after a screen was shown: what it needs is other words, not another call. */
+export const SHOWN_NUDGE =
+	'The admin sees your screen. But your last answer said that you changed something, and nothing was changed: what a screen shows is not a change. Do not show it again. Say in one short sentence what the screen does not, without saying that you did, added or marked anything.';
+
 /** What the admin is told when she claims an action twice and still no call changed anything. */
 const NO_CHANGE_REPLY =
 	'I did not change anything: no call ran in this turn, so my answer claiming it was withdrawn. Tell me again what to do, and I will make the call.';

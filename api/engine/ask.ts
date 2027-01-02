@@ -2,7 +2,7 @@
 // it is filled with. The program is anybody's WASM, so it runs in a process of its own, with little
 // memory and little time.
 import * as z from 'zod';
-import { type Data, type Face, FACE_WIDTHS, faceText, readFace } from '../shared';
+import { cutIn, type Data, emsOf, type Face, FACE_WIDTHS, faceText, readFace } from '../shared';
 import { askProcess } from './ask-process';
 import { framed, inOwnProcess, unframed } from './own-process';
 
@@ -31,12 +31,10 @@ export async function ask(wasm: Uint8Array, asked: readonly Asked[]) {
 	return out && Said.parse(unframed(out).head);
 }
 
-/** A letter's width where nothing can measure one: about that of the page's own. */
-const ROUGH_EM = 0.55;
-
-/** Has a face draw this data as wide as a phone's box and as the chat's. Throws what is wrong. */
-export async function tryFace(wasm: Uint8Array, data: Data): Promise<Face[]> {
-	const text = faceText(data, (t) => t.length * ROUGH_EM);
+/** Has a face draw this data as wide as a phone's box and as the chat's, and says which texts it
+ * cuts. Throws what is wrong. */
+export async function tryFace(wasm: Uint8Array, data: Data): Promise<(Face & { cut: string[] })[]> {
+	const text = faceText(data, emsOf);
 	const said = await ask(
 		wasm,
 		FACE_WIDTHS.map((wide) => ({ params: { wide }, text }))
@@ -45,6 +43,6 @@ export async function tryFace(wasm: Uint8Array, data: Data): Promise<Face[]> {
 	return said.map(({ wrong, drawing }, i) => {
 		if (wrong) throw new Error(wrong);
 		if (!drawing) throw new Error('it draws nothing');
-		return readFace(drawing, data, FACE_WIDTHS[i]);
+		return { ...readFace(drawing, data, FACE_WIDTHS[i]), cut: cutIn(drawing) };
 	});
 }

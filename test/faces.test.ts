@@ -1,10 +1,22 @@
 // Faces: the components of the screens avenMAIA shows. What one may answer, how new ones are made and
 // who sees them, and that a pick says only what the data says and changes nothing.
 import { afterAll, beforeAll, expect, test } from 'bun:test';
+import type { AiAnswer, AiGateway } from '../api/ai';
 import type { User } from '../api/identity';
 import { useCompiler } from '../api/engine/sabi';
-import { type Data, faceText, labelAt, pickWords, readFace, STROKES } from '../api/shared';
-import { broken } from '../src/lib/engine/drawing';
+import {
+	broken,
+	cutIn,
+	type Data,
+	faceText,
+	labelAt,
+	pickWords,
+	readFace,
+	screensIn,
+	STROKES
+} from '../api/shared';
+import { runOp } from '../api/ops';
+import { nowFor } from '../api/ops/maia-screens';
 import { useLocal } from './helpers/local';
 import { answering } from './helpers/program';
 
@@ -135,15 +147,17 @@ test('a screen holds the exact versions that were tried, and says what its data 
 	);
 });
 
-type Said = { messages: { role: string; content: string | null }[] };
-/** She makes these calls, one after the other, then says `done`; what the model was told. */
-function scripted(...calls: object[]) {
+type Said = { messages: { role: string; content: string | null }[]; toolChoice?: string };
+/** She makes these calls or says these words, one after the other, then says `done`; what the model was told. */
+function scripted(...calls: (object | string)[]) {
 	const told: Said[] = [];
 	let n = 0;
 	provide('ai', {
 		chat: async (o: Said) => {
-			told.push({ messages: structuredClone(o.messages) });
+			told.push({ messages: structuredClone(o.messages), toolChoice: o.toolChoice });
 			const call = calls[n++];
+			if (typeof call === 'string')
+				return { message: { role: 'assistant' as const, content: call }, verified: true };
 			const fn = { name: 'execute', arguments: JSON.stringify({ calls: [call] }) };
 			const tool_calls = [{ id: `c${n}`, type: 'function' as const, function: fn }];
 			const message = call
@@ -179,4 +193,68 @@ test('a pick reaches her as the data’s words, and may change nothing', async (
 	const none = 'no such thing on your screens';
 	await expect(run('maia.chat', { pick: { ...pick, item: 'items.7' } })).rejects.toThrow(none);
 	await expect(run('maia.chat', { pick }, bea)).rejects.toThrow(none);
+});
+
+test('a screen is shown once, and she knows what day it is', async () => {
+	const show = {
+		op: 'face.show',
+		input: { title: 'Week', cells: [{ id: 'rows', data: example }] }
+	};
+	const told = scripted(show, 'Here is your week: I marked Monday as done.');
+	const r = await run('maia.chat', { message: 'Show my week', zone: 'Europe/Berlin' });
+	expect(r).toMatchObject({ reply: 'Here you are.', changes: [], steps: [{ ok: true }] });
+	expect(r.steps).toHaveLength(1);
+	expect(told[2].toolChoice).toBeUndefined();
+	expect(told[2].messages.at(-1)?.content).toContain('Do not show it again');
+	expect(told[0].messages[0].content).toMatch(/it is now \w+day,? \d+ .* \(Europe\/Berlin\)/);
+	await expect(run('maia.chat', { message: 'x', zone: 'Mars/Base' })).rejects.toThrow('time zone');
+
+	const late = new Date('2027-01-01T23:30:00Z');
+	expect(nowFor('Europe/Berlin', late)).toContain('Saturday, 2 January 2027 at 00:30');
+	// What she put right stands in for what it replaces, in the same turn.
+	const [screen] = r.steps[0].screens;
+	const other = { ...screen, id: 'b', title: 'Day', cells: [] };
+	const again = { ...screen, id: 'c' };
+	expect(screensIn([{ screens: [screen, other] }, {}, { screens: [again] }])).toEqual([
+		other,
+		again
+	]);
+	const named = { ...screen, id: 'd', title: 'Your week' };
+	expect(screensIn([{ screens: [screen] }, { screens: [named] }])).toEqual([named]);
+});
+
+test('cut-off text sends a new component back to her before anybody sees it', async () => {
+	// Seen 2027-01-02: a ring whose "70%" stood as "7…", its box as wide as three thin letters.
+	const text = (wide: number) => [31, 0, 0, 0, wide, 40, 600, 1, 0];
+	const of = (wide: number) => cutIn({ strokes: [28, 0, ...text(wide), 32, 60], texts: ['70%'] });
+	expect(of(72)).toEqual([expect.stringContaining('"70%" is shown as "70…"')]);
+	expect(of(90)).toEqual([]);
+	BUILT.narrow = drawing([...HIGH, ...text(40)], '70%');
+	const narrow = { ...rows, id: 'narrow', source: 'narrow' };
+	const made = await run('face.make', narrow, maia);
+	expect(made).toMatchObject({ ok: false, saved: false });
+	expect(made.log).toContain('text is cut off');
+
+	// The chat learns of it, and a call by the op's own name runs as any other.
+	const told: [string, Record<string, unknown>][] = [];
+	const arguments_ = JSON.stringify(narrow);
+	let n = 0;
+	provide('ai', {
+		chat: async (o: Parameters<AiGateway['chat']>[0]): Promise<AiAnswer> => {
+			if (n++)
+				return { message: { role: 'assistant', content: 'It is not done.' }, verified: true };
+			const fn = { name: 'face.make', arguments: arguments_ };
+			o.onCall?.({ ...fn, arguments: '{"source":"a\\nb\\nc\\nd\\ne\\nf' });
+			const tool_calls = [{ id: 'c1', type: 'function' as const, function: fn }];
+			return { message: { role: 'assistant', content: null, tool_calls }, verified: true };
+		}
+	});
+	const emit = (event: string, data: unknown) =>
+		told.push([event, data as Record<string, unknown>]);
+	const { steps } = (await runOp('maia.chat', { message: 'A ring' }, actors.admin, emit)) as {
+		steps: { tool: string; ok: boolean; again: boolean }[];
+	};
+	expect(steps).toMatchObject([{ tool: 'execute', ok: true, again: true }]);
+	expect(told).toContainEqual(['step-coming', { round: 0, op: 'face.make', lines: 5 }]);
+	expect(told.find(([event]) => event === 'step-done')?.[1]).toMatchObject({ again: true });
 });

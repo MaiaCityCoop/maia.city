@@ -203,6 +203,14 @@ async function make(ctx: OpContext, made: Made) {
 	if (!wasm) return failed(log.slice(0, MOST_LOG));
 	const tried = await v.tryFace(wasm, made.example).catch(why);
 	if (typeof tried === 'string') return failed(`With its example: ${tried}`);
+	const cut = tried.flatMap((f, i) => f.cut.map((c) => `In a box ${FACE_WIDTHS[i]} wide ${c}.`));
+	if (cut.length)
+		return failed(
+			`With its example, text is cut off. Give it a wider box (side 0.5 keeps it in the middle), smaller letters or more lines. ${cut.join(' ')}`.slice(
+				0,
+				MOST_LOG
+			)
+		);
 	await keepDraft(ctx, doc, made, from, content);
 	const high = tried.map((f, i) => `${f.high} high at ${FACE_WIDTHS[i]} wide`).join(', ');
 	return { ok: true, saved: true, id: made.id, at: made.at, draft: true, size: high };
