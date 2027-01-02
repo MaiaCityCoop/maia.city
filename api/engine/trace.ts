@@ -1,7 +1,7 @@
 // What a device may report about a run (api/shared/engine.ts says what it means), and the same as
 // plain numbers by name, which is how a gate program gets it.
 import * as z from 'zod';
-import type { Trace } from '../shared';
+import { MOST_DOCS, type Trace } from '../shared';
 
 const ms = z.number().min(0).max(3_600_000);
 const share = z.number().min(0).max(1);
@@ -14,7 +14,7 @@ const upTo = <T extends z.ZodRecord>(most: number, record: T) =>
 
 export const TRACE = z.object({
 	v: z.literal(1),
-	docs: upTo(100, z.record(doc, z.string().max(80))),
+	docs: upTo(MOST_DOCS, z.record(doc, z.string().max(80))),
 	device: z.object({ kind: line, browser: line, gpu: line, screen: line }),
 	size: z.tuple([pixels, pixels]),
 	ended: z.enum(['left', 'error', 'killed']),

@@ -6,15 +6,14 @@ import * as z from 'zod';
 import * as v from '../engine';
 import { config } from '../config';
 import { egress } from '../services';
-import { type Content, DOC_KINDS, linkKey, type Link, MAIN } from '../shared';
+import { type Content, DOC_KINDS, linkKey, type Link, MAIN, MOST_DOCS } from '../shared';
 import { blobHash, storeBlob } from './blob-store';
 import { docOf, point, publish, readDoc, versionAt } from './engine-store';
 import { mediaOf, recipesOf, told, withRecipes } from './recipes';
 import { defineOp, OpError, type OpContext } from './registry';
 import { type Q, tx } from './tx';
 
-/** The most documents in a pack, how long its links work, and how long one call fetches files. */
-const MOST = 200;
+/** How long a pack's links work, and how long one call fetches files. */
 const LINK_SECONDS = 3600;
 const FETCH_MS = 20_000;
 /** What the first version here says of itself; whoever works on it here says something else. */
@@ -43,7 +42,7 @@ const packed = z.object({
 			})
 		)
 		.min(1)
-		.max(MOST),
+		.max(MOST_DOCS),
 	files: z.array(z.object({ hash, type: z.string(), url: z.url(), how: z.string().min(1) }))
 });
 type Pack = z.infer<typeof packed>;
@@ -75,8 +74,8 @@ async function closure(ctx: OpContext, root: Link) {
 			read.flatMap((r) => v.linksIn(r.content.data)).map((l) => [linkKey(l), l])
 		);
 		next = [...links.values()].filter((l) => !found.has(linkKey(l)));
-		if (found.size + next.length > MOST)
-			throw new OpError(400, `bad_input: it links to more than ${MOST} documents`);
+		if (found.size + next.length > MOST_DOCS)
+			throw new OpError(400, `bad_input: it links to more than ${MOST_DOCS} documents`);
 	}
 	return found;
 }

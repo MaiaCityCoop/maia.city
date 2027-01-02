@@ -4,6 +4,7 @@ import { expect, test } from 'bun:test';
 import { ball, slab } from '../src/lib/engine/sample';
 import { shelvesOf } from '../src/lib/engine/shelves';
 import { boxOf, row } from '../src/lib/engine/scene';
+import { TRACE } from '../api/engine/trace';
 import { useLocal } from './helpers/local';
 
 const { run } = useLocal('engine-library');
@@ -110,4 +111,28 @@ test('a surface is shown on a ball and a slab, whole and facing outwards', () =>
 	// Some surfaces read the light in a crown from uv.x: all of a sample lies in the open.
 	for (const { corners } of [ball(), slab()])
 		for (let i = 6; i < corners.length; i += 8) expect(corners[i]).toBeGreaterThan(0.59);
+});
+
+test('a world of many things comes whole, and so does what a device says of it', async () => {
+	const link = (doc: string) => ({ doc, at: 'main' });
+	const name = (i: number) => `many-${String(i).padStart(3, '0')}`;
+	const slot = (id: string) => id.replace('-', '_');
+	const files = { 'surface.wgsl': '// one of many' };
+	const all = Array.from({ length: 140 }, (_, i) => name(i));
+	for (const id of all) {
+		const data = { type: 'shade', params: {} };
+		await run('engine.create', { id, kind: 'program', title: id, data, files });
+	}
+	const made = { kind: 'program', files: { 'src/lib.rs': '// many' } };
+	const grows = { type: 'grow', parts: ['one'], materials: all.map(slot) };
+	await run('engine.create', { id: 'grower-many', title: 'Many', ...made, data: grows });
+	const materials = Object.fromEntries(
+		all.map((id) => [slot(id), { shader: link(id), params: {} }])
+	);
+	const data = { program: link('grower-many'), materials };
+	await run('engine.create', { id: 'thing-many', kind: 'asset', title: 'Many', data });
+	const { docs } = await run('engine.load', { id: 'thing-many' });
+	expect(Object.keys(docs)).toHaveLength(142);
+	const played = Object.fromEntries(all.map((id) => [id, 'main']));
+	expect(TRACE.shape.docs.safeParse(played).success).toBe(true);
 });
