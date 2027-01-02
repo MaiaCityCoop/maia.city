@@ -134,6 +134,14 @@ export function pixels(shown: Size, ratio: number, most?: Size, fine = false): [
 	const of = (n: number) => Math.max(Math.round((n * fits) / 2), 1) * 2;
 	return [of(shown[0]), of(shown[1])];
 }
+/** The most a world's picture gets in full screen, where the world says in how many lines: wide or
+ * upright as its place is, and never more than two for each of the page's. */
+export function lined(lines: number | undefined, [width, height]: Size): Size | undefined {
+	if (!lines) return undefined;
+	const long = (lines * 16) / 9;
+	const [w, h] = width < height ? [lines, long] : [long, lines];
+	return [Math.min(w, width * 2), Math.min(h, height * 2)];
+}
 /** Gives a canvas as many pixels as its next picture gets, and says how many. */
 export function sized(
 	canvas: HTMLCanvasElement,

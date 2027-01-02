@@ -2,6 +2,7 @@
 	// One world of the Playground, alive. Drag to look round, and where the world has views walk
 	// through it; see any branch or version of anything in it.
 	import { untrack } from 'svelte';
+	import { innerHeight, innerWidth } from 'svelte/reactivity/window';
 	import type { Manifest } from '../../../api/shared';
 	import Icon from '../Icon.svelte';
 	import Chips from './Chips.svelte';
@@ -9,6 +10,7 @@
 	import Daytime from './Daytime.svelte';
 	import EngineView from './EngineView.svelte';
 	import { lightAt } from './light';
+	import { lined } from './pace';
 	import { dataOf, type View, type WorldData } from './scene';
 	import { Stage } from './stage';
 	import Stick from './Stick.svelte';
@@ -47,6 +49,10 @@
 		if (root && walked) untrack(() => walk.enter(views[0]));
 	});
 
+	const most = $derived(
+		whole.on ? lined(world?.lines, [innerWidth.current ?? 1, innerHeight.current ?? 1]) : undefined
+	);
+
 	/** Here only the Home Screen gives the picture all of the screen. */
 	const barred = bars(document.documentElement, navigator);
 
@@ -71,6 +77,7 @@
 			{prepare}
 			orbit={eye}
 			{clock}
+			{most}
 			label={manifest.docs[manifest.root].title}
 			moment={() => ({ second: clock.second, camera: eye.camera, light })}
 		>
