@@ -210,6 +210,8 @@ const KINDS = {
 		seconds: z.number().positive().max(3600).default(30),
 		/** Its card in the Playground. Without one the card says its title. */
 		thumbnail: picture.optional(),
+		/** In full screen it is drawn in no more lines than this, for one that has much to draw: 1080. */
+		lines: z.number().int().min(720).max(4320).optional(),
 		sun: z.object({
 			height: z.number(),
 			turn: z.number(),

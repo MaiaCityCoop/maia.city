@@ -1,6 +1,6 @@
 // Full HD stays full HD: a GPU that is too slow leaves passes out, never pixels below that.
 import { expect, test } from 'bun:test';
-import { ALL, Pace, sized } from '../src/lib/engine/pace';
+import { ALL, lined, Pace, pixels, sized } from '../src/lib/engine/pace';
 
 function slow(pace: Pace, pictures = 2000) {
 	for (let i = 0; i < pictures; i++) {
@@ -27,4 +27,16 @@ test('however slow a device is, a film on a large screen is drawn in 1920 by 108
 test('a film that is saved has every pass and every pixel, however slow the device was', () => {
 	const { fine, level } = slow(Pace.whole());
 	expect([level, fine]).toEqual([ALL, true]);
+});
+
+test('a world that says how many lines it has in full screen is drawn in no more, and never in more than without', () => {
+	const drawn = (shown: readonly [number, number], ratio: number) =>
+		pixels(shown, ratio, lined(1080, shown), true);
+	expect(drawn([1440, 900], 2)).toEqual([1728, 1080]);
+	expect(drawn([2560, 1440], 1)).toEqual([1920, 1080]);
+	expect(drawn([1280, 720], 1)).toEqual([1280, 720]);
+	// A phone has fewer than that, upright too.
+	expect(drawn([844, 390], 3)).toEqual([1688, 780]);
+	expect(drawn([390, 844], 3)).toEqual([780, 1688]);
+	expect(lined(undefined, [1440, 900])).toBeUndefined();
 });
