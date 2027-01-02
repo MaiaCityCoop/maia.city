@@ -5,9 +5,10 @@ use crate::look::Look;
 use crate::shader;
 use crate::shape::{self, runs, Copy1, Place};
 use crate::solid::{floor, put, shape, Shape, FLOOR};
+use crate::sun::Sun;
 use crate::time::Clock;
 use crate::tools::*;
-use crate::world::{in_near, sight, sun_dots, world, Light, Sight, World};
+use crate::world::{sight, world, Light, Sight, World};
 use glam::Vec3;
 use std::{collections::HashMap, rc::Rc};
 
@@ -25,12 +26,11 @@ pub struct Gpu {
     /** What stands in the picture, four samples a pixel, and how it looks once it is lit. */
     facts: Facts,
     seen: [wgpu::TextureView; 2],
-    shade: wgpu::TextureView,
+    sun: Sun,
     world: wgpu::Buffer,
     /** For the sun's own pass, where the sun's picture cannot be read yet, and for ours. */
     groups: [wgpu::BindGroup; 2],
     layouts: [wgpu::BindGroupLayout; 2],
-    shades: [[wgpu::RenderPipeline; 2]; 2],
     look: Look,
     /** One for each of the look's lights. */
     lights: Vec<wgpu::RenderPipeline>,
@@ -102,7 +102,7 @@ impl Gpu {
         let size = [config.width, config.height];
         let seen = KEPT.map(|format| picture(&device, size, format, 1));
         let look = Look::plain(&device, config.format, &world, &seen);
-        let shade = picture(&device, [SHADE_SIDE * 2, SHADE_SIDE], SHADE, 1);
+        let sun = Sun::new(&device, &bare);
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             compare: Some(wgpu::CompareFunction::LessEqual),
             mag_filter: wgpu::FilterMode::Linear,
@@ -111,10 +111,9 @@ impl Gpu {
         });
         let noise = noise_table(&device, &queue);
         let read = [&bare, &layouts[0]];
-        let groups = groups(&device, read, &world, &shade, &sampler, &look.numbers, &noise);
+        let groups = groups(&device, read, &world, &sun.seen, &sampler, &look.numbers, &noise);
         let facts = Facts::new(&device, size);
         Gpu {
-            shades: shades(&device, &bare),
             lights: facts.lights(&device, &look.lights, &layouts[0]),
             facts,
             seen,
@@ -138,7 +137,7 @@ impl Gpu {
             queue,
             surface,
             config,
-            shade,
+            sun,
             world,
             groups,
             layouts,
@@ -150,6 +149,7 @@ impl Gpu {
         if let Some(before) = self.parts.insert(id, shape(&self.device, levels)?) {
             before.end();
         }
+        self.sun.forget();
         Ok(())
     }
 
@@ -267,7 +267,10 @@ impl Gpu {
         };
         let view = frame.texture.create_view(&Default::default());
         let mut encoder = self.device.create_command_encoder(&Default::default());
-        self.sun_pass(&mut encoder, &places, &given, (&seen, r, all));
+        let stands = (&places[..], &self.parts);
+        let given_to = (&given, &self.groups[0]);
+        self.sun
+            .draw(&mut encoder, stands, given_to, (&seen, r, all), &self.clock);
         let sight = (!all).then(|| sight(&seen));
         self.drawn = self.main_pass(&mut encoder, &places, (&given, &copies), sight);
         self.look.draw(&mut encoder, &view, level, &self.clock);
@@ -284,47 +287,6 @@ impl Gpu {
 
     pub fn finished(&self, done: impl FnOnce() + Send + 'static) {
         self.queue.on_submitted_work_done(done);
-    }
-
-    fn sun_pass(
-        &self,
-        encoder: &mut wgpu::CommandEncoder,
-        places: &[Place],
-        copies: &wgpu::Buffer,
-        (seen, r, all): (&World, f32, bool),
-    ) {
-        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            depth_stencil_attachment: Some(cleared(&self.shade, wgpu::StoreOp::Store)),
-            timestamp_writes: self.clock.of(0),
-            ..Default::default()
-        });
-        pass.set_bind_group(0, &self.groups[0], &[]);
-        pass.set_vertex_buffer(1, copies.slice(..));
-        let dots = sun_dots(seen, r, SHADE_SIDE as f32);
-        for (n, pipelines) in self
-            .shades
-            .iter()
-            .enumerate()
-            .take(if seen.near[2] > 0.0 { 2 } else { 1 })
-        {
-            let side = SHADE_SIDE as f32;
-            pass.set_viewport(side * n as f32, 0.0, side, side, 0.0, 1.0);
-            for run in runs(places) {
-                let Some(shape) = self.parts.get(&places[run.start].part) else {
-                    continue;
-                };
-                pass.set_pipeline(&pipelines[shape.sides() as usize]);
-                let throws = run.filter(|i| !places[*i].around).map(|i| (i as u32, &places[i].copy));
-                let draws = if all {
-                    throws.flat_map(|(i, _)| shape.cut.whole(i..i + 1)).collect()
-                } else {
-                    shape.cut.draws(throws, |at, reach| {
-                        (n == 0 || in_near(seen, r, at, reach)).then_some(dots[n])
-                    })
-                };
-                put(&mut pass, shape, &draws);
-            }
-        }
     }
 
     /** Puts a material on for this turn, if it has anything to do in it. */

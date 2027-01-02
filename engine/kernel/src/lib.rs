@@ -17,6 +17,9 @@ pub mod shader;
 pub mod shape;
 #[cfg(target_arch = "wasm32")]
 mod solid;
+pub mod still;
+#[cfg(target_arch = "wasm32")]
+mod sun;
 #[cfg(target_arch = "wasm32")]
 mod time;
 #[cfg(target_arch = "wasm32")]

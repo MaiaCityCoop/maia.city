@@ -14,6 +14,10 @@ use crate::lit::{Light, WORLD};
 pub const FOLDED: &str = include_str!("wgsl/folded.wgsl");
 const STANDS: &str = include_str!("wgsl/stands.wgsl");
 
+/** Nothing at all, as far away as can be. */
+pub const EMPTY: &str = "@vertex fn whole(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+	return vec4f(f32(i32(i & 1u) * 4 - 1), f32(i32(i >> 1u) * 4 - 1), 1.0, 1.0);
+}";
 const SHADED: &str = include_str!("wgsl/shaded.wgsl");
 const AT: &str = include_str!("wgsl/at.wgsl");
 const PASS: &str = include_str!("wgsl/pass.wgsl");
