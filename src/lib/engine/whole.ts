@@ -16,3 +16,10 @@ export async function fills(node: Fillable) {
 
 export const hides = (is: { on: boolean; playing: boolean; still: number }) =>
 	is.on && is.playing && is.still >= REST;
+
+type Seen = { standalone?: boolean };
+
+/** Whether the browser's own bars stay, whatever a page asks: an iPhone's Safari gives its whole
+ * screen to videos only, and to pages opened from the Home Screen. */
+export const bars = (node: Fillable, browser: object) =>
+	!node.requestFullscreen && (browser as Seen).standalone === false;

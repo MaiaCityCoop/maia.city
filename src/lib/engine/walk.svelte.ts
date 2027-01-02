@@ -1,5 +1,5 @@
 // Somebody who walks through a world: they stand where a view stands, look round with a drag, and
-// walk by keys or the wheel: on the ground a world names, up and down its stairs, or else at the
+// walk by keys, the wheel or a stick under a thumb: on the ground a world names, up and down its stairs, or else at the
 // height the view has. Walls do not hold them.
 import type { Ground } from './ground';
 import type { View } from './scene';
@@ -43,6 +43,8 @@ export class Walk {
 	/** How high their feet are, once there is ground. */
 	#feet: number | null = null;
 	readonly #held = new Set<string>();
+	/** Where a thumb pushes them: ahead and to the right, at most one. */
+	#push: readonly [number, number] = [0, 0];
 	/** What carries them; without one they walk level. */
 	ground: Ground | null = null;
 
@@ -84,6 +86,12 @@ export class Walk {
 	/** Nobody hears a key that goes up while another page is in view. */
 	rest() {
 		this.#held.clear();
+		this.#push = [0, 0];
+	}
+	/** Walks on by itself until it is told otherwise: how far ahead and to the right, 1 being as fast
+	 * as with keys. */
+	push(ahead: number, right: number) {
+		this.#push = [ahead, right];
 	}
 	/** Call for every picture with the seconds since the last one. */
 	step(seconds: number) {
@@ -93,14 +101,14 @@ export class Walk {
 	}
 	#part(seconds: number) {
 		this.#settle(seconds);
-		let [ahead, right] = [0, 0];
+		let [ahead, right] = this.#push;
 		for (const code of this.#held) {
 			ahead += KEYS[code][0];
 			right += KEYS[code][1];
 		}
 		const both = Math.hypot(ahead, right);
 		if (!both) return;
-		const far = (PACE * seconds) / both;
+		const far = (PACE * seconds) / Math.max(both, 1);
 		this.#walk(ahead * far, right * far);
 	}
 	#walk(ahead: number, right: number) {

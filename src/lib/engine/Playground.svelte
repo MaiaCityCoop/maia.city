@@ -9,10 +9,12 @@
 	import EngineView from './EngineView.svelte';
 	import { dataOf, type View, type WorldData } from './scene';
 	import { Stage } from './stage';
+	import Stick from './Stick.svelte';
 	import Transport from './Transport.svelte';
 	import Viewport from './Viewport.svelte';
 	import { Viewed } from './viewed.svelte';
 	import { Walk, walks } from './walk.svelte';
+	import { bars } from './whole';
 	import { Whole } from './whole.svelte';
 
 	const viewed = new Viewed();
@@ -37,13 +39,16 @@
 		if (root && walked) untrack(() => walk.enter(views[0]));
 	});
 
+	/** Here only the Home Screen gives the picture all of the screen. */
+	const barred = bars(document.documentElement, navigator);
+
 	const prepare = async (stage: Stage, manifest: Manifest) => {
 		await stage.show(manifest, dataOf<WorldData>(manifest.docs[manifest.root]));
 		walk.ground = stage.ground;
 	};
 </script>
 
-<EngineView kind="world" heading="Worlds" {viewed} {whole}>
+<EngineView kind="world" heading="Worlds" {viewed} {whole} slim={walked}>
 	{#snippet picture(manifest, tag)}
 		<Viewport
 			{manifest}
@@ -54,10 +59,14 @@
 			{clock}
 			label={manifest.docs[manifest.root].title}
 			moment={() => ({ second: clock.second, camera: eye.camera })}
-		/>
+		>
+			{#if walked}
+				<Stick push={(ahead, right) => walk.push(ahead, right)} />
+			{/if}
+		</Viewport>
 	{/snippet}
 	{#if walked}
-		<div class="walk">
+		<div class="walk" class:whole={whole.on}>
 			<Chips
 				label="Places to stand"
 				items={views.map((v) => ({
@@ -76,7 +85,17 @@
 				<Icon name={whole.on ? 'shrink' : 'expand'} size={18} />
 			</button>
 		</div>
-		<p class="hint text-sm">Drag to look round. Walk with W A S D, the arrow keys or the wheel.</p>
+		{#if !whole.on}
+			<p class="text-sm">
+				Drag to look round.
+				<span class="keys">Walk with W A S D, the arrow keys or the wheel.</span>
+				<span class="thumb">Walk with the stick at the bottom left.</span>
+				{#if barred}
+					For the whole screen without Safari's bars, tap Share, then Add to Home Screen, and open
+					Maia City from there.
+				{/if}
+			</p>
+		{/if}
 	{:else}
 		<Transport {clock} {whole} what="the world" />
 	{/if}
@@ -95,7 +114,34 @@
 		display: grid;
 		place-items: center;
 	}
+	/* Over the picture the places are one line, however many: it moves sideways under a finger. */
+	.whole :global([role='group']) {
+		flex-wrap: nowrap;
+		overflow-x: auto;
+		scrollbar-width: none;
+		border-radius: var(--radius);
+	}
+	.whole :global([role='group'] button) {
+		flex: none;
+		white-space: nowrap;
+	}
 	p {
 		margin: 0;
+	}
+	.thumb {
+		display: none;
+	}
+	@media (hover: none) and (pointer: coarse) {
+		.keys {
+			display: none;
+		}
+		.thumb {
+			display: inline;
+		}
+	}
+	@media (pointer: coarse), (max-height: 30rem) {
+		.whole :global([role='group'] button:not([aria-pressed='true'])) {
+			background: color-mix(in srgb, var(--paper) 82%, transparent);
+		}
 	}
 </style>

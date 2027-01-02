@@ -102,3 +102,22 @@ test('the look goes where the hand goes: right is right, and down is down', () =
 	down.drag(0, 100);
 	expect(down.camera[4]).toBeLessThan(view.eye[1]);
 });
+
+test('a stick under a thumb walks where it points, slower near its middle, and never faster than keys', () => {
+	const gone = (way: [number, number], ...keys: string[]) => {
+		const w = walk();
+		for (const key of keys) w.press(key, true);
+		w.push(...way);
+		for (let i = 0; i < 60; i++) w.step(1 / 60);
+		return [w.camera[0] - 1, 2 - w.camera[2]];
+	};
+	near(gone([1, 0]), [0, 4.4]);
+	near(gone([0, 0.5]), [2.2, 0]);
+	near(gone([-3, 0]), [0, -4.4]);
+	near(gone([1, 0], 'KeyW'), [0, 4.4]);
+	const w = walk();
+	w.push(1, 0);
+	w.rest();
+	w.step(1);
+	near(w.camera.slice(0, 3), view.eye);
+});
