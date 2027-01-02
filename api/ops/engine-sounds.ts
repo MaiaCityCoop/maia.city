@@ -78,7 +78,7 @@ export const engineSoundOps = [
 		capability: 'engine.sound',
 		kind: 'mutation',
 		description:
-			"Keeps a picture for a film, from its public link on fal.media (PNG, WebP or JPEG, at most 5 MB), with its recipe as for engine.sound. Answers `picture`, its hash: name it as the film's `thumbnail`, its card in Timelines, or in its `cover.cutout` ({ picture, title, at: its middle, a share of the width, high: a share of the height }). The cut-out stands at the foot of the cover, before all else, so what is round it is transparent.",
+			"Keeps a picture for a film or a world, from its public link on fal.media (PNG, WebP or JPEG, at most 5 MB), with its recipe as for engine.sound. Answers `picture`, its hash: name it as the film's `thumbnail`, its card in Timelines (a world's `thumbnail` is its card in the Playground), or in its `cover.cutout` ({ picture, title, at: its middle, a share of the width, high: a share of the height }). The cut-out stands at the foot of the cover, before all else, so what is round it is transparent.",
 		input,
 		run: async (ctx, asked) => {
 			const { hash, size } = await withRecipe(ctx, asked, () => small(ctx, asked.url, PICTURE));

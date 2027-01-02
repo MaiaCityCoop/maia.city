@@ -23,7 +23,9 @@ const storiesOps = [...contentOps, ...contentPublishOps] as Op[];
 export const ops: (Op & { capability: string })[] = [
 	...(Object.values(modules).flat() as Op[]),
 	...storiesOps
-].map((op) => checkOp(fencedOutside(op as Op)));
+]
+	.filter((op) => config.chatScreens || !op.name.startsWith('face.'))
+	.map((op) => checkOp(fencedOutside(op as Op)));
 /** Every op, each with the capability it needs. */
 export const allOps = () => ops;
 const byName = new Map(ops.map((op) => [op.name, op]));

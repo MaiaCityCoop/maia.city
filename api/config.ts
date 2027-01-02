@@ -72,6 +72,8 @@ export const config = {
 	env,
 	apiUrl: self,
 	isAccountSystem,
+	/** Whether avenMAIA may show screens in the chat (api/ops/faces.ts): not on live yet. */
+	chatScreens: env !== 'live',
 	/**
 	 * Roles are granted on live, with a passkey, and every deployed environment takes them from
 	 * there. Only a localhost run may set its own: its database is a throwaway on the developer's own

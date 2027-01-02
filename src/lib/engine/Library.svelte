@@ -94,6 +94,7 @@
 	<EngineView
 		heading={shelf.name}
 		{viewed}
+		source
 		around={{
 			title: shelf.name,
 			back: { to: 'library', onclick: () => (open = null) },

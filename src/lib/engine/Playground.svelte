@@ -1,5 +1,5 @@
 <script lang="ts">
-	// The playground: a small world, alive. Drag to look round, and where the world has views walk
+	// One world of the Playground, alive. Drag to look round, and where the world has views walk
 	// through it; see any branch or version of anything in it.
 	import { untrack } from 'svelte';
 	import type { Manifest } from '../../../api/shared';
@@ -17,7 +17,9 @@
 	import { bars } from './whole';
 	import { Whole } from './whole.svelte';
 
+	let { id, title, back }: { id: string; title: string; back: () => void } = $props();
 	const viewed = new Viewed();
+	$effect(() => viewed.open(id));
 	const clock = new Clock();
 	const orbit = new Orbit();
 	const walk = new Walk();
@@ -48,7 +50,13 @@
 	};
 </script>
 
-<EngineView kind="world" heading="Worlds" {viewed} {whole} slim={walked}>
+<EngineView
+	heading={title}
+	{viewed}
+	{whole}
+	slim={walked}
+	around={{ title, back: { to: 'playground', onclick: back } }}
+>
 	{#snippet picture(manifest, tag)}
 		<Viewport
 			{manifest}
