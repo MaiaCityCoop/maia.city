@@ -27,6 +27,8 @@ export type Step = {
 	ok: boolean;
 	changed?: string[];
 	error?: string;
+	/** What she made did not pass its check (ok false in the answer): she will correct it. */
+	again?: boolean;
 	screens?: Screen[];
 };
 /** What one call of hers came to; refused: authorize said no, which ends her turn. */
@@ -34,6 +36,7 @@ export type Ran = {
 	ok: boolean;
 	refused?: string;
 	error?: string;
+	again?: boolean;
 	changed: string[];
 	screens?: Screen[];
 	result: unknown;
@@ -95,6 +98,36 @@ export function toolText(result: unknown) {
 	return `${text.slice(0, TOOL_RESULT_MAX)}\n[cut: ${TOOL_RESULT_MAX} of ${text.length} characters shown; ask for fewer fields or a smaller limit]`;
 }
 
+/** She often calls an op by its own name, as if it were a tool of hers: then it runs as execute
+ * would run it, through the same checks. */
+function asTool({ name, arguments: args }: ToolCall['function']) {
+	if (!/^[a-z]+(\.[a-z_]+)+$/.test(name)) return { name, args };
+	try {
+		const input: unknown = JSON.parse(args || '{}');
+		return { name: 'execute', args: JSON.stringify({ calls: [{ op: name, input }] }) };
+	} catch {
+		return { name: 'execute', args }; // not JSON: answered as such
+	}
+}
+
+/** Lines of a program after which the chat is told how far she is. */
+const TOLD_EVERY = 5;
+/** Tells the chat which op she is writing a call for, and how many lines of a program it has. */
+export function telling(emit: Emit, round: number) {
+	let [said, seen] = ['', 0];
+	return ({ name, arguments: args }: ToolCall['function']) => {
+		if (said && args.length - seen < 100) return;
+		seen = args.length;
+		const op = [...args.matchAll(/"op"\s*:\s*"([\w.]+)"/g)].at(-1)?.[1];
+		const what = op ?? (name === 'execute' ? '' : name);
+		const written = args.split('\\n').length - 1;
+		const lines = written - (written % TOLD_EVERY);
+		if (!what || said === `${what} ${lines}`) return;
+		said = `${what} ${lines}`;
+		emit('step-coming', { round, op: what, lines });
+	};
+}
+
 /** Runs one answer's tool calls in order, each recorded and streamed; the first refusal stops them. */
 export async function runCalls(o: {
 	as: User;
@@ -107,12 +140,13 @@ export async function runCalls(o: {
 	emit: Emit;
 }): Promise<string | null> {
 	for (const c of o.calls) {
-		const input = c.function.arguments.slice(0, 2000);
-		o.emit('step-started', { round: o.round, tool: c.function.name, input });
-		const r = await o.run(o.as, c.function.name, c.function.arguments);
-		const { ok, changed, error, screens } = r;
-		o.steps.push({ tool: c.function.name, input, ok, changed, error, screens });
-		o.emit('step-done', { round: o.round, tool: c.function.name, ok, screens });
+		const { name: tool, args } = asTool(c.function);
+		const input = args.slice(0, 2000);
+		o.emit('step-started', { round: o.round, tool, input });
+		const r = await o.run(o.as, tool, args);
+		const { ok, again, changed, error, screens } = r;
+		o.steps.push({ tool, input, ok, again, changed, error, screens });
+		o.emit('step-done', { round: o.round, tool, ok, again, screens });
 		o.convo.push({ role: 'tool', tool_call_id: c.id, content: toolText(r.result) });
 		if (r.refused) return r.refused;
 	}

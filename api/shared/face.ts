@@ -2,12 +2,14 @@
 // engine/abi/program.wit). What it is given, what it may answer and what a spot of it means are
 // worked out here once, for the server that checks it and the page that shows it.
 import type { Data, Json, Link } from './engine';
+import { broken, emsOf } from './letters';
 
 /** How many numbers each stroke of a drawing has, by its own number. */
 export const STROKES: readonly number[] = [
 	...[0, 0, 2, 2, 1, 0, 2, 2, 0, 6, 4, 6, 8, 5, 4, 0, 0, 0, 4, 3, 3, 1, 1, 1, 3, 6, 6, 6, 1, 4, 5],
 	...[8, 1, 6]
 ];
+const BOXED = 31;
 const HIGH = 32;
 const SPOT = 33;
 /** The one thing a spot may ask for: tell Maia that it was picked. */
@@ -28,6 +30,15 @@ export type FaceCell = Link & {
 	draft: string | null;
 };
 export type Screen = { id: string; title: string; cells: FaceCell[] };
+/** The screens one turn showed. She may show one again to put it right: of those with the same title
+ * or the same components and data only the last counts. */
+export function screensIn(steps: readonly { screens?: Screen[] }[]): Screen[] {
+	const all = steps.flatMap((s) => s.screens ?? []);
+	const holds = (s: Screen) => JSON.stringify(s.cells.map(({ doc, data }) => [doc, data]));
+	return all.filter(
+		(s, n) => !all.slice(n + 1).some((l) => l.title === s.title || holds(l) === holds(s))
+	);
+}
 /** What a person picked: which value of which component of which screen. */
 export type Pick = { screen: string; cell: number; item: string };
 
@@ -81,6 +92,27 @@ export function labelAt(data: Data, path: string): string {
 export function pickWords({ title, cells }: Screen, { cell, item }: Omit<Pick, 'screen'>) {
 	const label = cells[cell] && labelAt(cells[cell].data, item);
 	return label ? `I pick "${label}" on "${title}".` : null;
+}
+
+/** The texts that do not fit their boxes, which the page would end in three dots, and by how much. */
+export function cutIn({ strokes, texts }: Drawn): string[] {
+	const cut: string[] = [];
+	for (let i = 0; i < strokes.length; i += STROKES[strokes[i]] + 1) {
+		if (strokes[i] !== BOXED) continue;
+		const [n, , , wide, size, weight, most] = Array.from(
+			{ length: 7 },
+			(_, k) => strokes[i + 1 + k]
+		);
+		const text = texts[n] ?? '';
+		// A little too wide may be the table's fault, not the face's.
+		const needs = (t: string) => (emsOf(t, weight) * size) / 1.03;
+		const shown = broken(text, most, wide, needs).join(' ');
+		if (shown !== text.split(/\s+/).join(' '))
+			cut.push(
+				`"${text.slice(0, 80)}" is shown as "${shown.slice(0, 80)}": ${Math.round(wide)} wide and at most ${most} lines high, it needs ${Math.ceil(emsOf(text, weight) * size)} on one line`
+			);
+	}
+	return cut;
 }
 
 /** How high a face is and where it can be picked. Throws what is wrong with it. */
