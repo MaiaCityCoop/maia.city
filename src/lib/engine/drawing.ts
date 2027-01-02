@@ -1,6 +1,7 @@
 // Plays what draw programs answer on a canvas: strokes as numbers, each its place in ALL and then
 // its own numbers. Programs are anybody's: a stroke nobody knows is an error, and none reaches more
 // than this canvas.
+import { STROKES } from '../../../api/shared';
 import type { Drawing } from './program';
 
 type Pen = CanvasRenderingContext2D;
@@ -25,8 +26,6 @@ export type Beside = {
 	} | null;
 };
 type Play = (c: Pen, n: Float32Array, i: number, texts: readonly string[], b: Beside) => void;
-/** How many numbers it has, and what it does with them from the first on. */
-type Stroke = readonly [count: number, play: Play];
 
 const color = (n: Float32Array, i: number) => `color(srgb ${n[i]} ${n[i + 1]} ${n[i + 2]})`;
 /** Which text, its place, its size and weight, and whether it begins there or has its middle there. */
@@ -35,6 +34,41 @@ function lettered(c: Pen, n: Float32Array, i: number, texts: readonly string[], 
 	c.textAlign = n[i + 5] ? 'left' : 'center';
 	c.textBaseline = 'middle';
 	return texts[n[i]] ?? '';
+}
+/** The text in lines no wider than `wide`; what is more than `most` lines ends in three dots. */
+export function broken(text: string, most: number, wide: number, measure: (t: string) => number) {
+	const lines: string[] = [];
+	let line = '';
+	for (const word of text.split(/\s+/)) {
+		const more = line ? `${line} ${word}` : word;
+		if (!line || measure(more) <= wide) line = more;
+		else {
+			lines.push(line);
+			line = word;
+		}
+	}
+	lines.push(line);
+	const kept = lines.slice(0, Math.max(1, most));
+	return kept.map((l, i) => {
+		const cut = i === kept.length - 1 && lines.length > kept.length;
+		if (!cut && measure(l) <= wide) return l;
+		let end = l.length;
+		while (end > 0 && measure(`${l.slice(0, end).trimEnd()}…`) > wide) end--;
+		return `${l.slice(0, end).trimEnd()}…`;
+	});
+}
+/** How far apart two lines of a broken text stand, by the height of its letters. */
+const LINE = 1.35;
+/** A text in a box: which, left, top, wide, size, weight, lines at most, where in it (0 to 1). */
+function boxed(c: Pen, n: Float32Array, i: number, texts: readonly string[], { font }: Beside) {
+	const [, x, y, wide, size, weight, most, side] = n.subarray(i, i + 8);
+	c.font = `${weight} ${size}px ${font}`;
+	c.textAlign = 'left';
+	c.textBaseline = 'middle';
+	const measure = (t: string) => c.measureText(t).width;
+	broken(texts[n[i]] ?? '', most, wide, measure).forEach((line, row) =>
+		c.fillText(line, x + (wide - measure(line)) * side, y + (row + 0.5) * size * LINE)
+	);
 }
 /** As large as it must be to fill the place, its middle in the middle. */
 export function filling(
@@ -60,49 +94,47 @@ function softly(c: Pen, n: Float32Array, i: number, { clip }: Beside) {
 	c.drawImage(from, x * kx, y * ky, w * kx, h * ky, n[i], n[i + 1], wide, high);
 }
 
-/** The strokes by their numbers, as engine/abi/program.wit names them. */
-const ALL: readonly Stroke[] = [
-	[0, (c) => c.save()],
-	[0, (c) => c.restore()],
-	[2, (c, n, i) => c.translate(n[i], n[i + 1])],
-	[2, (c, n, i) => c.scale(n[i], n[i + 1])],
-	[1, (c, n, i) => c.rotate(n[i])],
-	[0, (c) => c.beginPath()],
-	[2, (c, n, i) => c.moveTo(n[i], n[i + 1])],
-	[2, (c, n, i) => c.lineTo(n[i], n[i + 1])],
-	[0, (c) => c.closePath()],
-	[6, (c, n, i) => c.bezierCurveTo(n[i], n[i + 1], n[i + 2], n[i + 3], n[i + 4], n[i + 5])],
-	[4, (c, n, i) => c.quadraticCurveTo(n[i], n[i + 1], n[i + 2], n[i + 3])],
-	[6, (c, n, i) => c.arc(n[i], n[i + 1], n[i + 2], n[i + 3], n[i + 4], !!n[i + 5])],
-	[
-		8,
-		(c, n, i) =>
-			c.ellipse(n[i], n[i + 1], n[i + 2], n[i + 3], n[i + 4], n[i + 5], n[i + 6], !!n[i + 7])
-	],
-	[5, (c, n, i) => c.arcTo(n[i], n[i + 1], n[i + 2], n[i + 3], n[i + 4])],
-	[4, (c, n, i) => c.rect(n[i], n[i + 1], n[i + 2], n[i + 3])],
-	[0, (c) => c.fill()],
-	[0, (c) => c.stroke()],
-	[0, (c) => c.clip()],
-	[4, (c, n, i) => c.fillRect(n[i], n[i + 1], n[i + 2], n[i + 3])],
-	[3, (c, n, i) => void (c.fillStyle = color(n, i))],
-	[3, (c, n, i) => void (c.strokeStyle = color(n, i))],
-	[1, (c, n, i) => void (c.globalAlpha = n[i])],
-	[1, (c, n, i) => void (c.lineWidth = n[i])],
-	[1, (c, n, i) => void ([c.lineCap, c.lineJoin] = n[i] ? ['round', 'round'] : ['butt', 'miter'])],
-	[
-		3,
-		(c, n, i) => {
-			c.setLineDash(n[i] || n[i + 1] ? [n[i], n[i + 1]] : []);
-			c.lineDashOffset = n[i + 2];
-		}
-	],
-	[6, (c, n, i, t, b) => c.fillText(lettered(c, n, i, t, b), n[i + 1], n[i + 2])],
-	[6, (c, n, i, t, b) => c.strokeText(lettered(c, n, i, t, b), n[i + 1], n[i + 2])],
-	[6, (c, n, i) => c.transform(n[i], n[i + 1], n[i + 2], n[i + 3], n[i + 4], n[i + 5])],
-	[1, () => {}],
-	[4, (c, n, i, _, b) => clipped(c, n, i, b)],
-	[5, (c, n, i, _, b) => softly(c, n, i, b)]
+/** What each stroke does, by its number (engine/abi/program.wit names them, STROKES counts them). */
+const ALL: readonly Play[] = [
+	(c) => c.save(),
+	(c) => c.restore(),
+	(c, n, i) => c.translate(n[i], n[i + 1]),
+	(c, n, i) => c.scale(n[i], n[i + 1]),
+	(c, n, i) => c.rotate(n[i]),
+	(c) => c.beginPath(),
+	(c, n, i) => c.moveTo(n[i], n[i + 1]),
+	(c, n, i) => c.lineTo(n[i], n[i + 1]),
+	(c) => c.closePath(),
+	(c, n, i) => c.bezierCurveTo(n[i], n[i + 1], n[i + 2], n[i + 3], n[i + 4], n[i + 5]),
+	(c, n, i) => c.quadraticCurveTo(n[i], n[i + 1], n[i + 2], n[i + 3]),
+	(c, n, i) => c.arc(n[i], n[i + 1], n[i + 2], n[i + 3], n[i + 4], !!n[i + 5]),
+	(c, n, i) =>
+		c.ellipse(n[i], n[i + 1], n[i + 2], n[i + 3], n[i + 4], n[i + 5], n[i + 6], !!n[i + 7]),
+	(c, n, i) => c.arcTo(n[i], n[i + 1], n[i + 2], n[i + 3], n[i + 4]),
+	(c, n, i) => c.rect(n[i], n[i + 1], n[i + 2], n[i + 3]),
+	(c) => c.fill(),
+	(c) => c.stroke(),
+	(c) => c.clip(),
+	(c, n, i) => c.fillRect(n[i], n[i + 1], n[i + 2], n[i + 3]),
+	(c, n, i) => void (c.fillStyle = color(n, i)),
+	(c, n, i) => void (c.strokeStyle = color(n, i)),
+	(c, n, i) => void (c.globalAlpha = n[i]),
+	(c, n, i) => void (c.lineWidth = n[i]),
+	(c, n, i) => void ([c.lineCap, c.lineJoin] = n[i] ? ['round', 'round'] : ['butt', 'miter']),
+	(c, n, i) => {
+		c.setLineDash(n[i] || n[i + 1] ? [n[i], n[i + 1]] : []);
+		c.lineDashOffset = n[i + 2];
+	},
+	(c, n, i, t, b) => c.fillText(lettered(c, n, i, t, b), n[i + 1], n[i + 2]),
+	(c, n, i, t, b) => c.strokeText(lettered(c, n, i, t, b), n[i + 1], n[i + 2]),
+	(c, n, i) => c.transform(n[i], n[i + 1], n[i + 2], n[i + 3], n[i + 4], n[i + 5]),
+	() => {},
+	(c, n, i, _, b) => clipped(c, n, i, b),
+	(c, n, i, _, b) => softly(c, n, i, b),
+	boxed,
+	// What a face says of itself (api/shared/face.ts): nothing of it is seen.
+	() => {},
+	() => {}
 ];
 /** From here on it lies at this height over the picture; what comes before the first is not seen. */
 const LAYER = 28;
@@ -120,7 +152,7 @@ export function layered(drawings: readonly Drawing[]): Layer[] {
 				out.push({ z: strokes[from + 1], strokes: strokes.subarray(from + 2, to), texts });
 		};
 		for (let i = 0; i < strokes.length; ) {
-			const count = ALL[strokes[i]]?.[0];
+			const count = STROKES[strokes[i]];
 			if (count === undefined || i + count >= strokes.length)
 				throw new Error(`A drawing has a stroke nobody knows (${strokes[i]} at ${i})`);
 			if (strokes[i] === LAYER) {
@@ -138,7 +170,7 @@ export function layered(drawings: readonly Drawing[]): Layer[] {
 export function clipsIn(layers: readonly Layer[]) {
 	let times = 0;
 	for (const { strokes } of layers)
-		for (let i = 0; i < strokes.length; i += ALL[strokes[i]][0] + 1)
+		for (let i = 0; i < strokes.length; i += STROKES[strokes[i]] + 1)
 			times += strokes[i] === CLIP ? 1 : strokes[i] === SOFT ? 2 : 0;
 	return times;
 }
@@ -175,7 +207,7 @@ export function play(c: Pen, layers: readonly Layer[], beside: Beside) {
 		}
 		for (let i = 0; i < strokes.length; ) {
 			const op = strokes[i];
-			const [count, stroke] = ALL[op];
+			const [count, stroke] = [STROKES[op], ALL[op]];
 			if (op === 0) deep++;
 			// One restore too many would take the pen from the next layer.
 			if (op !== 1 || deep-- > 0) stroke(c, strokes, i + 1, texts, beside);

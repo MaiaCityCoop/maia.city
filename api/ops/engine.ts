@@ -54,11 +54,14 @@ export const engineOps = [
 				   SELECT json_agg(json_build_object('name', r.name, 'version', r.version,
 				     'fixed', r.fixed, 'updated_at', r.updated_at)
 				     ORDER BY r.name = 'main' DESC, r.updated_at DESC, r.name)
-				   FROM engine_ref r WHERE r.doc_id = d.id) AS refs
+				   FROM engine_ref r WHERE r.doc_id = d.id
+				     AND (r.draft_of IS NULL OR r.draft_of = $5)) AS refs
 				 FROM engine_doc d WHERE ($1::text IS NULL OR d.kind = $1)
 				   AND (d.archived_at IS NOT NULL) = $4
+				   AND EXISTS (SELECT FROM engine_ref r WHERE r.doc_id = d.id
+				     AND (r.draft_of IS NULL OR r.draft_of = $5))
 				 ORDER BY d.kind, d.id LIMIT $2 OFFSET $3`,
-				[kind ?? null, limit, offsetOf(cursor), archived]
+				[kind ?? null, limit, offsetOf(cursor), archived, ctx.user.id]
 			)
 	}),
 	defineOp({
@@ -78,7 +81,7 @@ export const engineOps = [
 		name: 'engine.create',
 		kind: 'mutation',
 		description:
-			'A new document with its first version on the branch main. A program has data.type grow, step, gate, shade or look; shade has surface.wgsl, a look (a world names one as look) has light.wgsl and a file for each of data.passes (and may name in data.apart one setting that mostly stands at 0 or 1, such as day: each end then has cheaper shaders of its own), the others src/lib.rs. Rust that several share is a program of type code; whoever uses it names it in data.uses ([{ id: kit, program }]) and says mod kit;. A timeline without a world is drawn: its draws name programs of type draw, and each of its shots a scene. A shot may instead be another timeline, { id, timeline: { doc, at }, seconds }: it stands there with all it holds, so what several films share (an outro) is one document, with form snippet. What the film itself says (founder, board, month) holds, what it leaves open that timeline may say. One timeline can have variants: a line, sound, clip, light or pill with when: { founders: one } is there only while the film says settings: { founders: one }. A key in a shot of a timeline may have light, { sun, sky, look }, which goes from key to key as the camera does; look has settings of the look its world names. An asset may name a look too, in which the Library shows it. Read one of the same kind first and copy its shape.',
+			'A new document with its first version on the branch main. A program has data.type grow, step, gate, shade, look or face (a component of a screen in the chat: face.make writes one); shade has surface.wgsl, a look (a world names one as look) has light.wgsl and a file for each of data.passes (and may name in data.apart one setting that mostly stands at 0 or 1, such as day: each end then has cheaper shaders of its own), the others src/lib.rs. Rust that several share is a program of type code; whoever uses it names it in data.uses ([{ id: kit, program }]) and says mod kit;. A timeline without a world is drawn: its draws name programs of type draw, and each of its shots a scene. A shot may instead be another timeline, { id, timeline: { doc, at }, seconds }: it stands there with all it holds, so what several films share (an outro) is one document, with form snippet. What the film itself says (founder, board, month) holds, what it leaves open that timeline may say. One timeline can have variants: a line, sound, clip, light or pill with when: { founders: one } is there only while the film says settings: { founders: one }. A key in a shot of a timeline may have light, { sun, sky, look }, which goes from key to key as the camera does; look has settings of the look its world names. An asset may name a look too, in which the Library shows it. Read one of the same kind first and copy its shape.',
 		input: z.object({
 			id,
 			kind: z.enum(DOC_KINDS),
@@ -97,7 +100,7 @@ export const engineOps = [
 					[input.id, input.kind, input.title, ctx.user.id, input.category ?? null]
 				);
 				if (!row) throw new OpError(400, `bad_input: there is a ${input.id} already`);
-				const doc = await docOf(q, input.id);
+				const doc = await docOf(q, input.id, ctx.user.id);
 				const made = v.edit(doc.graph, null, input.message, input as v.Edit);
 				if (!made) throw new OpError(400, 'bad_input: a document starts with something in it');
 				await withRecipes(q, v.contentAt(doc.graph, made.version).data);
@@ -196,7 +199,7 @@ export const engineOps = [
 				if (doc.refs.some((r) => r.name === input.name))
 					throw new OpError(400, `bad_input: ${input.id} has a branch ${input.name} already`);
 				const version = versionAt(doc, input.at);
-				await point(q, input.id, input.name, version, input.fixed);
+				await point(ctx, q, { id: input.id, name: input.name, version, fixed: input.fixed });
 				return { name: input.name, version };
 			})
 	}),

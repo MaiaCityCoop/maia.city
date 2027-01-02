@@ -141,7 +141,7 @@ export const config = {
 		 */
 		keepCodes: env !== 'live'
 	},
-	/** avenMAIA's model behind RedPill's attested gateway. The key is set on live only. */
+	/** avenMAIA's model behind RedPill's attested gateway: each environment has its own key. */
 	ai: {
 		baseUrl: process.env.REDPILL_BASE_URL ?? 'https://tee.redpill.ai/v1',
 		model: process.env.AVENMAIA_MODEL ?? 'phala/qwen4-35b-a3b-uncensored',

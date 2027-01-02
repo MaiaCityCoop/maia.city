@@ -5,7 +5,6 @@ import { op } from '../data.svelte';
 import { Patience } from './patience';
 import { type Answer, arrived, type Input } from './program';
 import type { Ask, Reply } from './program.worker';
-import ProgramWorker from './program.worker?worker';
 
 /** How long one answer may take: a set is grown in a tenth of it, a picture's places in none. */
 const PATIENCE_MS = 10_000;
@@ -36,7 +35,7 @@ export class Programs {
 	#patience = new Patience(PATIENCE_MS, () => this.#end('This program takes too long'));
 
 	#start(): Worker {
-		const worker = new ProgramWorker();
+		const worker = new Worker(new URL('./program.worker.ts', import.meta.url), { type: 'module' });
 		worker.onmessage = ({ data }: MessageEvent<Reply>) => {
 			const waiting = this.#waiting.get(data.id);
 			this.#waiting.delete(data.id);

@@ -97,6 +97,20 @@ async function build(ctx: OpContext, source: string, rust: Record<string, string
 /** What this process compiles now, by source: whoever asks for the same waits for the same. */
 const building = new Map<string, Promise<void>>();
 
+/** What a program's Rust compiled to, compiled now if nobody has yet; undefined: there is none. */
+export async function compiled(ctx: OpContext, rust: Record<string, string>) {
+	const known = await buildOf(ctx, rust);
+	if (!known || known.ok !== null) return known;
+	const { source } = known;
+	if (!building.has(source))
+		building.set(
+			source,
+			build(ctx, source, rust).finally(() => building.delete(source))
+		);
+	await building.get(source);
+	return buildOf(ctx, rust);
+}
+
 async function load(ctx: OpContext, id: string, at: string, others: With): Promise<Loaded> {
 	const doc = await readDoc(ctx, id);
 	const version = versionAt(doc, at);
@@ -155,17 +169,9 @@ export const engineBuildOps = [
 		run: async (ctx, { id, at }) => {
 			const doc = await readDoc(ctx, id);
 			const rust = await rustOf(ctx, contentAt(doc.graph, versionAt(doc, at)));
-			const known = await buildOf(ctx, rust);
-			if (!known) throw new OpError(400, `bad_input: ${id} has no Rust to compile`);
-			if (known.ok !== null) return known;
-			const { source } = known;
-			if (!building.has(source))
-				building.set(
-					source,
-					build(ctx, source, rust).finally(() => building.delete(source))
-				);
-			await building.get(source);
-			return (await buildOf(ctx, rust))!;
+			const built = await compiled(ctx, rust);
+			if (!built) throw new OpError(400, `bad_input: ${id} has no Rust to compile`);
+			return built;
 		}
 	})
 ];

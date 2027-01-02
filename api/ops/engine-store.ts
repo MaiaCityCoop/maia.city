@@ -14,11 +14,14 @@ export type Doc = {
 	refs: DocRef[];
 };
 const DOC = 'SELECT id, kind, title FROM engine_doc WHERE id = $1';
-const REFS = `SELECT name, version, fixed, updated_at FROM engine_ref WHERE doc_id = $1
+/** A draft is its maker's alone, and to everyone else it is not there. */
+const REFS = `SELECT name, version, fixed, updated_at FROM engine_ref
+	WHERE doc_id = $1 AND (draft_of IS NULL OR draft_of = $2)
 	ORDER BY name = 'main' DESC, updated_at DESC, name`;
 
-/** A document with its whole graph; `lock` keeps others from moving its branches meanwhile. */
-export async function docOf(q: Q, id: string, lock = false): Promise<Doc> {
+/** A document with its whole graph and the branches that `user` may see; `lock` keeps others from
+ * moving its branches meanwhile. */
+export async function docOf(q: Q, id: string, user: string, lock = false): Promise<Doc> {
 	const row = await one(
 		q<Pick<Doc, 'id' | 'kind' | 'title'>>(lock ? `${DOC} FOR UPDATE` : DOC, [id]),
 		`not_found: there is no ${id}`
@@ -27,10 +30,15 @@ export async function docOf(q: Q, id: string, lock = false): Promise<Doc> {
 		id
 	]);
 	const graph = v.open(updates.map((u) => new Uint8Array(Buffer.from(u.bytes, 'base64'))));
-	return { ...row, graph, refs: await q<DocRef>(REFS, [id]) };
+	return { ...row, graph, refs: await q<DocRef>(REFS, [id, user]) };
 }
-export const readDoc = (ctx: OpContext, id: string) =>
-	docOf((sql, params) => ctx.db.query(sql, params) as never, id);
+/** A document of which nothing may be seen is none. */
+function seen(doc: Doc) {
+	if (!doc.refs.length) throw new OpError(404, `not_found: there is no ${doc.id}`);
+	return doc;
+}
+export const readDoc = async (ctx: OpContext, id: string) =>
+	seen(await docOf((sql, params) => ctx.db.query(sql, params) as never, id, ctx.user.id));
 
 /** The version that a branch, a fixed name or a version itself means. */
 export function versionAt(doc: Doc, at: string): string {
@@ -48,12 +56,20 @@ export function branchOf(doc: Doc, name: string): string {
 	return ref.version;
 }
 
-export const point = (q: Q, id: string, name: string, version: string, fixed = false) =>
-	q(
+/** Moves a branch, or begins it. Another's draft has its name to itself, seen or not. */
+export async function point(
+	ctx: OpContext,
+	q: Q,
+	to: { id: string; name: string; version: string; fixed?: boolean }
+) {
+	const [moved] = await q(
 		`INSERT INTO engine_ref (doc_id, name, version, fixed) VALUES ($1, $2, $3, $4)
-		 ON CONFLICT (doc_id, name) DO UPDATE SET version = $3, updated_at = now()`,
-		[id, name, version, fixed]
+		 ON CONFLICT (doc_id, name) DO UPDATE SET version = $3, updated_at = now()
+		 WHERE engine_ref.draft_of IS NULL OR engine_ref.draft_of = $5 RETURNING name`,
+		[to.id, to.name, to.version, to.fixed ?? false, ctx.user.id]
 	);
+	if (!moved) throw new OpError(400, `bad_input: the name ${to.name} is taken`);
+}
 
 async function keep(ctx: OpContext, q: Q, id: string, made: v.Made) {
 	const { user } = ctx;
@@ -75,7 +91,7 @@ async function keep(ctx: OpContext, q: Q, id: string, made: v.Made) {
 export async function publish(ctx: OpContext, q: Q, doc: Doc, branch: string, made: v.Made) {
 	v.checkKind(doc.kind, v.contentAt(doc.graph, made.version));
 	await keep(ctx, q, doc.id, made);
-	await point(q, doc.id, branch, made.version);
+	await point(ctx, q, { id: doc.id, name: branch, version: made.version });
 	return made.version;
 }
 
@@ -121,4 +137,4 @@ export async function mergeInto(ctx: OpContext, q: Q, doc: Doc, name: string, m:
 
 /** One change to one document, alone. */
 export const change = <T>(ctx: OpContext, id: string, fn: (q: Q, doc: Doc) => Promise<T>) =>
-	tx(ctx, async (q) => fn(q, await docOf(q, id, true)));
+	tx(ctx, async (q) => fn(q, seen(await docOf(q, id, ctx.user.id, true))));

@@ -175,7 +175,7 @@ async function put(ctx: OpContext, q: Q, one: PackedDoc, over: boolean) {
 		 ON CONFLICT DO NOTHING RETURNING id`,
 		[one.id, one.kind, one.title, ctx.user.id, one.category]
 	);
-	const doc = await docOf(q, one.id, true);
+	const doc = await docOf(q, one.id, ctx.user.id, true);
 	if (doc.kind !== one.kind) throw new OpError(400, `bad_input: ${one.id} is a ${doc.kind} here`);
 	let main = doc.refs.find((r) => r.name === MAIN)?.version ?? null;
 	let changed = false;
@@ -197,7 +197,7 @@ async function put(ctx: OpContext, q: Q, one: PackedDoc, over: boolean) {
 		const made = v.edit(doc.graph, on, CAME, edit);
 		if (made) await withRecipes(q, data);
 		const version = made ? await publish(ctx, q, doc, called, made) : on!;
-		if (!made && !ref) await point(q, one.id, called, version, fixed);
+		if (!made && !ref) await point(ctx, q, { id: one.id, name: called, version, fixed });
 		if (called === MAIN) main = version;
 		changed ||= !!made || !ref;
 	}

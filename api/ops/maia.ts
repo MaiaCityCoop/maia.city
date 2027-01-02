@@ -29,7 +29,8 @@ import {
 } from '../maia-ground';
 import { asMaia } from '../principal';
 import { PROMPTS } from '../prompts';
-import { maiaToolsFor, ops, runCalls, type Step } from './maia-tools';
+import { beyondPick, lastScreen, pickOf, readPick, screensOf } from './maia-screens';
+import { maiaToolsFor, ops, type Ran, runCalls, type Step } from './maia-tools';
 import { defineOp, OpError, type OpContext } from './registry';
 import { offsetOf, paged, PAGING } from './page';
 
@@ -74,16 +75,11 @@ export const refusedReply = (what: string) =>
  */
 async function runTool(
 	ctx: OpContext,
+	picked: boolean,
 	user: User,
 	name: string,
 	args: string
-): Promise<{
-	ok: boolean;
-	refused?: string;
-	error?: string;
-	changed: string[];
-	result: unknown;
-}> {
+): Promise<Ran> {
 	const input = (() => {
 		try {
 			const parsed = toolArgs.safeParse(JSON.parse(args || '{}'));
@@ -99,17 +95,23 @@ async function runTool(
 			changed: [],
 			result: { error: "arguments are not JSON in the tool's shape" }
 		};
-	const { runAll, searchOps, isMutation } = await ops();
+	const { runAll, searchOps, isMutation, isScreen, changesThings } = await ops();
 	if (name === 'search') return { ok: true, changed: [], result: searchOps(user, input.query) };
 	if (name === 'execute' && input.calls) {
-		const calls: OpCall[] = input.calls.slice(0, 20);
+		// A screen is shown whole: fields would cut what the chat draws.
+		const calls: OpCall[] = input.calls
+			.slice(0, 20)
+			.map(({ fields, ...c }) => (fields && !isScreen(c.op) ? { ...c, fields } : c));
+		const barred = picked && beyondPick(calls, changesThings);
+		if (barred) return { ok: false, error: barred, changed: [], result: { error: barred } };
 		const r = await runAll(user, calls, ctx);
 		const changed = changesOf(calls, r.results, isMutation);
 		const no = r.results.find((x) => !x.ok && isRefusal(x.error));
 		const refused = no && !no.ok ? `${no.op} (${no.error})` : undefined;
 		const failed = r.results.find((x) => !x.ok);
 		const error = failed && !failed.ok ? `${failed.op} (${failed.error})` : undefined;
-		return { ok: !('stoppedAt' in r), refused, error, changed, result: r };
+		const screens = screensOf(r.results, isScreen);
+		return { ok: !('stoppedAt' in r), refused, error, changed, screens, result: r };
 	}
 	const error = `unknown tool ${name}`;
 	return { ok: false, error, changed: [], result: { error } };
@@ -203,9 +205,13 @@ const remember = async (ctx: OpContext, t: Turn) => {
 };
 
 /** One turn of the tool loop: tools run only on verified answers, events stream. */
-async function converse(ctx: OpContext, gateway: AiGateway, context: string, convo: AiMessage[]) {
+async function converse(
+	ctx: OpContext,
+	gateway: AiGateway,
+	{ context, convo, picked }: { context: string; convo: AiMessage[]; picked: boolean }
+) {
 	const as = asMaia(ctx.user, String(convo.at(-1)?.content ?? ''));
-	const run = runTool.bind(null, ctx);
+	const run = runTool.bind(null, ctx, picked);
 	const steps: Step[] = [];
 	const receipts: string[] = [];
 	const emit = ctx.emit ?? (() => {});
@@ -286,7 +292,7 @@ export const maiaOps = [
 		name: 'maia.chat',
 		kind: 'mutation',
 		description:
-			"Talk to avenMAIA: send the new message, with up to 4 images stored by blob.put (png, jpeg, webp, gif; each kept as an image artifact and read by the model in this turn); your conversation with her is kept on live and she sees its newest turns within 100k tokens. She answers and acts through search and execute as you, marked as agent avenMAIA; every answer's receipt from the attested model is verified before any tool runs.",
+			"Talk to avenMAIA: send the new message, with up to 4 images stored by blob.put (png, jpeg, webp, gif; each kept as an image artifact and read by the model in this turn), or pick, what was picked on a screen she showed, which may change nothing; your conversation with her is kept on live and she sees its newest turns within 100k tokens. She answers and acts through search and execute as you, marked as agent avenMAIA; every answer's receipt from the attested model is verified before any tool runs.",
 		input: z
 			.object({
 				message: text.optional(),
@@ -300,13 +306,16 @@ export const maiaOps = [
 				images: z
 					.array(z.string().regex(/^[0-9a-f]{64}$/))
 					.max(MAX_IMAGES)
-					.optional()
+					.optional(),
+				/** What was picked on a screen she showed, instead of a message. */
+				pick: pickOf.optional()
 			})
-			.refine((i) => i.message ?? i.messages, { message: 'message is required' }),
+			.refine((i) => i.message ?? i.messages ?? i.pick, { message: 'message is required' }),
 		run: async (ctx, i) => {
 			const gateway = ctx.ports.ai;
 			if (!gateway) throw new OpError(400, 'ai_unavailable');
-			const message = i.message ?? i.messages!.at(-1)!.content;
+			const pick = i.pick && (await readPick(ctx, i.pick));
+			const message = pick?.words ?? i.message ?? i.messages!.at(-1)!.content;
 			// Every image is checked before anything is kept, then kept as an artifact.
 			const images = await keepImages(ctx, await checkImages(ctx, i.images ?? []));
 			const asked = await remember(ctx, { role: 'user', content: message, images });
@@ -320,14 +329,16 @@ export const maiaOps = [
 					content: message,
 					images: await dataUrls(ctx, images)
 				};
-			const result = await converse(ctx, gateway, context + ledger(turns), convo).catch(
-				async (e) => {
-					// Nothing ran and the chat gives the message back, so it is not kept twice.
-					if (isCode(e, 'ai_busy'))
-						await ctx.db.query('DELETE FROM maia_message WHERE id = $1', [asked]);
-					throw e;
-				}
-			);
+			const result = await converse(ctx, gateway, {
+				context: context + ledger(turns) + lastScreen(turns) + (pick?.note ?? ''),
+				convo,
+				picked: !!pick
+			}).catch(async (e) => {
+				// Nothing ran and the chat gives the message back, so it is not kept twice.
+				if (isCode(e, 'ai_busy'))
+					await ctx.db.query('DELETE FROM maia_message WHERE id = $1', [asked]);
+				throw e;
+			});
 			await remember(ctx, { role: 'assistant', content: result.reply, steps: result.steps });
 			return result;
 		}

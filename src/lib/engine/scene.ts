@@ -12,12 +12,14 @@ export type Dial = {
 	light?: string;
 };
 export type ProgramData = {
-	type: 'grow' | 'step' | 'shade' | 'gate' | 'look' | 'say' | 'cut' | 'draw' | 'code';
+	type: 'grow' | 'step' | 'shade' | 'gate' | 'look' | 'say' | 'cut' | 'draw' | 'face' | 'code';
 	params: Record<string, Dial>;
 	parts: string[];
 	materials: string[];
 	passes?: { file: string; size: number; level: number }[];
 	apart?: string;
+	/** A face's: what it is for, and data that fills it, as JSON. */
+	face?: { for: string; example: string };
 };
 export type MaterialData = { shader: Link; params: Record<string, number> };
 export type AssetData = {

@@ -51,9 +51,9 @@ export const SECRETS = {
 	},
 	redpill: {
 		env: 'REDPILL_API_KEY',
-		owners: ['api/ai.ts'],
+		owners: ['api/ai.ts', 'scripts/deploy.ts'],
 		hosts: ['tee.redpill.ai'],
-		description: "avenMAIA's model, set on live only."
+		description: "avenMAIA's model: live's own key on live, next's on next once it is set."
 	},
 	polar: {
 		env: 'POLAR_API_KEY',
