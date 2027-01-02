@@ -215,11 +215,13 @@ const KINDS = {
 			warmth: z.number()
 		}),
 		sky: z.object({ strength: z.number() }),
-		/** Its light by the hour, and the hour it opens at: the Playground has a slider for it. Between
-		 * two hours each setting goes from one to the other, and from the last over midnight to the first. */
+		/** Its light by the hour, the hour it opens at, and the face that one pulls from hour to
+		 * hour in the Playground. Between two hours each setting goes from one to the other, and from the
+		 * last over midnight to the first. */
 		day: z
 			.object({
 				starts: n.min(0).max(24).default(12),
+				slider: link.optional(),
 				keys: z
 					.array(z.object({ id: name, at: n.min(0).max(24), light }))
 					.min(2)

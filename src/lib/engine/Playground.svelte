@@ -82,8 +82,8 @@
 					pick: () => walk.enter(v)
 				}))}
 			/>
-			{#if world?.day}
-				<Daytime bind:hour />
+			{#if world?.day?.slider}
+				<Daytime face={world.day.slider} bind:hour />
 			{/if}
 			<button
 				type="button"
@@ -142,6 +142,11 @@
 	}
 	.thumb {
 		display: none;
+	}
+	@media (max-width: 30rem) {
+		.walk {
+			flex-wrap: wrap;
+		}
 	}
 	@media (hover: none) and (pointer: coarse) {
 		.keys {

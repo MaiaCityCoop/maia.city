@@ -61,6 +61,8 @@ export type Standing = {
 /** A world's light by the hour: what is set of the sun, the sky and its look. */
 export type Day = {
 	starts: number;
+	/** The face that moves the hour. */
+	slider?: Link;
 	keys: {
 		id: string;
 		at: number;

@@ -6,12 +6,10 @@
 // yourself and your passkeys) and the inbox's one search field (src/lib/MailSearch.svelte:
 // Samuel 2026-12-10, no inputs other than search) are the only places allowed to take input.
 // The slider that plays worlds and films to a second (src/lib/engine/Transport.svelte, Samuel
-// 2026-12-28: playback) and the one from day to night (src/lib/engine/Daytime.svelte, 2027-01-02)
-// are the only others. The rule is == 0.
+// 2026-12-28: playback) is the one other. The rule is == 0.
 import { files, text } from './arch/lib';
 const ALLOWED = new Set([
 	'src/lib/Auth.svelte',
-	'src/lib/engine/Daytime.svelte',
 	'src/lib/engine/Transport.svelte',
 	'src/lib/EmailLevel.svelte',
 	'src/lib/MaiaChat.svelte',

@@ -1,49 +1,30 @@
 <script lang="ts">
-	// The hour of a world that has a day: from midnight to midnight, its light with it. The no-inputs
-	// rule names this file for its one slider (the user, 2027-01-02: a slider from day to night).
-	import Icon from '../Icon.svelte';
+	// The hour of a world that has a day. What one sees is a face, a component of the engine like
+	// those in the chat: it gets the hours and which one it is, and says where each of them lies.
+	import type { Link } from '../../../api/shared';
+	import FaceView from '../faces/FaceView.svelte';
+	import { atHour } from '../format';
 
-	let { hour = $bindable() }: { hour: number } = $props();
-	const dark = $derived(hour < 6 || hour >= 20);
-	const said = $derived.by(() => {
-		const minutes = Math.round(hour * 4) * 15;
-		const two = (n: number) => String(n).padStart(2, '0');
-		return `${two(Math.floor(minutes / 60) % 24)}:${two(minutes % 60)}`;
-	});
+	let { face, hour = $bindable() }: { face: Link; hour: number } = $props();
+
+	const items = Array.from({ length: 25 }, (_, h) => ({ title: atHour(h) }));
+	const data = $derived({ title: atHour(hour), value: Math.round(hour * 100) / 100, items });
 </script>
 
-<label class="day">
-	<Icon name={dark ? 'moon' : 'sun'} size={18} />
-	<input
-		type="range"
-		aria-label="Time of day"
-		aria-valuetext={said}
-		min={0}
-		max={24}
-		step={0.05}
-		bind:value={hour}
-	/>
-	<span class="text-sm">{said}</span>
-</label>
+<div>
+	<FaceView link={face} {data} onpull={(at) => (hour = at)} />
+</div>
 
 <style>
-	.day {
-		display: grid;
-		grid-template-columns: auto minmax(5rem, 11rem) auto;
-		align-items: center;
-		gap: var(--space-2);
+	div {
+		flex: none;
+		width: clamp(12rem, 26vw, 17rem);
 	}
-	input {
-		width: 100%;
-		min-height: 2.75rem;
-		margin: 0;
-		padding: 0;
-		border: 0;
-		background: none;
-		accent-color: var(--coral);
-	}
-	span {
-		color: var(--ink-2);
-		font-variant-numeric: tabular-nums;
+	/* On a narrow screen it has a line of its own. */
+	@media (max-width: 30rem) {
+		div {
+			order: 1;
+			width: 100%;
+		}
 	}
 </style>
