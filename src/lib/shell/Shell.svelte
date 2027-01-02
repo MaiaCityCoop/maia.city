@@ -60,7 +60,7 @@
 	/* The top bar stays in view while the page scrolls, under the bottom bar and the chat. */
 	.top {
 		position: sticky;
-		top: 0;
+		top: env(safe-area-inset-top);
 		z-index: var(--z-header);
 		display: flex;
 		align-items: center;

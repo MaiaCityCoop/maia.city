@@ -17,6 +17,7 @@
 		shape,
 		viewed,
 		whole,
+		slim = false,
 		picture,
 		children,
 		around
@@ -29,6 +30,8 @@
 		viewed: Viewed;
 		/** What can fill the screen with its pictures and what stands under them. */
 		whole?: Whole;
+		/** What stands under the picture is one line: on a phone's full screen it goes to the top. */
+		slim?: boolean;
 		/** One picture; `tag` says which version it is when there are two. */
 		picture: Snippet<[Manifest, string | undefined]>;
 		/** What stands under the picture. */
@@ -72,7 +75,13 @@
 				}))}
 			/>
 		{/if}
-		<div class="stage" class:whole={whole?.on} class:quiet={whole?.quiet} {@attach whole?.holds}>
+		<div
+			class="stage"
+			class:whole={whole?.on}
+			class:quiet={whole?.quiet}
+			class:slim
+			{@attach whole?.holds}
+		>
 			<div
 				class="pictures"
 				class:two={!!viewed.against}
@@ -175,6 +184,17 @@
 		border-radius: var(--radius);
 		background: var(--paper);
 		transition: opacity 0.3s;
+	}
+	/* A phone has no room for a panel, and its thumbs are at the bottom. */
+	@media (pointer: coarse), (max-height: 30rem) {
+		.whole.slim .under {
+			inset: max(var(--space-2), env(safe-area-inset-top))
+				max(var(--space-3), env(safe-area-inset-right)) auto
+				max(var(--space-3), env(safe-area-inset-left));
+			padding: 0;
+			border-radius: 0;
+			background: none;
+		}
 	}
 	.quiet {
 		cursor: none;

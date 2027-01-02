@@ -202,8 +202,18 @@
 		return () => cancelAnimationFrame(frame);
 	});
 
+	/** Where each finger was last: not every phone says how far one moved. */
+	const fingers = new Map<number, readonly [number, number]>();
+	function press(e: PointerEvent & { currentTarget: HTMLCanvasElement }) {
+		if (!orbit) return;
+		e.currentTarget.setPointerCapture(e.pointerId);
+		fingers.set(e.pointerId, [e.clientX, e.clientY]);
+	}
 	function move(e: PointerEvent) {
-		if (e.buttons & 1) orbit?.drag(e.movementX, e.movementY);
+		const was = fingers.get(e.pointerId);
+		if (!was || !(e.buttons & 1)) return;
+		fingers.set(e.pointerId, [e.clientX, e.clientY]);
+		orbit?.drag(e.clientX - was[0], e.clientY - was[1]);
 	}
 	function wheel(node: HTMLCanvasElement) {
 		const zoom = (e: WheelEvent) => {
@@ -221,8 +231,9 @@
 		{@attach wheel}
 		{@attach hand}
 		aria-label={label}
-		onpointerdown={(e) => orbit && e.currentTarget.setPointerCapture(e.pointerId)}
+		onpointerdown={press}
 		onpointermove={move}
+		onlostpointercapture={(e) => fingers.delete(e.pointerId)}
 	></canvas>
 	{@render children?.()}
 	{#if tag}

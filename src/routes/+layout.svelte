@@ -33,6 +33,17 @@
 		/* Long words, paths and code names wrap instead of widening their box. */
 		overflow-wrap: anywhere;
 	}
+	/* Opened from a phone's Home Screen the page reaches under the clock, which is white. */
+	@media not (display-mode: browser) {
+		.page::before {
+			content: '';
+			position: fixed;
+			inset: 0 0 auto;
+			height: env(safe-area-inset-top);
+			z-index: var(--z-clock);
+			background: var(--ink);
+		}
+	}
 	.page > :global(main) {
 		flex: 1;
 		width: 100%;

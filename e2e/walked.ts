@@ -5,13 +5,13 @@ import { liveOp } from './accounts';
  * from the Dashboard. */
 export async function checkWalked(alice: Page) {
 	const view = (id: string, title: string, x: number) => ({
-		...{ id, title, eye: [x, 1.6, 4], look: [x, 1.6, 0] }
+		...{ id, title, eye: [x, 1.6, 4], look: [x, 1.6, 0], fov: 60 }
 	});
 	const ground = {
 		...{ id: 'plain-ground', kind: 'program', title: 'Plain ground', data: { type: 'shade' } },
 		files: {
 			'surface.wgsl':
-				'fn surface(p: SurfaceIn) -> SurfaceOut { return SurfaceOut(vec3f(0.5), 0.9, 0.0, 0.0, p.normal); }'
+				'fn surface(p: SurfaceIn, k: Params) -> SurfaceOut { return SurfaceOut(vec3f(0.5), 0.9, 0.0, 0.0, p.normal); }'
 		}
 	};
 	const data = {
@@ -45,6 +45,16 @@ export async function checkWalked(alice: Page) {
 		);
 	await expect.poll(wide).toBe(1);
 	await leave.click();
+	// On a phone held sideways the places are one line at the top, and the picture is free.
+	const size = alice.viewportSize()!;
+	await alice.setViewportSize({ width: 844, height: 290 });
+	await alice.getByRole('button', { name: 'Fill the screen' }).click();
+	await expect(leave).toBeVisible();
+	const ends = () => places.evaluate((e) => e.getBoundingClientRect().bottom);
+	await expect.poll(ends).toBeLessThan(60);
+	await leave.click();
+	await expect.poll(() => alice.evaluate(() => !document.fullscreenElement)).toBe(true);
+	await alice.setViewportSize(size);
 	await expect(alice.getByRole('slider')).toHaveCount(0);
 	await expect(alice.getByRole('button', { name: /^(Play|Pause) the world/ })).toHaveCount(0);
 }
