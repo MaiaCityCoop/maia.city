@@ -6,7 +6,8 @@ import { kernelFiles } from './files';
 /** All that a kernel has on the GPU: free() gives it back at once. */
 export type Gpu = { free(): void };
 export type Kernel = {
-	part(id: number, corners: Float32Array, faces: Uint32Array): void;
+	/** Corners and faces of each of its levels, the finest first. */
+	part(id: number, corners: Float32Array[], faces: Uint32Array[]): void;
 	material(id: number, wgsl: string, names: string[], values: Float32Array): void;
 	light(
 		height: number,
@@ -29,14 +30,18 @@ export type Kernel = {
 	): void;
 	/** The same look with other settings, in the order of their names. */
 	tune(values: Float32Array): void;
-	/** camera: eye, look, field of view, brightness, the world's second. */
+	/** camera: eye, look, field of view, brightness, the world's second. all: every level of every part,
+	 * seen or not. */
 	draw(
 		width: number,
 		height: number,
 		camera: Float32Array,
 		places: Float32Array,
-		level: number
+		level: number,
+		all: boolean
 	): void;
+	/** How many triangles the last picture had. */
+	drawn(): number;
 	/** Why the browser took the GPU away, once it has: nothing is drawn after that. */
 	lost(): string | undefined;
 	/** Calls back once the GPU has done everything it was given. */

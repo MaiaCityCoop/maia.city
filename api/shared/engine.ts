@@ -104,6 +104,7 @@ export type Trace = {
 	passes?: Record<string, Spread>;
 	/** Each step program's time for one picture, by its document. */
 	programs: Record<string, Spread>;
+	/** What stands in the world, and how many triangles the last picture had of it. */
 	work: { places: number; triangles: number };
 	/** Up to which level the look's passes were drawn at the end; 3: none was left out. */
 	level?: number;

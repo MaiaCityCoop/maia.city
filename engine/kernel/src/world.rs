@@ -40,22 +40,39 @@ fn near(camera: &[f32], aspect: f32, sun_clip: &Mat4, r: f32) -> [f32; 4] {
     let on = if larger < WORTH { 0.0 } else { larger.min(MOST) };
     [at.x, at.y, on, 0.0]
 }
+/** How many metres one dot of the sun's picture covers, where that is `side` dots wide and is looked at
+ * softly, two dots at a time: of all that stands there, and of the piece that is drawn larger. */
+pub fn sun_dots(w: &World, r: f32, side: f32) -> [f32; 2] {
+    let dot = 4.0 * r / side;
+    [dot, dot / w.near[2].max(1.0)]
+}
 /** Whether something at `at`, reaching `reach` around it, throws its shadow into that piece. */
 pub fn in_near(w: &World, r: f32, at: Vec3, reach: f32) -> bool {
     let c = w.sun_clip.project_point3(at);
     let far = 1.0 / w.near[2] + reach / r;
     w.near[2] > 0.0 && (c.x - w.near[0]).abs() < far && (c.y - w.near[1]).abs() < far
 }
-/** The sides of what the camera sees, looking inwards. */
-pub struct Sight([Vec4; 5]);
+/** What the camera sees. */
+pub struct Sight {
+    /** Its sides, looking inwards. */
+    sides: [Vec4; 5],
+    eye: Vec3,
+    /** How many metres a pixel covers, for each metre it is away. */
+    fine: f32,
+}
 pub fn sight(w: &World) -> Sight {
     let [x, y, z, all] = [0, 1, 2, 3].map(|n| w.clip.row(n));
-    Sight([all + x, all - x, all + y, all - y, z].map(|side| side / side.xyz().length().max(1e-9)))
+    Sight {
+        sides: [all + x, all - x, all + y, all - y, z].map(|side| side / side.xyz().length().max(1e-9)),
+        eye: Vec3::from_slice(&w.eye),
+        fine: 2.0 * w.ways.y_axis.xyz().length() / w.fade[2],
+    }
 }
 impl Sight {
-    /** Whether anything of a ball may be in the picture. */
-    pub fn sees(&self, (at, reach): (Vec3, f32)) -> bool {
-        self.0.iter().all(|side| side.dot(at.extend(1.0)) >= -reach)
+    /** How many metres a pixel covers where a ball is nearest; nothing if none of it is in the picture. */
+    pub fn pixel(&self, at: Vec3, reach: f32) -> Option<f32> {
+        let seen = self.sides.iter().all(|side| side.dot(at.extend(1.0)) >= -reach);
+        seen.then(|| (at.distance(self.eye) - reach).max(0.0) * self.fine)
     }
 }
 /** `r`: how far everything that stands there reaches. */
@@ -132,16 +149,22 @@ mod tests {
         // Towards the sun it does not matter how far.
         let sun = Vec3::new(w.sun[0], w.sun[1], w.sun[2]);
         assert!(in_near(&w, 4.0, to + sun * 3.0, 0.1));
+        let [all, close] = sun_dots(&w, 4.0, 2048.0);
+        assert!(all == 16.0 / 2048.0 && (all / close - w.near[2]).abs() < 1e-3);
     }
     #[test]
     fn what_is_beside_or_behind_the_camera_is_not_seen() {
         // It looks down -z, 90 degrees high and wide.
         let w = world(&[0.0, 1.0, 0.0, 0.0, 1.0, -1.0, 90.0, 1.0, 0.0], [100, 100], &SUN, 4.0);
-        let sees = |x: f32, y: f32, z: f32, reach: f32| sight(&w).sees((Vec3::new(x, y, z), reach));
+        let pixel = |x: f32, y: f32, z: f32, reach: f32| sight(&w).pixel(Vec3::new(x, y, z), reach);
+        let sees = |x: f32, y: f32, z: f32, reach: f32| pixel(x, y, z, reach).is_some();
         assert!(sees(0.0, 1.0, -5.0, 0.1) && sees(4.8, 1.0, -5.0, 0.1) && sees(0.0, 1.0, -300.0, 0.1));
         assert!(!sees(0.0, 1.0, 5.0, 1.0) && !sees(6.0, 1.0, -5.0, 0.1) && !sees(0.0, 7.0, -5.0, 0.1));
         // One that reaches into the picture is drawn, and one that the camera stands in.
         assert!(sees(6.0, 1.0, -5.0, 1.0) && sees(0.0, 1.0, 5.0, 20.0));
+        // A hundred pixels for the ten metres that are in the picture five metres away.
+        assert!((pixel(0.0, 1.0, -6.0, 1.0).unwrap() - 0.1).abs() < 1e-5);
+        assert_eq!(pixel(0.0, 1.0, 5.0, 20.0), Some(0.0));
     }
     #[test]
     fn a_pixel_looks_the_way_it_shows_even_far_off() {
