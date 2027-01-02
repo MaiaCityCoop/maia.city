@@ -1,7 +1,7 @@
 // Plays what draw programs answer on a canvas: strokes as numbers, each its place in ALL and then
 // its own numbers. Programs are anybody's: a stroke nobody knows is an error, and none reaches more
 // than this canvas.
-import { STROKES } from '../../../api/shared';
+import { broken, STROKES } from '../../../api/shared';
 import type { Drawing } from './program';
 
 type Pen = CanvasRenderingContext2D;
@@ -34,28 +34,6 @@ function lettered(c: Pen, n: Float32Array, i: number, texts: readonly string[], 
 	c.textAlign = n[i + 5] ? 'left' : 'center';
 	c.textBaseline = 'middle';
 	return texts[n[i]] ?? '';
-}
-/** The text in lines no wider than `wide`; what is more than `most` lines ends in three dots. */
-export function broken(text: string, most: number, wide: number, measure: (t: string) => number) {
-	const lines: string[] = [];
-	let line = '';
-	for (const word of text.split(/\s+/)) {
-		const more = line ? `${line} ${word}` : word;
-		if (!line || measure(more) <= wide) line = more;
-		else {
-			lines.push(line);
-			line = word;
-		}
-	}
-	lines.push(line);
-	const kept = lines.slice(0, Math.max(1, most));
-	return kept.map((l, i) => {
-		const cut = i === kept.length - 1 && lines.length > kept.length;
-		if (!cut && measure(l) <= wide) return l;
-		let end = l.length;
-		while (end > 0 && measure(`${l.slice(0, end).trimEnd()}…`) > wide) end--;
-		return `${l.slice(0, end).trimEnd()}…`;
-	});
 }
 /** How far apart two lines of a broken text stand, by the height of its letters. */
 const LINE = 1.35;

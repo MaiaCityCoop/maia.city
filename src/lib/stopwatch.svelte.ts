@@ -24,7 +24,10 @@ export function stopwatch(): Stopwatch {
 		start(onSecond) {
 			stop();
 			seconds = 0;
-			timer = setInterval(() => onSecond?.(++seconds), 1000);
+			timer = setInterval(() => {
+				seconds++;
+				onSecond?.(seconds);
+			}, 1000);
 		},
 		stop
 	};

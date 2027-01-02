@@ -6,3 +6,4 @@ export * from './artifact-group';
 export * from './content';
 export * from './engine';
 export * from './face';
+export * from './letters';

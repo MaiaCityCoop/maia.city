@@ -41,6 +41,7 @@ export type AiAnswer = {
 	model?: string;
 	usage?: Usage;
 };
+export type OnCall = (written: ToolCall['function']) => void;
 /**
  * onDelta, when given, receives the answer's text as the model writes it. It is not
  * verified yet: the answer, and with it every tool call, counts only once `verified` is true.
@@ -50,6 +51,8 @@ export type AiGateway = {
 		messages: AiMessage[];
 		tools: ToolDef[];
 		onDelta?: (text: string) => void;
+		/** Told of a tool call while it is being written: as far as it is, to show and not to run. */
+		onCall?: OnCall;
 		/** 'required': the answer must call a tool (after a claim with no call). */
 		toolChoice?: 'required';
 	}): Promise<AiAnswer>;
@@ -114,7 +117,7 @@ export function toOpenAi(m: AiMessage): OpenAI.Chat.Completions.ChatCompletionMe
 function redpill(): AiGateway {
 	const connection = attested(credential('redpill'));
 	return {
-		async chat({ messages, tools, onDelta, toolChoice }) {
+		async chat({ messages, tools, onDelta, onCall, toolChoice }) {
 			const { aci, client } = await connection();
 			// Streamed: the verifier hashes the raw SSE bytes as they pass, so the receipt
 			// checked after the last chunk covers exactly what was streamed.
@@ -140,7 +143,7 @@ function redpill(): AiGateway {
 						.then((stream) => ({ stream, model }))
 			);
 			let usage: Usage | undefined;
-			const message = await collect(stream, onDelta, (u) => (usage = u));
+			const message = await collect(stream, onDelta, (u) => (usage = u), onCall);
 			const audit = await aci.verifyReceipt();
 			return {
 				message,
@@ -171,7 +174,8 @@ type Chunk = {
 export async function collect(
 	stream: AsyncIterable<Chunk>,
 	onDelta?: (text: string) => void,
-	onUsage?: (u: Usage) => void
+	onUsage?: (u: Usage) => void,
+	onCall?: OnCall
 ): Promise<AiMessage> {
 	let content = '';
 	const calls: ToolCall[] = [];
@@ -192,6 +196,7 @@ export async function collect(
 			c.id ||= t.id ?? '';
 			c.function.name += t.function?.name ?? '';
 			c.function.arguments += t.function?.arguments ?? '';
+			onCall?.(c.function);
 		}
 	}
 	return {
@@ -285,6 +290,7 @@ export async function ask<T = undefined>(o: {
 	budget: Budget;
 	schema?: z.ZodType<T>;
 	onDelta?: (text: string) => void;
+	onCall?: OnCall;
 	toolChoice?: 'required';
 }): Promise<AiAnswer & { data: T | null }> {
 	const system = o.context ? `${o.prompt.text}\n\n${o.context}` : o.prompt.text;
@@ -295,7 +301,7 @@ export async function ask<T = undefined>(o: {
 		throw new OpError(400, 'ai_budget');
 	const started = performance.now();
 	const answer = await o.gateway
-		.chat({ messages, tools, onDelta: o.onDelta, toolChoice: o.toolChoice })
+		.chat({ messages, tools, onDelta: o.onDelta, onCall: o.onCall, toolChoice: o.toolChoice })
 		.catch((error: unknown) => ({ error }));
 	const ms = Math.round(performance.now() - started);
 	const failed = 'error' in answer;
