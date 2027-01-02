@@ -1,34 +1,58 @@
 <script lang="ts">
-	// The picture on the card of a film or a world: a kept one, or words in its place. A live picture
-	// for every card would hold as many worlds as there are cards.
+	// The card of a film or a world: a kept picture, or words in its place, and the title. A live
+	// picture for every card would hold as many worlds as there are cards.
 	import type { Snippet } from 'svelte';
 	import { blobUrl } from '../blobs';
+	import Card from '../brand/Card.svelte';
 
 	let {
+		title,
+		onclick,
 		thumbnail,
 		tall = false,
 		children
 	}: {
+		title: string;
+		onclick: () => void;
 		/** The picture's hash. */
 		thumbnail?: string;
 		tall?: boolean;
-		/** The words: each child is a line. */
-		children: Snippet;
+		/** The words, each child a line; without any it is the title. */
+		children?: Snippet;
 	} = $props();
 	/** Without its picture a card says its words. The link ends after a minute, so each card asks. */
 	const src = $derived(thumbnail && blobUrl(thumbnail).catch(() => null));
 </script>
 
-<span class="poster radius" class:tall aria-hidden="true">
-	{@render children()}
-	{#await src then link}
-		{#if link}
-			<img src={link} crossorigin="anonymous" alt="" />
+<Card as="button" class="poster-card" {onclick}>
+	<span class="poster radius" class:tall aria-hidden="true">
+		{#if children}
+			{@render children()}
+		{:else}
+			<span>{title}</span>
 		{/if}
-	{/await}
-</span>
+		{#await src then link}
+			{#if link}
+				<img src={link} crossorigin="anonymous" alt="" />
+			{/if}
+		{/await}
+	</span>
+	<span class="title text-lg">{title}</span>
+</Card>
 
 <style>
+	:global(.card.poster-card) {
+		display: grid;
+		align-content: start;
+		gap: var(--space-3);
+		padding: var(--space-3);
+		text-align: left;
+	}
+	.title {
+		font-family: var(--heading);
+		font-weight: 600;
+		color: var(--ink);
+	}
 	.poster {
 		position: relative;
 		/* The shape is that of the whole card, or the picture loses its edges. */

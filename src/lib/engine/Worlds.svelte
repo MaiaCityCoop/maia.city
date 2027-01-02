@@ -1,7 +1,6 @@
 <script lang="ts">
 	// The Playground: every world there is, each a card with its picture that opens it. Nothing of a
 	// world is loaded before somebody picks it.
-	import Card from '../brand/Card.svelte';
 	import Playground from './Playground.svelte';
 	import Poster from './Poster.svelte';
 	import type { WorldData } from './scene';
@@ -19,10 +18,7 @@
 	{/if}
 	<div class="grid" aria-busy={!worlds.value && !worlds.error}>
 		{#each worlds.value ?? [] as { id, title, thumbnail } (id)}
-			<Card as="button" class="world" onclick={() => (open = { id, title })}>
-				<Poster {thumbnail}><span>{title}</span></Poster>
-				<span class="title text-lg">{title}</span>
-			</Card>
+			<Poster {title} {thumbnail} onclick={() => (open = { id, title })} />
 		{:else}
 			{#if !worlds.error}
 				<p class="empty" role="status">
@@ -40,17 +36,5 @@
 		display: grid;
 		grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
 		gap: var(--card-gap);
-	}
-	.grid :global(.world) {
-		display: grid;
-		align-content: start;
-		gap: var(--space-3);
-		padding: var(--space-3);
-		text-align: left;
-	}
-	.title {
-		font-family: var(--heading);
-		font-weight: 600;
-		color: var(--ink);
 	}
 </style>

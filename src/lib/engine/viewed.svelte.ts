@@ -10,6 +10,7 @@ import {
 	type Manifest
 } from '../../../api/shared';
 import { op, query } from '../data.svelte';
+import { everyPage } from '../pages';
 import { unfolded } from './composite';
 
 /** Names a branch or version for some documents, by id; every other one is as its link says. */
@@ -18,7 +19,9 @@ export type Picks = Record<string, string>;
 const EVERY_MS = 5_000;
 
 export const docsOf = (kind?: DocKind) =>
-	query(() => op<DocRow[]>('engine.docs', kind ? { kind } : {}), { every: EVERY_MS });
+	query(() => everyPage((page) => op<DocRow[]>('engine.docs', { kind, ...page })), {
+		every: EVERY_MS
+	});
 
 /** Every document of a kind with its settings, for a page of cards. */
 export function readingOf<D>(kind: DocKind) {
