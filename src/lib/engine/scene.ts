@@ -75,6 +75,8 @@ export type Day = {
 };
 export type WorldData = {
 	seconds: number;
+	/** The hash of its picture in the Playground. */
+	thumbnail?: string;
 	sun: { height: number; turn: number; strength: number; warmth: number };
 	sky: { strength: number };
 	day?: Day;

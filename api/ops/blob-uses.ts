@@ -1,7 +1,7 @@
 // Who uses which stored file, and as what: read from the films, worlds and programs of the engine,
 // whose documents only code can open. The rest the database knows itself (blob-library.ts).
 import { contentAt, sourceHash } from '../engine';
-import { MAIN } from '../shared';
+import { type DocKind, MAIN } from '../shared';
 import { rustOf } from './engine-builds';
 import { readDoc, versionAt } from './engine-store';
 import { mediaOf } from './recipes';
@@ -16,15 +16,16 @@ const OF_LANE: Record<string, string> = {
 	effect: 'Sound effect'
 };
 
-/** What a film calls the file that stands at `path` in its settings. */
-function useAt(film: string, data: Record<string, unknown>, path: string) {
+/** What a film, or a world, calls the file that stands at `path` in its settings. */
+function useAt(kind: DocKind, film: string, data: Record<string, unknown>, path: string) {
 	const [list, id] = path.split('.');
 	const parts = Array.isArray(data[list]) ? (data[list] as Part[]) : [];
 	const part = parts.find((p) => p?.id === id);
 	const name = part?.title || film;
 	if (list === 'sounds') return { name, tag: OF_LANE[part?.lane ?? ''] ?? 'Sound effect' };
 	if (list === 'clips') return { name, tag: 'Film clip' };
-	return { name: film, tag: path === 'thumbnail' ? 'Film cover' : 'Cut-out' };
+	if (path !== 'thumbnail') return { name: film, tag: 'Cut-out' };
+	return { name: film, tag: kind === 'world' ? 'World preview' : 'Film cover' };
 }
 
 async function usesOf(ctx: OpContext, id: string): Promise<Use[]> {
@@ -40,7 +41,11 @@ async function usesOf(ctx: OpContext, id: string): Promise<Use[]> {
 		return built.map(({ hash }) => ({ hash, name: doc.title, tag: '3D program', film: null }));
 	}
 	return [...mediaOf(content.data)].flatMap(([hash, paths]) =>
-		paths.map((path) => ({ hash, film: doc.title, ...useAt(doc.title, content.data, path) }))
+		paths.map((path) => ({
+			hash,
+			film: doc.title,
+			...useAt(doc.kind, doc.title, content.data, path)
+		}))
 	);
 }
 

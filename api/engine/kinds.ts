@@ -208,6 +208,8 @@ const KINDS = {
 	world: z.object({
 		/** How long what happens here takes; then it begins again. */
 		seconds: z.number().positive().max(3600).default(30),
+		/** Its card in the Playground. Without one the card says its title. */
+		thumbnail: picture.optional(),
 		sun: z.object({
 			height: z.number(),
 			turn: z.number(),

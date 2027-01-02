@@ -70,6 +70,22 @@ test('a film may have a thumbnail, a kept picture', async () => {
 	await expect(film('thumbnail-b', 'cover.png')).rejects.toThrow('thumbnail');
 });
 
+test('a world may have a thumbnail too, its card in the Playground', async () => {
+	const world = (id: string, thumbnail: string) =>
+		run('engine.create', {
+			...{ id, kind: 'world', title: id },
+			data: {
+				...{ thumbnail, assets: {}, nodes: [], steps: [], sky: { strength: 1 } },
+				sun: { height: 44, turn: 38, strength: 3, warmth: 0.3 },
+				floor: { shader: { doc: 'w', at: 'main' } }
+			}
+		});
+	const thumbnail = 'd'.repeat(64);
+	await world('world-thumbnail', thumbnail);
+	expect((await run('engine.read', { id: 'world-thumbnail' })).data).toMatchObject({ thumbnail });
+	await expect(world('world-thumbnail-b', 'dome.png')).rejects.toThrow('thumbnail');
+});
+
 const plate = () => ({
 	took: 0,
 	shown: 0,
@@ -133,6 +149,6 @@ test('a cover that is a drawn scene has its words and its cut-out before it', as
 });
 
 test('the shelf shows a whole cover: its shape is measured with the room round its words', async () => {
-	const page = await Bun.file('src/lib/engine/Timelines.svelte').text();
+	const page = await Bun.file('src/lib/engine/Poster.svelte').text();
 	expect(/\.poster \{([^}]*)\}/.exec(page)?.[1]).toContain('box-sizing: border-box');
 });
