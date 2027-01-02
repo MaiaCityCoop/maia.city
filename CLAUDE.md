@@ -14,6 +14,7 @@ bun run dev:api   # API on http://localhost:8787 (PGlite in .pglite/)
 bun run dev       # app on http://localhost:5173
 bun run test      # unit, contract and MCP tests on PGlite
 bun run checks    # the repo's metric checks, each against its rule
+bun run check:push  # lint and the metric checks, under a minute
 ```
 
 ## CI and deploy
@@ -32,4 +33,5 @@ worlds, films) is no code of this repo: agents publish it through the `engine.*`
 - Keep files under 400 lines and functions under 80 lines.
 - Migrations are append-only: never edit one that exists; add a new one and lock it with
   `scripts/golden.ts` (`db/migrations/lock/`).
+- Run `bun run check:push` before every push: most checks that fail in CI fail there first.
 - Work on a branch and open a PR; never push to `main` directly.

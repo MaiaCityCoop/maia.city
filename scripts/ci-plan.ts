@@ -79,6 +79,12 @@ export function reachesCity(paths: readonly string[]): boolean {
 	return rest.some((path) => ours.has(path));
 }
 
+/** What the model check reads and is started by; it uses nothing else of the repository. */
+const MODEL = [
+	...['gates/proofs/models/', 'scripts/tlc.ts', 'scripts/ci-plan.ts'],
+	...['.github/workflows/ci.yml', 'package.json']
+];
+
 const passed = (api: Api, flow: string, query: string): boolean =>
 	(api(`actions/workflows/${flow}.yml/runs?${query}&status=success&per_page=1`).total_count ?? 0) >=
 	1;
@@ -132,6 +138,19 @@ export function reach(
 	}
 }
 
+/** Whether CI checks the model of the actor engine: always, but for a pull request that leaves it
+ * as it is on a main that has passed everything. */
+export function modelled(api: Api, event: string, main: string, paths: readonly string[]): boolean {
+	if (event !== 'pull_request' || !paths.length) return true;
+	if (paths.some((path) => among(MODEL, path))) return true;
+	try {
+		return !passed(api, 'deploy', `branch=main&head_sha=${main}`);
+	} catch (error) {
+		console.log(`The model in doubt: ${error}`);
+		return true;
+	}
+}
+
 const out = (command: string[]): string => {
 	const r = Bun.spawnSync(command);
 	if (r.exitCode !== 0) throw new Error(`${command.slice(0, 2).join(' ')}: ${r.stderr}`);
@@ -170,5 +189,8 @@ if (import.meta.main) {
 		console.log(`${city ? 'Everything' : 'All but the city'}: ${why}.`);
 		say('city', city);
 		say('suites', JSON.stringify(suites));
+		const model = modelled(api, GITHUB_EVENT_NAME!, main, paths);
+		console.log(`The model is ${model ? 'checked' : 'as main has it: not checked again'}.`);
+		say('model', model);
 	} else throw new Error(`ci-plan.ts tested | reach, not ${asked}`);
 }

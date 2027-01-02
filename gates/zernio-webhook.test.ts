@@ -181,8 +181,21 @@ test('a first run creates one webhook with our secret; a second run changes noth
 	const second = await run(z);
 	expect(second).toMatchObject({ action: 'unchanged', delivered: 200 });
 	expect(z.hooks).toHaveLength(1);
-	// Only the test fire writes on a second run.
-	expect(writes() - before).toBe(1);
+	// Zernio's last test delivery was answered 200 and nothing changed since: no second one.
+	expect(writes() - before).toBe(0);
+});
+
+test('an unchanged webhook whose last test delivery failed or is not known is tested again', async () => {
+	let answer = 500;
+	const z = stubZernio([], (body, sig) => (answer === 200 ? live(body, sig) : answer));
+	await expect(run(z)).rejects.toThrow('test delivery answered 500');
+	// The failed run left the webhook behind: the next one must not take that for proof.
+	await expect(run(z)).rejects.toThrow('test delivery answered 500');
+	answer = 200;
+	expect(await run(z)).toMatchObject({ action: 'unchanged', delivered: 200 });
+	const unknown = stubZernio([ours()], live);
+	expect(await run(unknown)).toMatchObject({ action: 'unchanged', delivered: 200 });
+	expect(unknown.calls.some((c) => c.path.endsWith('/webhooks/test'))).toBe(true);
 });
 
 test('drift is updated in place and a duplicate is removed', async () => {

@@ -81,7 +81,7 @@ test("TLC's answer is read right: clean, a named violation, or broken", () => {
 	expect(expected(strict, verdict('Error: Invariant OneHolder is violated.'))).toBe(false);
 });
 
-test('TLC is a released jar pinned by SHA-256, and CI runs it on every change from a cache', () => {
+test('TLC is a released jar pinned by SHA-256, and CI runs it from a cache', () => {
 	expect(TLC.sha256).toMatch(/^[0-9a-f]{64}$/);
 	expect(TLC.url).toBe(
 		`https://github.com/tlaplus/tlaplus/releases/download/v${TLC.version}/tla2tools.jar`

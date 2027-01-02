@@ -8,12 +8,14 @@ import {
 	type Answer,
 	type Api,
 	loaded,
+	modelled,
 	reach,
 	reachesCity,
 	SUITES,
 	tested,
 	VISITS
 } from '../scripts/ci-plan';
+import { LANES, PARTS } from '../scripts/ci-lanes';
 
 type Job = {
 	needs?: string | string[];
@@ -179,15 +181,63 @@ test('the city takes nothing from the folders that are said not to reach it', as
 	expect(out).toEqual([]);
 });
 
-test('the required check lets the city be missing only where the plan says so', () => {
+test('the model is checked unless the change leaves it alone and main has passed everything', () => {
+	const asks = (paths: string[], event = 'pull_request', api = github()) =>
+		modelled(api, event, MAIN, paths);
+	expect(asks(['api/urls.ts', 'gates/actor-model.test.ts', 'src/lib/Inbox.svelte'])).toBe(false);
+	for (const path of [
+		'gates/proofs/models/ActorEngine.tla',
+		'gates/proofs/models/ActorEngine.strict.cfg',
+		'scripts/tlc.ts',
+		'scripts/ci-plan.ts',
+		'.github/workflows/ci.yml',
+		'package.json'
+	])
+		expect([path, asks(['api/urls.ts', path])]).toEqual([path, true]);
+	// In doubt it runs: nothing known, no pull request, a main that is not through, no answer.
+	expect(asks([])).toBe(true);
+	expect(asks(['api/urls.ts'], 'push')).toBe(true);
+	const red = {
+		[`actions/workflows/deploy.yml/runs?branch=main&head_sha=${MAIN}&status=success&per_page=1`]: {
+			total_count: 0
+		}
+	};
+	expect(asks(['api/urls.ts'], 'pull_request', github(red))).toBe(true);
+	const silent: Api = () => {
+		throw new Error('502');
+	};
+	expect(asks(['api/urls.ts'], 'pull_request', silent)).toBe(true);
+});
+
+test('all lanes run, each on one runner, and every quarter of the tests has its own', () => {
+	const { part } = ci.lanes!.strategy!.matrix as { part: string[] };
+	expect(part).toEqual(Object.keys(PARTS));
+	expect(ci.lanes!.steps!.at(-1)!.run).toBe('bun run ci:lanes ${{ matrix.part }}');
+	const shards = LANES.flat().filter((s) => s.startsWith('test '));
+	expect(shards.map((s) => s.match(/--shard=(\S+)/)?.[1])).toEqual(
+		shards.map((_, i) => `${i + 1}/${shards.length}`)
+	);
+	expect(LANES.flat().filter((s) => !s.startsWith('test ') && s !== 'munich:types')).toEqual([
+		...['lint', 'typecheck', 'build', 'check:neon', 'test:bundle', 'checks', 'engine']
+	]);
+});
+
+test('the required check lets the city or the model be missing only where the plan says so', () => {
 	const { run, env } = ci.ci!.steps![0]!;
 	const passes = (changed: Record<string, string>) => {
 		const all = { WHAT: 'success', LANES: 'success', MODEL: 'success', PROOFS: 'success' };
-		const seen = { ...all, E2E: 'success', CITY: 'success', REACHED: 'true', ...changed };
+		const seen = {
+			...all,
+			E2E: 'success',
+			CITY: 'success',
+			REACHED: 'true',
+			MODELLED: 'true',
+			...changed
+		};
 		return Bun.spawnSync(['bash', '-eo', 'pipefail', '-c', run!], { env: seen }).exitCode === 0;
 	};
 	expect(Object.keys(env!).sort()).toEqual(
-		['WHAT', 'LANES', 'MODEL', 'PROOFS', 'E2E', 'CITY', 'REACHED'].sort()
+		['WHAT', 'LANES', 'MODEL', 'PROOFS', 'E2E', 'CITY', 'REACHED', 'MODELLED'].sort()
 	);
 	expect(ci.ci!.needs).toEqual(['what', 'lanes', 'model', 'proofs', 'e2e', 'city']);
 	expect(passes({})).toBe(true);
@@ -195,6 +245,9 @@ test('the required check lets the city be missing only where the plan says so', 
 	expect(passes({ CITY: 'skipped' })).toBe(false);
 	expect(passes({ CITY: 'skipped', REACHED: '' })).toBe(false);
 	expect(passes({ CITY: 'failure', REACHED: 'false' })).toBe(false);
+	expect(passes({ MODEL: 'skipped', MODELLED: 'false' })).toBe(true);
+	expect(passes({ MODEL: 'skipped', MODELLED: '' })).toBe(false);
+	expect(passes({ MODEL: 'failure', MODELLED: 'false' })).toBe(false);
 	for (const one of ['WHAT', 'LANES', 'MODEL', 'PROOFS', 'E2E', 'CITY'])
 		for (const end of ['failure', 'cancelled', 'skipped'])
 			expect([one, end, passes({ [one]: end })]).toEqual([one, end, false]);
@@ -204,6 +257,8 @@ test('CI follows the plan', () => {
 	expect(ci.what!.steps!.at(-1)!.run).toContain('scripts/ci-plan.ts reach');
 	expect(ci.city!.if).toBe("needs.what.outputs.city == 'true'");
 	expect(ci.city!.needs).toBe('what');
+	expect(ci.model!.if).toBe("needs.what.outputs.model == 'true'");
+	expect(ci.model!.needs).toBe('what');
 	expect(ci.e2e!.needs).toBe('what');
 	expect(ci.e2e!.strategy!.matrix.suite).toBe('${{ fromJSON(needs.what.outputs.suites) }}');
 });

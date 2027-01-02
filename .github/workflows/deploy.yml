@@ -31,7 +31,7 @@ jobs:
       same: ${{ steps.look.outputs.same }}
     steps:
       - uses: actions/checkout@v4
-        with: { persist-credentials: false }
+        with: { persist-credentials: false, sparse-checkout: scripts }
       - uses: oven-sh/setup-bun@v2
         with: { bun-version: 1.4.4, no-cache: true }
       - name: Is this what CI has passed?
@@ -74,25 +74,30 @@ jobs:
           key: engine-${{ hashFiles('engine/kernel/**', 'scripts/engine.ts') }}
       - name: Build the API bundle and the site
         run: bun --no-env-file scripts/deploy.ts build next
-      - name: Migrate, deploy the API, wait for health, publish the site
-        run: bun --no-env-file scripts/deploy.ts ship next
+      - name: Migrate, deploy the API, wait for health
+        run: bun --no-env-file scripts/deploy.ts api next
         env:
           FAL_API_KEY: ${{ secrets.FAL_API_KEY }}
           MAIA_LIVE_PGHOST: ${{ vars.MAIA_LIVE_PGHOST }}
           MAIA_NEXT_PGHOST: ${{ vars.MAIA_NEXT_PGHOST }}
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
-          NEXT_PAGES_DEPLOY_KEY: ${{ secrets.NEXT_PAGES_DEPLOY_KEY }}
           POLAR_API_KEY: ${{ secrets.POLAR_API_KEY }}
           POSTMARK_MAIL_KEY: ${{ secrets.POSTMARK_MAIL_KEY }}
           REDPILL_API_KEY: ${{ secrets.REDPILL_API_KEY }}
-      # The adapters against next's real services, on this commit's migrations and API.
-      - name: Adapter contract on next
+      # The site, and beside it the adapters against next's real services, on this commit's migrations
+      # and API. Either one fails the step.
+      - name: Publish the site, adapter contract on next
         timeout-minutes: 10
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEXT_PAGES_DEPLOY_KEY: ${{ secrets.NEXT_PAGES_DEPLOY_KEY }}
         run: |
           umask 077
-          trap 'rm -f "$RUNNER_TEMP/next.env"' EXIT
+          env -u NEON_API_KEY bun --no-env-file scripts/deploy.ts site next &
+          site=$!
+          unset NEXT_PAGES_DEPLOY_KEY
+          # However the contract ends, the site is published in full first.
+          trap 'rm -f "$RUNNER_TEMP/next.env"; wait "$site" || exit 1' EXIT
           tools/neon-cli/node_modules/.bin/neon env pull --project-id summer-wind-84184820 --branch br-wild-fog-bhxug8xx \
             --services postgres,realtime,functions,object-storage --file "$RUNNER_TEMP/next.env" > /dev/null
           unset NEON_API_KEY

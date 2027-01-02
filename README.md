@@ -23,7 +23,9 @@ Plain GitHub Actions:
 1. A PR to `main` runs **CI** (`.github/workflows/ci.yml`): lint, typecheck, build, `neon.ts`,
    the tests, the API bundle on Node 24, the repo checks (`bun run checks`), the TLA+ model, the
    Lean proofs and the browser tests. Its job `ci` is the required check. A change that cannot
-   reach the 3D city leaves the city's own tests out (`scripts/ci-plan.ts`); in doubt they run.
+   reach the 3D city leaves the city's own tests out, and one that leaves the TLA+ model as it is
+   does not check it again (`scripts/ci-plan.ts`); in doubt they run. The tests are dealt out over
+   four runners (`scripts/ci-lanes.ts`).
    At the moment the city is paused (`CITY_PAUSED` there): none of its tests run.
 2. Merge to `main`.
 3. **Deploy** (`.github/workflows/deploy.yml`) deploys `next` and runs the adapter contract against
@@ -36,7 +38,8 @@ Plain GitHub Actions:
 Each deploy (`scripts/deploy.ts`) builds the API bundle and the site, pulls the environment's
 database from Neon and checks its host, runs the migrations, deploys the API, waits until
 `/health?ready=1` reports this commit and bundle, and publishes the site (`live` → this repo's
-`gh-pages`, `next` → `MaiaCityCoop/next.maia.city`). Live also registers the Zernio webhook.
+`gh-pages`, `next` → `MaiaCityCoop/next.maia.city`). Live also registers the Zernio webhook
+and has Zernio test it, unless nothing changed since the last test passed.
 Deploys of one environment queue; none is cancelled while it runs.
 
 The 3D city (`munich/`, pages `/munich/` and `/munich-story/`) goes the same way. It is open to
@@ -205,6 +208,7 @@ bun run dev       # app on http://localhost:5173 → "Sign in with your Maia Cit
 ```bash
 bun run test      # adapter contract + operations + MCP (PGlite)
 bun run checks    # the repo's metric checks, each against its rule
+bun run check:push  # lint and the metric checks: run it before every push
 bun run test:e2e  # two environments on PGlite: passkeys, hand-off, roles, storage, MCP
 ```
 

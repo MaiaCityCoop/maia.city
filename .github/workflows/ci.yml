@@ -31,6 +31,7 @@ jobs:
     outputs:
       city: ${{ steps.plan.outputs.city }}
       suites: ${{ steps.plan.outputs.suites }}
+      model: ${{ steps.plan.outputs.model }}
     steps:
       # Two commits: GitHub's trial merge and the main it was merged onto.
       - uses: actions/checkout@v4
@@ -44,10 +45,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
 
   # Lint, typecheck + app build, neon.ts, the unit and contract tests (PGlite), the API bundle on
-  # Node 24 and the repo's metric checks, side by side (scripts/ci-lanes.ts).
+  # Node 24, the repo's metric checks and the engine, dealt out over runners (scripts/ci-lanes.ts).
   lanes:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [code, checks, engine, tests-1, tests-2, tests-3, tests-4]
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
@@ -58,16 +63,20 @@ jobs:
       - run: bun install --frozen-lockfile
       # The engine's kernel is Rust: built again only when its sources change (scripts/engine.ts).
       - name: Engine cache
+        if: matrix.part == 'engine'
         uses: actions/cache@v4
         with:
           path: static/engine
           key: engine-${{ hashFiles('engine/kernel/**', 'scripts/engine.ts') }}
-      - name: Checks, tests and builds in parallel lanes
-        run: bun run ci:lanes
+      - name: This runner's checks, tests and builds
+        run: bun run ci:lanes ${{ matrix.part }}
 
   # TLC checks the TLA+ model of the actor engine (gates/proofs/models/). TLC is one pinned jar, verified by
-  # SHA-256 and cached by its version; the runner image brings Java.
+  # SHA-256 and cached by its version; the runner image brings Java. A change that leaves the model
+  # as it is does not check it again (scripts/ci-plan.ts).
   model:
+    needs: what
+    if: needs.what.outputs.model == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -191,14 +200,15 @@ jobs:
           # A line each: in a chain of && the shell goes on after a failure.
           test "$WHAT" = success
           test "$LANES" = success
-          test "$MODEL" = success
           test "$PROOFS" = success
           test "$E2E" = success
-          # Left out only where the plan says that the change cannot reach the city.
+          # Left out only where the plan says that the change cannot reach the model or the city.
+          if test "$MODELLED" = false; then test "$MODEL" = skipped; else test "$MODEL" = success; fi
           if test "$REACHED" = false; then test "$CITY" = skipped; else test "$CITY" = success; fi
         env:
           WHAT: ${{ needs.what.result }}
           REACHED: ${{ needs.what.outputs.city }}
+          MODELLED: ${{ needs.what.outputs.model }}
           LANES: ${{ needs.lanes.result }}
           MODEL: ${{ needs.model.result }}
           PROOFS: ${{ needs.proofs.result }}

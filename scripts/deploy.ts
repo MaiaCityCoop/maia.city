@@ -1,6 +1,8 @@
 // The deploy of one environment, run by .github/workflows/deploy.yml (next) and promote.yml (live):
 //   bun --no-env-file scripts/deploy.ts build <next|live>   the API bundle and the static site
-//   bun --no-env-file scripts/deploy.ts ship <next|live>    migrations, API, health, site
+//   bun --no-env-file scripts/deploy.ts api <next|live>     migrations, API, health
+//   bun --no-env-file scripts/deploy.ts site <next|live>    publishes the site, once `api` is through
+//   bun --no-env-file scripts/deploy.ts ship <next|live>    both, one after the other
 // Secrets come in as env from the GitHub environment and are never printed. Values pulled from
 // Neon (the database URL, the Realtime secret) are masked in the log before anything runs.
 import { createHash } from 'node:crypto';
@@ -348,7 +350,7 @@ function publishSite(env: Env, commit: string) {
 	}
 }
 
-export async function ship(env: Env, commit: string) {
+async function shipApi(env: Env, commit: string) {
 	const secrets = runtime(env);
 	const bundle = sha256(readFileSync(join(ROOT, 'dist/fn/index.mjs')));
 	const db = pull(env);
@@ -360,6 +362,10 @@ export async function ship(env: Env, commit: string) {
 	console.log('::endgroup::');
 	await untilHealthy(env, commit, bundle);
 	console.log(`api: ${TARGETS[env].api} serves ${commit}`);
+}
+
+export async function ship(env: Env, commit: string) {
+	await shipApi(env, commit);
 	// People use the site: it goes out only once the API it needs answers.
 	publishSite(env, commit);
 }
@@ -368,9 +374,12 @@ if (import.meta.main) {
 	const [step, env] = process.argv.slice(2);
 	const commit = process.env.GITHUB_SHA ?? '';
 	try {
-		if (env !== 'next' && env !== 'live') throw Error('Usage: deploy.ts <build|ship> <next|live>');
+		if (env !== 'next' && env !== 'live')
+			throw Error('Usage: deploy.ts <build|api|site|ship> <next|live>');
 		if (!/^[0-9a-f]{40}$/.test(commit)) throw Error('GITHUB_SHA must name the commit');
 		if (step === 'build') build(env, commit);
+		else if (step === 'api') await shipApi(env, commit);
+		else if (step === 'site') publishSite(env, commit);
 		else if (step === 'ship') await ship(env, commit);
 		else throw Error('Unknown step ' + step);
 	} catch (e) {

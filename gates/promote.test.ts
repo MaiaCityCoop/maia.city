@@ -1,6 +1,8 @@
 // A merge to main reaches next by itself. Live changes only when a person promotes what next has.
 import { expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 type Step = { run?: string; env?: Record<string, string> };
 type Job = {
@@ -25,8 +27,46 @@ const promote = read('promote');
 test('a push to main ends on next', () => {
 	expect(Object.keys(deploy.jobs)).toEqual(['tested', 'ci', 'next']);
 	expect(deploy.jobs.next!.needs).toEqual(['tested', 'ci']);
-	expect(runs(deploy.jobs.next!)).toContain('scripts/deploy.ts ship next');
-	expect(readFileSync('.github/workflows/deploy.yml', 'utf8')).not.toContain('ship live');
+	const steps = deploy.jobs.next!.steps!.map(({ run }) => run ?? '');
+	// The site goes out only once the API it needs answers.
+	const api = steps.findIndex((s) => s.includes('scripts/deploy.ts api next'));
+	const site = steps.findIndex((s) => s.includes('scripts/deploy.ts site next'));
+	expect(api).toBeGreaterThan(-1);
+	expect(site).toBeGreaterThan(api);
+	expect(readFileSync('.github/workflows/deploy.yml', 'utf8')).not.toMatch(/deploy\.ts \w+ live/);
+});
+
+test('next is red when its site or its contract fails, though they run side by side', () => {
+	const step = deploy.jobs.next!.steps!.find(({ run }) => run?.includes('deploy.ts site next'))!;
+	const go = (site: number, contract: number) => {
+		const dir = mkdtempSync(join(tmpdir(), 'maia-next-'));
+		try {
+			mkdirSync(join(dir, 'tools/neon-cli/node_modules/.bin'), { recursive: true });
+			writeFileSync(join(dir, 'tools/neon-cli/node_modules/.bin/neon'), '#!/bin/sh\n', {
+				mode: 0o755
+			});
+			const key = '[ -z "$NEXT_PAGES_DEPLOY_KEY" ] || exit 9';
+			const bun = `#!/bin/bash\ncase "$*" in *"site next"*) sleep 0.3; touch published; exit ${site};; *contract.test.ts*) ${key}; exit ${contract};; esac\n`;
+			writeFileSync(join(dir, 'bun'), bun, { mode: 0o755 });
+			const { exitCode } = Bun.spawnSync(['bash', '-eo', 'pipefail', '-c', step.run!], {
+				cwd: dir,
+				env: {
+					PATH: `${dir}:${process.env.PATH}`,
+					RUNNER_TEMP: dir,
+					NEON_API_KEY: 'x',
+					NEXT_PAGES_DEPLOY_KEY: 'y'
+				}
+			});
+			// A contract that fails does not cut the publishing short.
+			expect(existsSync(join(dir, 'published'))).toBe(true);
+			return exitCode;
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	};
+	expect(go(0, 0)).toBe(0);
+	expect(go(1, 0)).not.toBe(0);
+	expect(go(0, 1)).not.toBe(0);
 });
 
 test('only a person starts a promotion, from main, and it is never cancelled half way', () => {
