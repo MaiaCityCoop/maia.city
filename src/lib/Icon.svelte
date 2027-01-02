@@ -57,7 +57,9 @@
 		| 'silent'
 		| 'cube'
 		| 'expand'
-		| 'shrink';
+		| 'shrink'
+		| 'sun'
+		| 'moon';
 </script>
 
 <script lang="ts">
@@ -227,6 +229,13 @@
 		<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" />
 	{:else if name === 'silent'}
 		<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM16 9.5l5 5M21 9.5l-5 5" />
+	{:else if name === 'sun'}
+		<circle cx="12" cy="12" r="4" />
+		<path
+			d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.5 1.5M16.9 16.9l1.5 1.5M5.6 18.4l1.5-1.5M16.9 7.1l1.5-1.5"
+		/>
+	{:else if name === 'moon'}
+		<path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z" />
 	{:else if name === 'expand'}
 		<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />
 	{:else if name === 'shrink'}

@@ -58,10 +58,24 @@ export type Standing = {
 	/** It stands round everything and throws no shadow, as a hall does. */
 	around?: boolean;
 };
+/** A world's light by the hour: what is set of the sun, the sky and its look. */
+export type Day = {
+	starts: number;
+	keys: {
+		id: string;
+		at: number;
+		light: {
+			sun?: Partial<WorldData['sun']>;
+			sky?: { strength: number };
+			look?: Record<string, number>;
+		};
+	}[];
+};
 export type WorldData = {
 	seconds: number;
 	sun: { height: number; turn: number; strength: number; warmth: number };
 	sky: { strength: number };
+	day?: Day;
 	look?: MaterialData;
 	floor: MaterialData;
 	assets: Record<string, Link>;
