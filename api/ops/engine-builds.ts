@@ -14,15 +14,21 @@ import {
 	sourceHash
 } from '../engine';
 import { egress } from '../services';
-import { type Content, linkKey, type Link, type Loaded, MAIN, type Manifest } from '../shared';
+import {
+	type Content,
+	linkKey,
+	type Link,
+	type Loaded,
+	MAIN,
+	type Manifest,
+	MOST_DOCS
+} from '../shared';
 import { blobHash, storeBlob } from './blob-store';
 import { readDoc, versionAt } from './engine-store';
 import { defineOp, OpError, type OpContext } from './registry';
 
 /** How long a link in a manifest works: a slow phone gets its bytes, a leaked link is soon dead. */
 const LINK_SECONDS = 600;
-/** The most documents one manifest may name. */
-const MOST = 100;
 /** The most programs compiled in a day: each costs some seconds of a function. */
 const MOST_A_DAY = 200;
 
@@ -134,8 +140,8 @@ export const engineBuildOps = [
 				found.forEach((doc, i) => (docs[linkKey(next[i])] = doc));
 				const links = new Map(found.flatMap((d) => linksIn(d.data)).map((l) => [linkKey(l), l]));
 				next = [...links.values()].filter((l) => !docs[linkKey(l)]);
-				if (Object.keys(docs).length + next.length > MOST)
-					throw new OpError(400, `bad_input: it links to more than ${MOST} documents`);
+				if (Object.keys(docs).length + next.length > MOST_DOCS)
+					throw new OpError(400, `bad_input: it links to more than ${MOST_DOCS} documents`);
 			}
 			return { hash: identity(docs), root: linkKey(root), docs };
 		}

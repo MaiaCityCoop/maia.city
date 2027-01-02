@@ -9,6 +9,8 @@ export const SOUND_LANES = ['voice', 'music', 'effect'] as const;
 
 /** The branch every document has from its first version on. */
 export const MAIN = 'main';
+/** The most documents that one world, film or pack may be made of. */
+export const MOST_DOCS = 200;
 
 export type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 export type Data = { [key: string]: Json };
