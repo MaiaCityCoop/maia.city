@@ -15,7 +15,6 @@ import {
 	screensIn,
 	STROKES
 } from '../api/shared';
-import { runOp } from '../api/ops';
 import { nowFor } from '../api/ops/maia-screens';
 import { useLocal } from './helpers/local';
 import { answering } from './helpers/program';
@@ -251,6 +250,7 @@ test('cut-off text sends a new component back to her before anybody sees it', as
 	});
 	const emit = (event: string, data: unknown) =>
 		told.push([event, data as Record<string, unknown>]);
+	const { runOp } = await import('../api/ops');
 	const { steps } = (await runOp('maia.chat', { message: 'A ring' }, actors.admin, emit)) as {
 		steps: { tool: string; ok: boolean; again: boolean }[];
 	};
